@@ -1,2 +1,90 @@
-# rsl-racismo-algoritmico-llm-ept
-Dados bibliográficos e matriz de extração da Revisão Sistemática da Literatura (PRISMA) sobre racismo algorítmico, LLMs e educação antirracista na EPT.
+# Revisão Sistemática da Literatura (PRISMA): Racismo Algorítmico, LLMs e Educação Antirracista na EPT
+
+Este repositório contém os metadados bibliográficos, registros de triagem e matrizes analíticas resultantes da Revisão Sistemática da Literatura (RSL) conduzida no âmbito do estudo sobre gestão pedagógica, avaliação crítica de conteúdos gerados por Grandes Modelos de Linguagem (LLMs), mitigação de vieses raciais e políticas afirmativas na Educação Profissional e Tecnológica (EPT).
+
+Os dados estão estruturados em conformidade com as práticas de **Ciência Aberta** (*Open Science*) e seguem o protocolo **PRISMA** (*Preferred Reporting Items for Systematic Reviews and Meta-Analyses*), permitindo a auditoria e reprodutibilidade de todas as etapas da pesquisa.
+
+---
+
+## 📁 Estrutura do Repositório
+
+```text
+├── README.md                              # Documentação do protocolo, dicionário de variáveis e instruções de uso
+└── dados/
+    ├── 01_identificacao_bruta.csv         # Conjunto inicial recuperado nas bases de dados (n = 234)
+    ├── 02_triagem_eixos_tematicos.csv     # Obras aprovadas na triagem inicial e classificadas por eixos (n = 88)
+    └── 03_corpus_final_extracao.csv       # Matriz de síntese e dimensões analíticas do corpus final (n = 20)
+```
+
+---
+
+## 🔍 Síntese do Protocolo Metodológico
+
+* **Período de busca:** Novembro de 2026.
+* **Recorte temporal das obras:** 2016 a 2026.
+* **Idiomas:** Português e Inglês.
+* **Bases de dados:** Portal de Periódicos da CAPES (via CAFe), SciELO e Google Scholar.
+* **Fluxo quantitativo (PRISMA):**
+  1. **Identificação:** $n = 234$ registros recuperados (Google Scholar: $228$; SciELO: $6$; Portal CAPES: $0$).
+  2. **Triagem:** $n = 146$ registros excluídos; $n = 88$ obras aprovadas para classificação temática.
+  3. **Elegibilidade:** $n = 68$ registros excluídos após análise interseccional ($n = 38$ pré-selecionados) e filtro de resolutividade operacional.
+  4. **Inclusão:** $n = 20$ estudos consolidados no corpus final para leitura integral e extração analítica.
+
+---
+
+## 📊 Dicionário de Variáveis
+
+Todos os arquivos `.csv` utilizam codificação **UTF-8** e separador **ponto e vírgula (`;`)** para garantir compatibilidade direta com Microsoft Excel, LibreOffice Calc, Python (`pandas`) e R.
+
+### 1. `dados/01_identificacao_bruta.csv` ($n = 234$)
+| Coluna | Descrição | Valores / Formato |
+| :--- | :--- | :--- |
+| `id_ref` | Código identificador único da obra | `REF-001` a `REF-234` |
+| `base_busca` | Base de dados de origem | `Google Scholar`, `SciELO`, `CAPES` |
+| `string_busca` | Expressão booleana utilizada | `String 1`, `String 2`, `String 3`, `String 4a`, `String 4b`, `String 4c` |
+| `titulo` | Título completo da publicação | Texto |
+| `autores` | Sobrenome e prenome dos autores | Texto (separado por ponto e vírgula) |
+| `ano` | Ano de publicação | `2016` a `2026` ou `XXXX` |
+| `veiculo_publicacao` | Nome do periódico científico ou evento | Texto |
+| `doi_ou_url` | Identificador digital (DOI) ou link de acesso | URL / Texto |
+| `status_triagem` | Resultado da leitura de título, resumo e metadados | `Aprovado` ou `Excluído` |
+| `motivo_exclusao` | Justificativa padronizada em caso de exclusão | `Fora do escopo`, `Sem recorte étnico-racial/viés`, `Fora do recorte temporal`, `Tipo de documento inválido`, `Duplicado/Erro de arquivo`, `N/A` |
+
+### 2. `dados/02_triagem_eixos_tematicos.csv` ($n = 88$)
+| Coluna | Descrição | Valores / Formato |
+| :--- | :--- | :--- |
+| `id_ref` | Chave estrangeira vinculada à tabela 01 | `REF-XXX` |
+| `titulo` | Título completo da publicação | Texto |
+| `autores` | Autores da obra | Texto |
+| `ano` | Ano de publicação | `2016` a `2026` |
+| `eixo_tematico` | Categorização temática preliminar | `Eixo 1 - Racismo Algorítmico / LLMs` ($n=26$); `Eixo 2 - Políticas Afirmativas na EPT` ($n=46$); `Eixo 3 - Avaliação de Materiais / Ética de IA` ($n=16$) |
+| `aprovado_interseccional` | Articula pelo menos dois eixos da pesquisa? ($n = 38$) | `Sim` ou `Não` |
+| `aprovado_resolutividade` | Apresenta critérios operacionais, mediação docente ou evidências aplicadas à EPT? ($n = 20$) | `Sim` ou `Não` |
+| `motivo_exclusao_qualitativa` | Motivo de não inclusão no corpus final | Texto ou `N/A` |
+
+### 3. `dados/03_corpus_final_extracao.csv` ($n = 20$)
+| Coluna | Descrição | Valores / Formato |
+| :--- | :--- | :--- |
+| `id_ref` | Chave estrangeira vinculada às tabelas 01 e 02 | `REF-XXX` |
+| `citacao_abnt` | Referência completa formatada | Texto |
+| `eixo_principal` | Eixo predominante do estudo | `Eixo 1`, `Eixo 2` ou `Eixo 3` |
+| `natureza_estudo` | Abordagem metodológica da obra | `Teórico-conceitual`, `Empírico`, `Documental`, `Revisão` |
+| `dim_1_representatividade` | Contribuições para Representatividade e Protagonismo Étnico-Racial | Texto |
+| `dim_2_descolonizacao` | Contribuições para Descolonização Epistêmica e Curricular | Texto |
+| `dim_3_vieses_alucinacoes` | Contribuições para Detecção de Vieses, Apagamentos e "Alucinações" | Texto |
+| `dim_4_mediacao_docente` | Contribuições para Mediação Docente, Autoria e Transparência | Texto |
+| `sintese_achados` | Principais resultados e implicações para a gestão pedagógica na EPT | Texto |
+
+---
+
+## 📌 Como Citar este Conjunto de Dados
+
+Caso utilize estes dados ou a estrutura de categorização em sua pesquisa, cite o trabalho original:
+
+> SANTOS, Danilo R. **Gestão pedagógica e avaliação crítica de conteúdos gerados por LLMs: mitigação de vieses raciais e efetividade das políticas afirmativas na Educação Profissional e Tecnológica**. 2026. Disponível em: `<INSERIR_LINK_DO_REPOSITORIO_GITHUB>`.
+
+---
+
+## ⚖️ Licença
+
+Este conjunto de dados é disponibilizado sob a licença **Creative Commons Attribution 4.0 International (CC BY 4.0)**. Você é livre para compartilhar e adaptar o material para qualquer finalidade, desde que atribua o devido crédito ao autor.
