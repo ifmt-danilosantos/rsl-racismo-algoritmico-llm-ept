@@ -81,10 +81,10 @@ Todos os arquivos `.csv` utilizam codificação **UTF-8** e separador **ponto e 
 
 Caso utilize estes dados ou a estrutura de categorização em sua pesquisa, cite o trabalho original:
 
-> SANTOS, Danilo R. **Gestão pedagógica e avaliação crítica de conteúdos gerados por LLMs: mitigação de vieses raciais e efetividade das políticas afirmativas na Educação Profissional e Tecnológica**. 2026. Disponível em: `<INSERIR_LINK_DO_REPOSITORIO_GITHUB>`.
+> SANTOS, Danilo R.; ALBUQUERQUE, D. **AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre racismo algorítmico e inteligência artificial na Educação Profissional e Tecnológica**. 2026. Disponível em: https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept/.
 
 ---
 
 ## ⚖️ Licença
 
-Este conjunto de dados é disponibilizado sob a licença **Creative Commons Attribution 4.0 International (CC BY 4.0)**. Você é livre para compartilhar e adaptar o material para qualquer finalidade, desde que atribua o devido crédito ao autor.
+Este conjunto de dados é disponibilizado sob a licença **MIT License**. Você é livre para compartilhar e adaptar o material para qualquer finalidade, desde que atribua o devido crédito ao autor.
