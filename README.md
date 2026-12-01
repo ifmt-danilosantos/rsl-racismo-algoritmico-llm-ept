@@ -10,12 +10,17 @@ Os dados estão estruturados em conformidade com as práticas de **Ciência Aber
 ## Estrutura do Repositório
 
 ```text
-├── README.md                              # Documentação do protocolo, dicionário de variáveis e instruções de uso
-└── dados/
-    ├── 01_identificacao_bruta.csv         # Conjunto inicial recuperado nas bases de dados (n = 234)
-    ├── 02_triagem_eixos_tematicos.csv     # Obras aprovadas na triagem inicial e classificadas por eixos (n = 88)
-    └── 03_corpus_final_extracao.csv       # Matriz de síntese e dimensões analíticas do corpus final (n = 20)
-```
+├── .zenodo.json                           # Metadados de indexação automática no Zenodo
+├── CITATION.cff                           # Metadados padronizados de citação acadêmica
+├── CHANGELOG.md                           # Histórico de versões entre o TCC (v1.0.0) e o Artigo (v2.0.0)
+├── LICENSE                                # Licença de uso (MIT)
+├── README.md                              # Documentação do protocolo, dicionário de variáveis e instruções
+├── dados/
+│   ├── 01_identificacao_bruta.csv         # Conjunto inicial recuperado nas bases de dados (n = 234)
+│   ├── 02_triagem_eixos_tematicos.csv     # Obras aprovadas na triagem inicial e classificadas por eixos (n = 88)
+│   └── 03_corpus_final_extracao.csv       # Matriz de síntese e dimensões analíticas do corpus final (n = 20)
+└── scripts/
+    └── validar_dados.py                   # Script Python para auditoria de codificação e integridade referencial
 
 ---
 
