@@ -24,20 +24,6 @@ Os dados estão estruturados em conformidade com as práticas de **Ciência Aber
 
 ---
 
-## Síntese do Protocolo Metodológico
-
-* **Período de busca:** Novembro de 2026.
-* **Recorte temporal das obras:** 2016 a 2026.
-* **Idiomas:** Português e Inglês.
-* **Bases de dados:** Portal de Periódicos da CAPES (via CAFe), SciELO e Google Scholar.
-* **Fluxo quantitativo (PRISMA):**
-  1. **Identificação:** $n = 234$ registros recuperados (Google Scholar: $228$; SciELO: $6$; Portal CAPES: $0$).
-  2. **Triagem:** $n = 146$ registros excluídos; $n = 88$ obras aprovadas para classificação temática.
-  3. **Elegibilidade:** $n = 68$ registros excluídos após análise interseccional ($n = 38$ pré-selecionados) e filtro de resolutividade operacional.
-  4. **Inclusão:** $n = 20$ estudos consolidados no corpus final para leitura integral e extração analítica.
-
----
-
 ## Dicionário de Variáveis
 
 Todos os arquivos `.csv` utilizam codificação **UTF-8** e separador **ponto e vírgula (`;`)** para garantir compatibilidade direta com Microsoft Excel, LibreOffice Calc, Python (`pandas`) e R.
