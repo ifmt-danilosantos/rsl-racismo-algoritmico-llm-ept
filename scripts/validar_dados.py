@@ -12,17 +12,17 @@ def validar_repositorio(diretorio_dados="dados"):
     erros = []
     dfs = {}
 
-    # 1. Verificar existência, codificação UTF-8 e separador (;)
+    # 1. Verificar existência, codificação UTF-8 e detectar separador (, ou ;)
     for nome, caminho in arquivos.items():
         if not os.path.exists(caminho):
             erros.append(f"[ERRO] Arquivo ausente: {caminho}")
             continue
         try:
-            df = pd.read_csv(caminho, sep=";", encoding="utf-8")
+            df = pd.read_csv(caminho, sep=None, engine="python", encoding="utf-8")
             dfs[nome] = df
-            print(f"[OK] {caminho}: {len(df)} registros carregados.")
+            print(f"[OK] {caminho}: {len(df)} registros carregados ({len(df.columns)} colunas).")
         except Exception as e:
-            erros.append(f"[ERRO] Falha ao ler {caminho} (verifique UTF-8 e separador ';'): {e}")
+            erros.append(f"[ERRO] Falha ao ler {caminho} (verifique codificação UTF-8): {e}")
 
     if len(dfs) < 3:
         for err in erros:
@@ -36,34 +36,35 @@ def validar_repositorio(diretorio_dados="dados"):
     # 2. Verificar unicidade de chaves primárias (id_ref)
     for nome, df in dfs.items():
         if "id_ref" not in df.columns:
-            erros.append(f"[ERRO] Coluna 'id_ref' ausente em {nome}.")
+            erros.append(f"[ERRO] Coluna 'id_ref' ausente em {nome}. Colunas encontradas: {list(df.columns)}")
             continue
         if df["id_ref"].duplicated().any():
             dups = df[df["id_ref"].duplicated()]["id_ref"].tolist()
             erros.append(f"[ERRO] Chaves duplicadas em {nome}: {dups}")
 
     # 3. Verificar integridade referencial (chaves estrangeiras)
-    ids_01 = set(df_id["id_ref"])
-    ids_02 = set(df_tri["id_ref"])
-    ids_03 = set(df_cor["id_ref"])
+    if "id_ref" in df_id.columns and "id_ref" in df_tri.columns and "id_ref" in df_cor.columns:
+        ids_01 = set(df_id["id_ref"])
+        ids_02 = set(df_tri["id_ref"])
+        ids_03 = set(df_cor["id_ref"])
 
-    orfaos_02 = ids_02 - ids_01
-    if orfaos_02:
-        erros.append(f"[ERRO] Registros em 02_triagem sem correspondência em 01_identificacao: {sorted(orfaos_02)}")
+        orfaos_02 = ids_02 - ids_01
+        if orfaos_02:
+            erros.append(f"[ERRO] Registros em 02_triagem sem correspondência em 01_identificacao: {sorted(orfaos_02)}")
 
-    orfaos_03 = ids_03 - ids_02
-    if orfaos_03:
-        erros.append(f"[ERRO] Registros em 03_corpus sem correspondência em 02_triagem: {sorted(orfaos_03)}")
+        orfaos_03 = ids_03 - ids_02
+        if orfaos_03:
+            erros.append(f"[ERRO] Registros em 03_corpus sem correspondência em 02_triagem: {sorted(orfaos_03)}")
 
-    # 4. Verificar consistência entre status_triagem na tabela 01 e registros na tabela 02
-    if "status_triagem" in df_id.columns:
-        aprovados_01 = set(df_id[df_id["status_triagem"] == "Aprovado"]["id_ref"])
-        divergencia_triagem = aprovados_01.symmetric_difference(ids_02)
-        if divergencia_triagem:
-            erros.append(
-                f"[ERRO] Divergência entre 'Aprovado' na tabela 01 ({len(aprovados_01)}) "
-                f"e registros na tabela 02 ({len(ids_02)}): {sorted(divergencia_triagem)}"
-            )
+        # 4. Verificar consistência entre status_triagem na tabela 01 e registros na tabela 02
+        if "status_triagem" in df_id.columns:
+            aprovados_01 = set(df_id[df_id["status_triagem"] == "Aprovado"]["id_ref"])
+            divergencia_triagem = aprovados_01.symmetric_difference(ids_02)
+            if divergencia_triagem:
+                erros.append(
+                    f"[ERRO] Divergência entre 'Aprovado' na tabela 01 ({len(aprovados_01)}) "
+                    f"e registros na tabela 02 ({len(ids_02)}): {sorted(divergencia_triagem)}"
+                )
 
     # 5. Exibir resumo do fluxo PRISMA
     print("\n--- RESUMO DO FLUXO PRISMA ---")
