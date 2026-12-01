@@ -8,7 +8,7 @@ Os dados estão estruturados em conformidade com as práticas de **Ciência Aber
 ---
 
 ## Publicação Associada
-Preprint - [AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre racismo algorítmico e inteligência artificial na Educação Profissional e Tecnológica]
+Preprint - AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre racismo algorítmico e inteligência artificial na Educação Profissional e Tecnológica
 
 ---
 
@@ -33,8 +33,13 @@ Preprint - [AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre r
 │   ├── strings_busca.md                   # Protocolo de Busca e Estratégia de Recuperação (PRISMA)
 │   ├── v1.0.0 - fluxograma_prisma         # Fluxograma da execução do protocolo
 └── scripts/
+    │   ├── exportar_matriz_sintese.py     # Lê a tabela 03_corpus_final_extracao.csv, agrupa os estudos por eixo_principal e salva na pasta report/
     │   ├── gerar_bibtex.py                # Gera um arquivo bibtex a partir do arquivo 03_corpus_final_extracao.csv 
     │   ├── gerar_graficos.py              # Cria as figuras para análise dos dados
+    │   ├── gerar_relatorio_resumo.py      # Calcula automaticamente todas as estatísticas descritivas do protocolo PRISMA
+    │   ├── normalizar_csv.py              # Script para normalização e padronização dos dados
+    │   ├── validar_dados.py               # Valida os arquivos do dataset
+    │   ├── verificar_links.py             # Verifica se os links das referências estão disponíveis
     └── validar_dados.py                   # Script Python para auditoria de codificação e integridade referencial
 ```
 
@@ -132,7 +137,7 @@ Para auditar os conjuntos de dados, regenerar os gráficos ou exportar as refer�
 
 1. **Clone o repositório e acesse a pasta do projeto:**
    ```bash
-   git clone https://github.com
+   git clone https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept.git
    cd rsl-racismo-algoritmico-llm-ept
    ```
 
