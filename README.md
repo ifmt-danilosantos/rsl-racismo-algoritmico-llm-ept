@@ -39,7 +39,7 @@ Todos os arquivos `.csv` utilizam codificação **UTF-8** e separador **ponto e 
 ### 1. `dados/01_identificacao_bruta.csv` ($n = 234$)
 | Coluna | Descrição | Valores / Formato |
 | :--- | :--- | :--- |
-| `id_ref` | Código identificador único da obra | `REF-001` a `REF-234` |
+| `id_ref` | Código identificador único da obra | `REF001` a `REF234` |
 | `base_busca` | Base de dados de origem | `Google Scholar`, `SciELO`, `CAPES` |
 | `string_busca` | Expressão booleana utilizada | `String 1`, `String 2`, `String 3`, `String 4a`, `String 4b`, `String 4c` |
 | `titulo` | Título completo da publicação | Texto |
