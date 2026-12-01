@@ -51,6 +51,8 @@ Preprint - AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre ra
 ## Síntese do Protocolo Metodológico
 
 * **Período de busca:** Novembro de 2026.
+* **Data da primeira publicação dos dados:** 01/12/2026
+* **Data da versão corrente dos dados publicados:** 01/12/2026 
 * **Recorte temporal das obras:** 2016 a 2026.
 * **Idiomas:** Português e Inglês.
 * **Bases de dados:** Portal de Periódicos da CAPES (via CAFe), SciELO e Google Scholar.
