@@ -1,1 +1,25 @@
+cff-version: 1.2.0
+message: "Se você utilizar este conjunto de dados em sua pesquisa, por favor cite-o utilizando os metadados abaixo."
+type: dataset
+title: "Revisão Sistemática da Literatura (PRISMA): Racismo Algorítmico, LLMs e Educação Antirracista na EPT"
+authors:
+  - family-names: "Santos"
+    given-names: "Danilo R."
+    affiliation: "Instituto Federal de Educação, Ciência e Tecnologia de Mato Grosso (IFMT)"
+  - family-names: "Albuquerque"
+    given-names: "D."
+    affiliation: "Instituto Federal de Educação, Ciência e Tecnologia de Mato Grosso (IFMT)"
+repository-code: "https://github.com"
+abstract: "Dados bibliográficos, registros de triagem e matriz de extração da Revisão Sistemática da Literatura (PRISMA) sobre racismo algorítmico, Grandes Modelos de Linguagem (LLMs) e educação antirracista na Educação Profissional e Tecnológica (EPT)."
+keywords:
+  - algorithmic-racism
+  - education
+  - ept
+  - llm
+  - open-science
+  - prisma
+  - systematic-review
+license: MIT
+version: 1.0.0
+date-released: 2026-12-01
 
