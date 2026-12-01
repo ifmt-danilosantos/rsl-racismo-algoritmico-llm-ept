@@ -29,7 +29,7 @@ Os dados estão estruturados em conformidade com as práticas de **Ciência Aber
 │   ├── v1.0.0 - fluxograma_prisma         # Fluxograma da execução do protocolo
 └── scripts/
     │   ├── gerar_bibtex.py                # Gera um arquivo bibtex a partir do arquivo 03_corpus_final_extracao.csv 
-    │   ├── gerar_graficos.py              # Cria as figuras para ánalise dos dados
+    │   ├── gerar_graficos.py              # Cria as figuras para análise dos dados
     └── validar_dados.py                   # Script Python para auditoria de codificação e integridade referencial
 ```
 
