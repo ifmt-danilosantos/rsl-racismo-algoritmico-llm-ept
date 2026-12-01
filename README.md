@@ -83,7 +83,7 @@ Todos os arquivos `.csv` utilizam codificação **UTF-8** e separador **vírgula
 ### 2. `dados/02_triagem_eixos_tematicos.csv` ($n = 88$)
 | Coluna | Descrição | Valores / Formato |
 | :--- | :--- | :--- |
-| `id_ref` | Chave estrangeira vinculada à tabela 01 | `REF-XXX` |
+| `id_ref` | Chave estrangeira vinculada à tabela 01 | `REFXXX` |
 | `titulo` | Título completo da publicação | Texto |
 | `autores` | Autores da obra | Texto |
 | `ano` | Ano de publicação | `2016` a `2026` |
