@@ -84,6 +84,27 @@ Todos os arquivos `.csv` utilizam codificação **UTF-8** e separador **vírgula
 
 ---
 
+## Visualização dos Dados (PRISMA)
+
+Os gráficos abaixo são gerados e atualizados automaticamente a partir dos arquivos `.csv` da pasta `dados/` via GitHub Actions:
+
+### 1. Recuperação por Expressão de Busca e Base de Dados ($n = 234$)
+![Distribuição por Base e String](figuras/fig1_distribuicao_bases_strings.png)
+
+### 2. Motivos de Exclusão na Triagem Inicial ($n = 146$)
+![Motivos de Exclusão](figuras/fig2_motivos_exclusao_triagem.png)
+
+### 3. Distribuição Temática e Filtro Interseccional ($n = 88$)
+![Eixos Temáticos e Interseccionalidade](figuras/fig3_eixos_tematicos_interseccionalidade.png)
+
+### 4. Evolução Temporal do Corpus Final (2016–2026)
+![Evolução Temporal](figuras/fig4_evolucao_temporal_corpus.png)
+
+### 5. Cobertura das Dimensões Analíticas no Corpus Final ($n = 20$)
+![Dimensões Analíticas](figuras/fig5_dimensoes_analiticas_corpus.png)
+
+---
+
 ## Como Citar este Conjunto de Dados
 
 Caso utilize estes dados ou a estrutura de categorização em sua pesquisa, cite o trabalho original:
