@@ -10,17 +10,26 @@ Os dados estão estruturados em conformidade com as práticas de **Ciência Aber
 ## Estrutura do Repositório
 
 ```text
-├── .zenodo.json                           # Metadados de indexação automática no Zenodo
-├── CITATION.cff                           # Metadados padronizados de citação acadêmica
-├── CHANGELOG.md                           # Histórico de versões entre o TCC (v1.0.0) e o Artigo (v2.0.0)
-├── LICENSE                                # Licença de uso (MIT)
-├── README.md                              # Documentação do protocolo, dicionário de variáveis e instruções
-├── dados/
-│   ├── 01_identificacao_bruta.csv         # Conjunto inicial recuperado nas bases de dados (n = 234)
-│   ├── 02_triagem_eixos_tematicos.csv     # Obras aprovadas na triagem inicial e classificadas por eixos (n = 88)
-│   └── 03_corpus_final_extracao.csv       # Matriz de síntese e dimensões analíticas do corpus final (n = 20)
-└── scripts/
-    └── validar_dados.py                   # Script Python para auditoria de codificação e integridade referencial
+├── README.md                              # Documentação do protocolo, dicionário de variáveis e instruções de uso
+└── dados/
+    ├── 01_identificacao_bruta.csv         # Conjunto inicial recuperado nas bases de dados (n = 234)
+    ├── 02_triagem_eixos_tematicos.csv     # Obras aprovadas na triagem inicial e classificadas por eixos (n = 88)
+    └── 03_corpus_final_extracao.csv       # Matriz de síntese e dimensões analíticas do corpus final (n = 20)
+```
+
+---
+
+## Síntese do Protocolo Metodológico
+
+* **Período de busca:** Novembro de 2026.
+* **Recorte temporal das obras:** 2016 a 2026.
+* **Idiomas:** Português e Inglês.
+* **Bases de dados:** Portal de Periódicos da CAPES (via CAFe), SciELO e Google Scholar.
+* **Fluxo quantitativo (PRISMA):**
+  1. **Identificação:** $n = 234$ registros recuperados (Google Scholar: $228$; SciELO: $6$; Portal CAPES: $0$).
+  2. **Triagem:** $n = 146$ registros excluídos; $n = 88$ obras aprovadas para classificação temática.
+  3. **Elegibilidade:** $n = 68$ registros excluídos após análise interseccional ($n = 38$ pré-selecionados) e filtro de resolutividade operacional.
+  4. **Inclusão:** $n = 20$ estudos consolidados no corpus final para leitura integral e extração analítica.
 
 ---
 
