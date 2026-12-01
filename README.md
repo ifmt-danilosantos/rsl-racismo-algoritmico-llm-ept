@@ -1,4 +1,5 @@
-[![Idioma: Português](https://shields.io)](README.md) [![Language: English](https://shields.io)](docs/README.en.md) [![Idioma: Español](https://shields.io)](docs/README.es.md) 
+[![Static Badge](https://img.shields.io/badge/Idioma-Portugu%C3%AAs-green?color=green)](README.md) [![Static Badge](https://img.shields.io/badge/Language-English-blue?color=blue)](docs/README.en.md) [![Static Badge](https://img.shields.io/badge/Idioma-Espa%C3%B1ol-orange?color=orange)](docs/README.es.md) 
+
 
 # Revisão Sistemática da Literatura (PRISMA): Racismo Algorítmico, LLMs e Educação Antirracista na EPT
 [![DOI](https://zenodo.org/badge/github/1478573246.svg)](https://doi.org/10.5281/zenodo.24720714) [![Auditoria CSV](https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept/actions/workflows/validar-dados.yml/badge.svg)](https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept/actions/workflows/validar-dados.yml)
