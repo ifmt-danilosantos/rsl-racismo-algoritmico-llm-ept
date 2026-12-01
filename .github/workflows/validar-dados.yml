@@ -1,1 +1,35 @@
+---
 
+### 3. `.github/workflows/validar-dados.yml` (opcional — automação de auditoria)
+
+Se quiser que o GitHub execute o `validar_dados.py` automaticamente sempre que você alterar algum CSV na pasta `dados/`, crie o arquivo `.github/workflows/validar-dados.yml` com o conteúdo abaixo:
+
+```yaml
+name: Auditoria de Integridade dos Dados (PRISMA)
+
+on:
+  push:
+    paths:
+      - 'dados/**'
+      - 'scripts/validar_dados.py'
+  pull_request:
+    paths:
+      - 'dados/**'
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar pandas
+        run: pip install pandas
+
+      - name: Executar auditoria dos CSVs
+        run: python scripts/validar_dados.py
