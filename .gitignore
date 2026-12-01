@@ -1,1 +1,81 @@
+# ==========================================
+# Python & Ambientes Virtuais
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Ambientes virtuais (venv, conda, poetry)
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# ==========================================
+# Jupyter Notebooks & Ferramentas de Dados
+# ==========================================
+.ipynb_checkpoints/
+profile_default/
+ipython_config.py
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ==========================================
+# IDEs & Editores de Código
+# ==========================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ==========================================
+# Arquivos Temporários de Planilhas / Office
+# ==========================================
+# Evita subir arquivos ocultos criados ao abrir CSVs no Excel ou LibreOffice
+~$*.xlsx
+~$*.csv
+.~lock.*
+
+# ==========================================
+# Sistemas Operacionais (Windows, macOS, Linux)
+# ==========================================
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Linux
+.directory
+.Trash-*
 
