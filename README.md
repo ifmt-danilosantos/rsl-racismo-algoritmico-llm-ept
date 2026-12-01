@@ -115,6 +115,51 @@ Os gráficos abaixo são gerados e atualizados automaticamente a partir dos arqu
 
 ---
 
+## Como Reproduzir Localmente
+
+Para auditar os conjuntos de dados, regenerar os gráficos ou exportar as referências bibliográficas em formato BibTeX na sua máquina, siga os passos abaixo:
+
+### Pré-requisitos
+* **Python 3.10** ou superior instalado.
+* **Git** para clonagem do repositório.
+
+### Passo a Passo
+
+1. **Clone o repositório e acesse a pasta do projeto:**
+   ```bash
+   git clone https://github.com
+   cd rsl-racismo-algoritmico-llm-ept
+   ```
+
+2. **Crie e ative um ambiente virtual (recomendado):**
+   ```bash
+   # No Linux/macOS:
+   python3 -m venv venv
+   source venv/bin/activate
+
+   # No Windows:
+   python -m venv venv
+   venv\Scripts\activate
+   ```
+
+3. **Instale as dependências:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+4. **Execute os scripts de auditoria e geração:**
+   ```bash
+   # 1. Valida codificação UTF-8, esquemas e integridade referencial dos CSVs
+   python scripts/validar_dados.py
+
+   # 2. Gera e atualiza as figuras na pasta figuras/
+   python scripts/gerar_graficos.py
+
+   # 3. Exporta o arquivo BibTeX do corpus final
+   python scripts/gerar_bibtex.py
+   ```
+---
+
 ## Como Citar este Conjunto de Dados
 
 Caso utilize estes dados ou a estrutura de categorização em sua pesquisa, cite o trabalho original:
