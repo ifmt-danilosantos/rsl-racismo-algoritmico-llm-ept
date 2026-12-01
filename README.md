@@ -11,15 +11,25 @@ Os dados estão estruturados em conformidade com as práticas de **Ciência Aber
 
 ```text
 ├── .zenodo.json                           # Metadados de indexação automática no Zenodo
+├── CHANGELOG.md                           # Histórico de versões do repositório
 ├── CITATION.cff                           # Metadados padronizados de citação acadêmica
-├── CHANGELOG.md                           # Histórico de versões entre o TCC (v1.0.0) e o Artigo (v2.0.0)
-├── LICENSE                                # Licença de uso (MIT)
+├── DATA-LICENSE.md                        # Licença de uso (CC-BY-4.0) para os dados, figuras e protocolo
+├── LICENSE                                # Licença de uso (MIT) para os scripts de automação
 ├── README.md                              # Documentação do protocolo, dicionário de variáveis e instruções
+├── datapackage.json                       # Dicionário de dados
+├── requirements.txt                       # Requisitos de instalação para os scripts
 ├── dados/
 │   ├── 01_identificacao_bruta.csv         # Conjunto inicial recuperado nas bases de dados (n = 234)
 │   ├── 02_triagem_eixos_tematicos.csv     # Obras aprovadas na triagem inicial e classificadas por eixos (n = 88)
 │   └── 03_corpus_final_extracao.csv       # Matriz de síntese e dimensões analíticas do corpus final (n = 20)
+├── figuras                                # Pasta com figuras geradas pelo script
+├── protocolo
+│   ├── checklist_prisma_2020.md           # Documento que apresenta o preenchimento dos 27 itens da diretriz PRISMA 2020
+│   ├── strings_busca.md                   # Protocolo de Busca e Estratégia de Recuperação (PRISMA)
+│   ├── v1.0.0 - fluxograma_prisma         # Fluxograma da execução do protocolo
 └── scripts/
+    │   ├── gerar_bibtex.py                # Gera um arquivo bibtex a partir do arquivo 03_corpus_final_extracao.csv 
+    │   ├── gerar_graficos.py              # Cria as figuras para ánalise dos dados
     └── validar_dados.py                   # Script Python para auditoria de codificação e integridade referencial
 ```
 
@@ -115,4 +125,6 @@ Caso utilize estes dados ou a estrutura de categorização em sua pesquisa, cite
 
 ## Licença
 
-Este conjunto de dados é disponibilizado sob a licença **MIT License**. Você é livre para compartilhar e adaptar o material para qualquer finalidade, desde que atribua o devido crédito ao autor.
+Este repositório adota licenciamento duplo em conformidade com as práticas de Ciência Aberta:
+- **Conjuntos de dados (`dados/`), figuras (`figuras/`) e protocolo (`protocolo/`):** licenciados sob [Creative Commons Attribution 4.0 International (CC-BY-4.0)](LICENSE-DATA).
+- **Código-fonte e scripts de automação (`scripts/`):** licenciados sob [MIT License](LICENSE).
