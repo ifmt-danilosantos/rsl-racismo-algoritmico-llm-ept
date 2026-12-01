@@ -21,7 +21,8 @@
     "prisma",
     "systematic-review"
   ],
-  "license": "MIT",
+  "access_right": "open",
+  "license": "cc-by-4.0",
   "language": "por"
 }
 
