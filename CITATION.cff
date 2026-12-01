@@ -6,10 +6,12 @@ authors:
   - family-names: "Santos"
     given-names: "Danilo R."
     affiliation: "Instituto Federal de Educação, Ciência e Tecnologia de Mato Grosso (IFMT)"
+    orcid:""
   - family-names: "Albuquerque"
     given-names: "D."
     affiliation: "Instituto Federal de Educação, Ciência e Tecnologia de Mato Grosso (IFMT)"
-repository-code: "https://github.com"
+    orcid:""
+repository-code: "https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept/"
 abstract: "Dados bibliográficos, registros de triagem e matriz de extração da Revisão Sistemática da Literatura (PRISMA) sobre racismo algorítmico, Grandes Modelos de Linguagem (LLMs) e educação antirracista na Educação Profissional e Tecnológica (EPT)."
 keywords:
   - algorithmic-racism
@@ -21,6 +23,7 @@ keywords:
   - systematic-review
 license: MIT
 doi: 10.5281/zenodo.24720714
-version: 1.0.0
+version: 1.0.1
 date-released: 2026-12-01
+url: "https://doi.org/10.5281/zenodo.24720714"
 
