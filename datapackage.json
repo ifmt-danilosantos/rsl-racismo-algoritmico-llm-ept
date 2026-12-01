@@ -1,0 +1,331 @@
+{
+  "$schema": "https://specs.frictionlessdata.io/schemas/data-package.json",
+  "profile": "tabular-data-package",
+  "name": "rsl-racismo-algoritmico-llm-ept",
+  "title": "Revisão Sistemática da Literatura (PRISMA): Racismo Algorítmico, LLMs e Educação Antirracista na EPT",
+  "description": "Metadados bibliográficos, registros de triagem temática e matriz de extração analítica da Revisão Sistemática da Literatura (protocolo PRISMA) sobre gestão pedagógica, avaliação crítica de conteúdos gerados por Grandes Modelos de Linguagem (LLMs), mitigação de vieses raciais e ações afirmativas na Educação Profissional e Tecnológica (EPT).",
+  "version": "1.0.0",
+  "created": "2026-12-01",
+  "homepage": "https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept",
+  "id": "https://doi.org/10.5281/zenodo.24720714",
+  "licenses": [
+    {
+      "name": "MIT",
+      "title": "MIT License",
+      "path": "https://opensource.org/licenses/MIT"
+    }
+  ],
+  "contributors": [
+    {
+      "title": "Danilo R. Santos",
+      "role": "author",
+      "organization": "Instituto Federal de Educação, Ciência e Tecnologia de Mato Grosso (IFMT)"
+    },
+    {
+      "title": "Dálete Albuquerque",
+      "role": "supervisor",
+      "organization": "Instituto Federal de Educação, Ciência e Tecnologia de Mato Grosso (IFMT)"
+    }
+  ],
+  "keywords": [
+    "algorithmic-racism",
+    "education",
+    "ept",
+    "llm",
+    "open-science",
+    "prisma",
+    "systematic-review"
+  ],
+  "resources": [
+    {
+      "name": "identificacao_bruta",
+      "path": "dados/01_identificacao_bruta.csv",
+      "title": "Conjunto Inicial de Identificação Bruta (n = 234)",
+      "description": "Registros bibliográficos recuperados nas bases de dados Google Scholar, SciELO e Portal de Periódicos da CAPES.",
+      "profile": "tabular-data-resource",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "dialect": {
+        "delimiter": ",",
+        "header": true
+      },
+      "schema": {
+        "primaryKey": "id_ref",
+        "fields": [
+          {
+            "name": "id_ref",
+            "type": "string",
+            "title": "Identificador de Referência",
+            "description": "Código sequencial único da obra (REF-001 a REF-234).",
+            "constraints": {
+              "required": true,
+              "unique": true,
+              "pattern": "^REF-[0-9]{3}$"
+            }
+          },
+          {
+            "name": "base_busca",
+            "type": "string",
+            "title": "Base de Dados",
+            "description": "Base científica de origem do registro.",
+            "constraints": {
+              "required": true,
+              "enum": [
+                "Google Scholar",
+                "SciELO",
+                "CAPES"
+              ]
+            }
+          },
+          {
+            "name": "string_busca",
+            "type": "string",
+            "title": "Expressão de Busca",
+            "description": "Identificação da string booleana aplicada.",
+            "constraints": {
+              "required": true,
+              "enum": [
+                "String 1",
+                "String 2",
+                "String 3",
+                "String 4a",
+                "String 4b",
+                "String 4c"
+              ]
+            }
+          },
+          {
+            "name": "titulo",
+            "type": "string",
+            "title": "Título da Publicação",
+            "description": "Título completo da obra recuperada.",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "autores",
+            "type": "string",
+            "title": "Autores",
+            "description": "Lista de autores da publicação."
+          },
+          {
+            "name": "ano",
+            "type": "string",
+            "title": "Ano de Publicação",
+            "description": "Ano de publicação (2016 a 2026) ou XXXX quando não explicitado no documento."
+          },
+          {
+            "name": "veiculo_publicacao",
+            "type": "string",
+            "title": "Veículo de Publicação",
+            "description": "Nome do periódico científico, anais de evento ou repositório."
+          },
+          {
+            "name": "doi_ou_url",
+            "type": "string",
+            "title": "DOI ou URL",
+            "description": "Identificador persistente (DOI) ou endereço eletrônico de acesso."
+          },
+          {
+            "name": "status_triagem",
+            "type": "string",
+            "title": "Status da Triagem",
+            "description": "Resultado da triagem inicial de título, resumo e metadados.",
+            "constraints": {
+              "required": true,
+              "enum": [
+                "Aprovado",
+                "Excluído"
+              ]
+            }
+          },
+          {
+            "name": "motivo_exclusao",
+            "type": "string",
+            "title": "Motivo de Exclusão",
+            "description": "Justificativa padronizada aplicada aos registros excluídos."
+          }
+        ]
+      }
+    },
+    {
+      "name": "triagem_eixos_tematicos",
+      "path": "dados/02_triagem_eixos_tematicos.csv",
+      "title": "Obras Triadas e Classificadas por Eixos Temáticos (n = 88)",
+      "description": "Publicações aprovadas na triagem inicial, categorizadas em três eixos temáticos e avaliadas quanto à interseccionalidade e resolutividade operacional.",
+      "profile": "tabular-data-resource",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "dialect": {
+        "delimiter": ",",
+        "header": true
+      },
+      "schema": {
+        "primaryKey": "id_ref",
+        "foreignKeys": [
+          {
+            "fields": "id_ref",
+            "reference": {
+              "resource": "identificacao_bruta",
+              "fields": "id_ref"
+            }
+          }
+        ],
+        "fields": [
+          {
+            "name": "id_ref",
+            "type": "string",
+            "title": "Identificador de Referência",
+            "description": "Chave estrangeira vinculada à tabela identificacao_bruta.",
+            "constraints": {
+              "required": true,
+              "unique": true,
+              "pattern": "^REF-[0-9]{3}$"
+            }
+          },
+          {
+            "name": "titulo",
+            "type": "string",
+            "title": "Título da Publicação"
+          },
+          {
+            "name": "autores",
+            "type": "string",
+            "title": "Autores"
+          },
+          {
+            "name": "ano",
+            "type": "integer",
+            "title": "Ano de Publicação"
+          },
+          {
+            "name": "eixo_tematico",
+            "type": "string",
+            "title": "Eixo Temático",
+            "description": "Categorização temática preliminar da obra."
+          },
+          {
+            "name": "aprovado_interseccional",
+            "type": "string",
+            "title": "Aprovado no Filtro Interseccional",
+            "description": "Indica se a obra articula pelo menos dois eixos da investigação.",
+            "constraints": {
+              "enum": [
+                "Sim",
+                "Não"
+              ]
+            }
+          },
+          {
+            "name": "aprovado_resolutividade",
+            "type": "string",
+            "title": "Aprovado no Filtro de Resolutividade",
+            "description": "Indica se o estudo fornece critérios aplicáveis, mediação docente ou evidências diretas da EPT.",
+            "constraints": {
+              "enum": [
+                "Sim",
+                "Não"
+              ]
+            }
+          },
+          {
+            "name": "motivo_exclusao_qualitativa",
+            "type": "string",
+            "title": "Motivo de Exclusão Qualitativa",
+            "description": "Justificativa para não inclusão no corpus final."
+          }
+        ]
+      }
+    },
+    {
+      "name": "corpus_final_extracao",
+      "path": "dados/03_corpus_final_extracao.csv",
+      "title": "Matriz Analítica do Corpus Final (n = 20)",
+      "description": "Síntese qualitativa dos estudos submetidos à leitura integral e extraídos segundo quatro dimensões operacionais.",
+      "profile": "tabular-data-resource",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "dialect": {
+        "delimiter": ",",
+        "header": true
+      },
+      "schema": {
+        "primaryKey": "id_ref",
+        "foreignKeys": [
+          {
+            "fields": "id_ref",
+            "reference": {
+              "resource": "triagem_eixos_tematicos",
+              "fields": "id_ref"
+            }
+          }
+        ],
+        "fields": [
+          {
+            "name": "id_ref",
+            "type": "string",
+            "title": "Identificador de Referência",
+            "description": "Chave estrangeira vinculada às tabelas anteriores.",
+            "constraints": {
+              "required": true,
+              "unique": true,
+              "pattern": "^REF-[0-9]{3}$"
+            }
+          },
+          {
+            "name": "citacao_abnt",
+            "type": "string",
+            "title": "Referência Completa (ABNT)",
+            "description": "Referência bibliográfica formatada segundo a ABNT NBR 6023."
+          },
+          {
+            "name": "eixo_principal",
+            "type": "string",
+            "title": "Eixo Principal",
+            "description": "Eixo temático predominante da obra."
+          },
+          {
+            "name": "natureza_estudo",
+            "type": "string",
+            "title": "Natureza do Estudo",
+            "description": "Delineamento metodológico da publicação."
+          },
+          {
+            "name": "dim_1_representatividade",
+            "type": "string",
+            "title": "Dimensão 1: Representatividade e Protagonismo Étnico-Racial",
+            "description": "Contribuições do estudo para a avaliação da diversidade e protagonismo negro e indígena."
+          },
+          {
+            "name": "dim_2_descolonizacao",
+            "type": "string",
+            "title": "Dimensão 2: Descolonização Epistêmica e Curricular",
+            "description": "Contribuições para a superação do eurocentrismo técnico e científico."
+          },
+          {
+            "name": "dim_3_vieses_alucinacoes",
+            "type": "string",
+            "title": "Dimensão 3: Detecção de Vieses, Apagamentos e Alucinações",
+            "description": "Contribuições para a identificação de estereótipos, omissões e falhas factuais em LLMs."
+          },
+          {
+            "name": "dim_4_mediacao_docente",
+            "type": "string",
+            "title": "Dimensão 4: Mediação Docente, Autoria e Transparência",
+            "description": "Diretrizes para curadoria pedagógica, governança institucional e atuação dos NEABIs."
+          },
+          {
+            "name": "sintese_achados",
+            "type": "string",
+            "title": "Síntese dos Achados",
+            "description": "Principais conclusões e implicações práticas para a EPT."
+          }
+        ]
+      }
+    }
+  ]
+}
