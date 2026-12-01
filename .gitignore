@@ -79,3 +79,8 @@ $RECYCLE.BIN/
 .directory
 .Trash-*
 
+# ==========================================
+# Arquivos do projeto
+# ==========================================
+relatorio_links_quebrados.csv
+
