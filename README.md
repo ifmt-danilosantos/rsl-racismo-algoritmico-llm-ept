@@ -41,7 +41,7 @@ Os dados estão estruturados em conformidade com as práticas de **Ciência Aber
 
 ## Dicionário de Variáveis
 
-Todos os arquivos `.csv` utilizam codificação **UTF-8** e separador **ponto e vírgula (`;`)** para garantir compatibilidade direta com Microsoft Excel, LibreOffice Calc, Python (`pandas`) e R.
+Todos os arquivos `.csv` utilizam codificação **UTF-8** e separador **vírgula (`,`)** para garantir compatibilidade direta com Microsoft Excel, LibreOffice Calc, Python (`pandas`) e R.
 
 ### 1. `dados/01_identificacao_bruta.csv` ($n = 234$)
 | Coluna | Descrição | Valores / Formato |
