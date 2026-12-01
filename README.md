@@ -7,6 +7,11 @@ Os dados estão estruturados em conformidade com as práticas de **Ciência Aber
 
 ---
 
+## Publicação Associada
+Preprint - [AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre racismo algorítmico e inteligência artificial na Educação Profissional e Tecnológica]
+
+---
+
 ## Estrutura do Repositório
 
 ```text
