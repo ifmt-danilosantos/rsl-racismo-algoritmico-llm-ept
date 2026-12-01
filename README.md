@@ -65,7 +65,7 @@ Todos os arquivos `.csv` utilizam codificação **UTF-8** e separador **ponto e 
 ### 3. `dados/03_corpus_final_extracao.csv` ($n = 20$)
 | Coluna | Descrição | Valores / Formato |
 | :--- | :--- | :--- |
-| `id_ref` | Chave estrangeira vinculada às tabelas 01 e 02 | `REF-XXX` |
+| `id_ref` | Chave estrangeira vinculada às tabelas 01 e 02 | `REFXXX` |
 | `citacao_abnt` | Referência completa formatada | Texto |
 | `eixo_principal` | Eixo predominante do estudo | `Eixo 1`, `Eixo 2` ou `Eixo 3` |
 | `natureza_estudo` | Abordagem metodológica da obra | `Teórico-conceitual`, `Empírico`, `Documental`, `Revisão` |
