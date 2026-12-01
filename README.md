@@ -1,5 +1,5 @@
 # Revisão Sistemática da Literatura (PRISMA): Racismo Algorítmico, LLMs e Educação Antirracista na EPT
-[![DOI](https://zenodo.org/badge/github/1478573246.svg)](https://doi.org/10.5281/zenodo.24720714)
+[![DOI](https://zenodo.org/badge/github/1478573246.svg)](https://doi.org/10.5281/zenodo.24720714) [![Auditoria CSV](https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept/actions/workflows/validar-dados.yml/badge.svg)](https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept/actions/workflows/validar-dados.yml)
 
 Este repositório contém os metadados bibliográficos, registros de triagem e matrizes analíticas resultantes da Revisão Sistemática da Literatura (RSL) conduzida no âmbito do estudo sobre gestão pedagógica, avaliação crítica de conteúdos gerados por Grandes Modelos de Linguagem (LLMs), mitigação de vieses raciais e políticas afirmativas na Educação Profissional e Tecnológica (EPT).
 
