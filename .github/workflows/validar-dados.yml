@@ -26,7 +26,7 @@ jobs:
           python-version: '3.12'
 
       - name: Instalar dependencias
-        run: pip install pandas matplotlib
+        run: pip install -r requirements.txt
 
       - name: Executar auditoria dos CSVs
         run: python scripts/validar_dados.py
