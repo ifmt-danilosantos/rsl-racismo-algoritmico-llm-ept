@@ -41,7 +41,7 @@ def extrair_metadados_abnt(citacao):
     return autores, titulo, ano
 
 
-def gerar_bibtex(diretorio_dados="dados", arquivo_saida="dados/corpus_final.bib"):
+def gerar_bibtex(diretorio_dados="dados", arquivo_saida="report/corpus_final.bib"):
     caminho_corpus = os.path.join(diretorio_dados, "03_corpus_final_extracao.csv")
     caminho_id = os.path.join(diretorio_dados, "01_identificacao_bruta.csv")
 
