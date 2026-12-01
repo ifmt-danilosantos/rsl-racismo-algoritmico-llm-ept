@@ -57,11 +57,11 @@
             "name": "id_ref",
             "type": "string",
             "title": "Identificador de Referência",
-            "description": "Código sequencial único da obra (REF-001 a REF-234).",
+            "description": "Código sequencial único da obra (REF001 a REF234).",
             "constraints": {
               "required": true,
               "unique": true,
-              "pattern": "^REF-[0-9]{3}$"
+              "pattern": "^REF[0-9]{3}$"
             }
           },
           {
@@ -183,7 +183,7 @@
             "constraints": {
               "required": true,
               "unique": true,
-              "pattern": "^REF-[0-9]{3}$"
+              "pattern": "^REF[0-9]{3}$"
             }
           },
           {
@@ -273,7 +273,7 @@
             "constraints": {
               "required": true,
               "unique": true,
-              "pattern": "^REF-[0-9]{3}$"
+              "pattern": "^REF[0-9]{3}$"
             }
           },
           {
