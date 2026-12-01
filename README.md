@@ -6,7 +6,7 @@ Os dados estão estruturados em conformidade com as práticas de **Ciência Aber
 
 ---
 
-## 📁 Estrutura do Repositório
+## Estrutura do Repositório
 
 ```text
 ├── README.md                              # Documentação do protocolo, dicionário de variáveis e instruções de uso
@@ -18,7 +18,7 @@ Os dados estão estruturados em conformidade com as práticas de **Ciência Aber
 
 ---
 
-## 🔍 Síntese do Protocolo Metodológico
+## Síntese do Protocolo Metodológico
 
 * **Período de busca:** Novembro de 2026.
 * **Recorte temporal das obras:** 2016 a 2026.
@@ -32,7 +32,7 @@ Os dados estão estruturados em conformidade com as práticas de **Ciência Aber
 
 ---
 
-## 📊 Dicionário de Variáveis
+## Dicionário de Variáveis
 
 Todos os arquivos `.csv` utilizam codificação **UTF-8** e separador **ponto e vírgula (`;`)** para garantir compatibilidade direta com Microsoft Excel, LibreOffice Calc, Python (`pandas`) e R.
 
@@ -77,14 +77,14 @@ Todos os arquivos `.csv` utilizam codificação **UTF-8** e separador **ponto e 
 
 ---
 
-## 📌 Como Citar este Conjunto de Dados
+## Como Citar este Conjunto de Dados
 
 Caso utilize estes dados ou a estrutura de categorização em sua pesquisa, cite o trabalho original:
 
-> SANTOS, Danilo R.; ALBUQUERQUE, D. **AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre racismo algorítmico e inteligência artificial na Educação Profissional e Tecnológica**. 2026. Disponível em: https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept/.
+> SANTOS, Danilo R.; ALBUQUERQUE, D. **Revisão Sistemática da Literatura (PRISMA): Racismo Algorítmico, LLMs e Educação Antirracista na EPT**. 2026. Disponível em: https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept/.
 
 ---
 
-## ⚖️ Licença
+## Licença
 
 Este conjunto de dados é disponibilizado sob a licença **MIT License**. Você é livre para compartilhar e adaptar o material para qualquer finalidade, desde que atribua o devido crédito ao autor.
