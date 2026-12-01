@@ -1,1 +1,234 @@
+import os
+import re
+import unicodedata
+from collections import Counter, defaultdict
+import pandas as pd
+
+# Configuração de caminhos e URL fallback
+CAMINHO_LOCAL = os.path.join("dados", "01_identificacao_bruta.csv")
+URL_REMOTA = "https://raw.githubusercontent.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept/refs/heads/main/dados/01_identificacao_bruta.csv"
+ARQUIVO_SAIDA = os.path.join("report", "relatorio_identificacao_bruta.md")
+
+# Stopwords básicas (PT/EN/ES) para limpar a contagem de frequência dos títulos
+STOPWORDS = {
+    "a", "o", "as", "os", "um", "uma", "uns", "umas", "de", "do", "da", "dos", "das",
+    "em", "no", "na", "nos", "nas", "por", "pelo", "pela", "pelos", "pelas", "para",
+    "com", "sem", "sob", "sobre", "entre", "ate", "e", "ou", "mas", "que", "se", "como",
+    "ao", "aos", "a", "as", "num", "numa", "nuns", "numas", "dum", "duma", "the", "of",
+    "and", "in", "to", "for", "with", "on", "at", "from", "by", "an", "as", "is", "are",
+    "el", "la", "los", "las", "un", "una", "unos", "unas", "del", "al", "y", "o", "en",
+    "con", "sin", "por", "para", "sobre", "entre", "era", "sua", "seu", "suas", "seus",
+    "nao", "mais", "menos", "muito", "muita", "pelo", "pela", "pelos", "pelas", "cada"
+}
+
+
+def remover_acentos(texto: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", texto)
+    return "".join([c for c in nfkd if not unicodedata.combining(c)])
+
+
+def formatar_ano(valor) -> str:
+    if pd.isna(valor) or str(valor).strip() == "":
+        return "Não informado"
+    try:
+        return str(int(float(valor)))
+    except ValueError:
+        return str(valor).strip()
+
+
+def carregar_dados() -> pd.DataFrame:
+    if os.path.exists(CAMINHO_LOCAL):
+        df = pd.read_csv(CAMINHO_LOCAL, encoding="utf-8")
+    else:
+        df = pd.read_csv(URL_REMOTA, encoding="utf-8")
+    
+    # Padronização de nulos e tipos
+    df["ano_fmt"] = df["ano"].apply(formatar_ano)
+    df["veiculo_publicacao"] = df["veiculo_publicacao"].fillna("Não informado").astype(str).str.strip()
+    df["motivo_exclusao"] = df["motivo_exclusao"].fillna("N/A (Aprovado)").astype(str).str.strip()
+    df["motivo_exclusao"] = df["motivo_exclusao"].replace({"": "N/A (Aprovado)"})
+    df["tem_link"] = df["doi_ou_url"].notna() & (df["doi_ou_url"].astype(str).str.strip() != "")
+    return df
+
+
+def tabela_md(headers: list, rows: list) -> str:
+    linhas = [
+        "| " + " | ".join(headers) + " |",
+        "| " + " | ".join(["---"] * len(headers)) + " |"
+    ]
+    for r in rows:
+        linhas.append("| " + " | ".join(str(x) for x in r) + " |")
+    return "\n".join(linhas) + "\n\n"
+
+
+def gerar_relatorio():
+    df = carregar_dados()
+    total = len(df)
+    md = [
+        "# Relatório Analítico: Identificação Bruta (PRISMA)\n",
+        f"**Total de registros analisados:** {total} obras (`01_identificacao_bruta.csv`)\n\n"
+    ]
+
+    # 1. base_busca: absoluto e percentual
+    md.append("## 1. Distribuição por Base de Busca (`base_busca`)\n")
+    s_base = df["base_busca"].value_counts()
+    rows = [[k, v, f"{(v / total * 100):.2f}%"] for k, v in s_base.items()]
+    md.append(tabela_md(["Base de Busca", "Obras (n)", "Percentual (%)"], rows))
+
+    # 2. string_busca: absoluto e percentual
+    md.append("## 2. Distribuição por String de Busca (`string_busca`)\n")
+    s_str = df["string_busca"].value_counts()
+    rows = [[k, v, f"{(v / total * 100):.2f}%"] for k, v in s_str.items()]
+    md.append(tabela_md(["String de Busca", "Obras (n)", "Percentual (%)"], rows))
+
+    # 3. base_busca x string_busca
+    md.append("## 3. Strings com Obras Identificadas por Base de Busca\n")
+    ct_base_str = pd.crosstab(df["base_busca"], df["string_busca"])
+    for base, row in ct_base_str.iterrows():
+        ativas = [f"{col} ({val})" for col, val in row.items() if val > 0]
+        md.append(f"* **{base}:** {', '.join(ativas)}\n")
+    md.append("\n")
+
+    # 4. Frequência de palavras nos títulos
+    md.append("## 4. Frequência das Palavras nos Títulos (Top 30)\n")
+    contador_palavras = Counter()
+    for titulo in df["titulo"].dropna():
+        tokens = re.findall(r"\b[a-zA-ZÀ-ÿ0-9-]{2,}\b", str(titulo).lower())
+        tokens_filtrados = [
+            t for t in tokens
+            if remover_acentos(t) not in STOPWORDS and not t.isdigit()
+        ]
+        contador_palavras.update(tokens_filtrados)
+    rows = [[palavra, freq] for palavra, freq in contador_palavras.most_common(30)]
+    md.append(tabela_md(["Palavra", "Frequência"], rows))
+
+    # 5. Obras que compartilham o mesmo autor
+    md.append("## 5. Autores com Múltiplas Obras no Conjunto\n")
+    mapa_autores = defaultdict(list)
+    for _, row in df.iterrows():
+        if pd.isna(row["autores"]):
+            continue
+        autores_lista = [a.strip() for a in str(row["autores"]).split(";") if a.strip()]
+        for autor in autores_lista:
+            mapa_autores[autor].append(f"{row['id_ref']} ({row['ano_fmt']})")
+    
+    autores_recorrentes = {k: v for k, v in mapa_autores.items() if len(v) > 1}
+    autores_ordenados = sorted(autores_recorrentes.items(), key=lambda x: (-len(x[1]), x[0]))
+    if autores_ordenados:
+        rows = [[autor, len(obras), ", ".join(obras)] for autor, obras in autores_ordenados]
+        md.append(tabela_md(["Autor(a)", "Qtd.", "Obras (ID e Ano)"], rows))
+    else:
+        md.append("Nenhum autor compartilhado encontrado.\n\n")
+
+    # 6. Obras por ano
+    md.append("## 6. Quantitativo de Obras por Ano de Publicação\n")
+    s_ano = df["ano_fmt"].value_counts().sort_index()
+    rows = [[k, v, f"{(v / total * 100):.2f}%"] for k, v in s_ano.items()]
+    md.append(tabela_md(["Ano", "Obras (n)", "Percentual (%)"], rows))
+
+    # 7. string_busca x ano
+    md.append("## 7. Anos de Publicação por String de Busca\n")
+    ct_str_ano = pd.crosstab(df["ano_fmt"], df["string_busca"]).sort_index()
+    headers = ["Ano"] + list(ct_str_ano.columns) + ["Total"]
+    rows = []
+    for ano, r in ct_str_ano.iterrows():
+        rows.append([ano] + list(r.values) + [r.sum()])
+    md.append(tabela_md(headers, rows))
+
+    # 8. base_busca x ano
+    md.append("## 8. Anos de Publicação por Base de Busca\n")
+    ct_base_ano = pd.crosstab(df["ano_fmt"], df["base_busca"]).sort_index()
+    headers = ["Ano"] + list(ct_base_ano.columns) + ["Total"]
+    rows = []
+    for ano, r in ct_base_ano.iterrows():
+        rows.append([ano] + list(r.values) + [r.sum()])
+    md.append(tabela_md(headers, rows))
+
+    # 9. veiculo_publicacao
+    md.append("## 9. Veículos de Publicação Identificados\n")
+    s_veic = df["veiculo_publicacao"].value_counts()
+    rows = [[k, v] for k, v in s_veic.items()]
+    md.append(tabela_md(["Veículo de Publicação", "Obras (n)"], rows))
+
+    # 10. string_busca x veiculo_publicacao
+    md.append("## 10. Veículos de Publicação por String de Busca\n")
+    for string_b, grupo in df.groupby("string_busca"):
+        md.append(f"### {string_b} (n = {len(grupo)})\n")
+        cont = grupo["veiculo_publicacao"].value_counts()
+        rows = [[k, v] for k, v in cont.items()]
+        md.append(tabela_md(["Veículo de Publicação", "Obras (n)"], rows))
+
+    # 11. base_busca x veiculo_publicacao
+    md.append("## 11. Veículos de Publicação por Base de Busca\n")
+    for base_b, grupo in df.groupby("base_busca"):
+        md.append(f"### {base_b} (n = {len(grupo)})\n")
+        cont = grupo["veiculo_publicacao"].value_counts()
+        rows = [[k, v] for k, v in cont.items()]
+        md.append(tabela_md(["Veículo de Publicação", "Obras (n)"], rows))
+
+    # 12. doi_ou_url geral
+    md.append("## 12. Disponibilidade de Link de Acesso (`doi_ou_url`)\n")
+    com_link = int(df["tem_link"].sum())
+    sem_link = total - com_link
+    rows = [
+        ["Com DOI ou URL", com_link, f"{(com_link / total * 100):.2f}%"],
+        ["Sem DOI ou URL", sem_link, f"{(sem_link / total * 100):.2f}%"]
+    ]
+    md.append(tabela_md(["Situação", "Obras (n)", "Percentual (%)"], rows))
+
+    # 13. string_busca x doi_ou_url
+    md.append("## 13. Disponibilidade de DOI/URL por String de Busca\n")
+    rows = []
+    for string_b, grupo in df.groupby("string_busca"):
+        c_link = int(grupo["tem_link"].sum())
+        s_link = len(grupo) - c_link
+        pct = (c_link / len(grupo) * 100) if len(grupo) else 0
+        rows.append([string_b, len(grupo), c_link, s_link, f"{pct:.2f}%"])
+    md.append(tabela_md(["String de Busca", "Total", "Com Link", "Sem Link", "% Com Link"], rows))
+
+    # 14. base_busca x doi_ou_url
+    md.append("## 14. Disponibilidade de DOI/URL por Base de Busca\n")
+    rows = []
+    for base_b, grupo in df.groupby("base_busca"):
+        c_link = int(grupo["tem_link"].sum())
+        s_link = len(grupo) - c_link
+        pct = (c_link / len(grupo) * 100) if len(grupo) else 0
+        rows.append([base_b, len(grupo), c_link, s_link, f"{pct:.2f}%"])
+    md.append(tabela_md(["Base de Busca", "Total", "Com Link", "Sem Link", "% Com Link"], rows))
+
+    # 15. status_triagem geral
+    md.append("## 15. Resultado Geral da Triagem (`status_triagem`)\n")
+    s_status = df["status_triagem"].value_counts()
+    rows = [[k, v, f"{(v / total * 100):.2f}%"] for k, v in s_status.items()]
+    md.append(tabela_md(["Status", "Obras (n)", "Percentual (%)"], rows))
+
+    # 16. string_busca x status_triagem
+    md.append("## 16. Status da Triagem por String de Busca\n")
+    ct_str_st = pd.crosstab(df["string_busca"], df["status_triagem"])
+    headers = ["String de Busca"] + list(ct_str_st.columns) + ["Total"]
+    rows = [[idx] + list(r.values) + [r.sum()] for idx, r in ct_str_st.iterrows()]
+    md.append(tabela_md(headers, rows))
+
+    # 17. base_busca x status_triagem
+    md.append("## 17. Status da Triagem por Base de Busca\n")
+    ct_base_st = pd.crosstab(df["base_busca"], df["status_triagem"])
+    headers = ["Base de Busca"] + list(ct_base_st.columns) + ["Total"]
+    rows = [[idx] + list(r.values) + [r.sum()] for idx, r in ct_base_st.iterrows()]
+    md.append(tabela_md(headers, rows))
+  
+    # 18. motivo_exclusao
+    md.append("## 18. Motivos de Exclusão (motivo_exclusao)\n")
+    df_excluidos = df[df["status_triagem"] == "Excluído"]
+    total_exc = len(df_excluidos)
+    s_mot = df_excluidos["motivo_exclusao"].value_counts()
+    rows = [[k, v, f"{(v / total_exc * 100):.2f}%"] for k, v in s_mot.items()]
+    md.append(tabela_md(["Motivo de Exclusão", "Obras (n)", "% sobre Excluídos"], rows))
+    # Salvar arquivo
+    os.makedirs(os.path.dirname(ARQUIVO_SAIDA), exist_ok=True)
+    with open(ARQUIVO_SAIDA, "w", encoding="utf-8") as f:
+    f.writelines(md)
+    print(f"Relatório gerado com sucesso em: {ARQUIVO_SAIDA}")
+
+if name == "main":
+  gerar_relatorio()
 
