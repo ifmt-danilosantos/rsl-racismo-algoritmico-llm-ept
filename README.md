@@ -82,7 +82,7 @@ Todos os arquivos `.csv` utilizam codificação **UTF-8** e separador **ponto e 
 
 Caso utilize estes dados ou a estrutura de categorização em sua pesquisa, cite o trabalho original:
 
-> SANTOS, Danilo R.; ALBUQUERQUE, D. **Revisão Sistemática da Literatura (PRISMA): Racismo Algorítmico, LLMs e Educação Antirracista na EPT**. 2026. Disponível em: https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept/.
+> SANTOS, Danilo R.; ALBUQUERQUE, D. **Revisão Sistemática da Literatura (PRISMA): Racismo Algorítmico, LLMs e Educação Antirracista na EPT**. Zenodo, 2026. DOI: 10.5281/zenodo.24720715. Disponível em: https://doi.org/10.5281/zenodo.24720714.
 
 ---
 
