@@ -1,1 +1,27 @@
+{
+  "title": "Revisão Sistemática da Literatura (PRISMA): Racismo Algorítmico, LLMs e Educação Antirracista na EPT",
+  "upload_type": "dataset",
+  "description": "Dados bibliográficos, registros de triagem e matriz de extração da Revisão Sistemática da Literatura (PRISMA) sobre racismo algorítmico, LLMs e educação antirracista na Educação Profissional e Tecnológica (EPT).",
+  "creators": [
+    {
+      "name": "Santos, Danilo R.",
+      "affiliation": "Instituto Federal de Educação, Ciência e Tecnologia de Mato Grosso (IFMT)"
+    },
+    {
+      "name": "Albuquerque, D.",
+      "affiliation": "Instituto Federal de Educação, Ciência e Tecnologia de Mato Grosso (IFMT)"
+    }
+  ],
+  "keywords": [
+    "algorithmic-racism",
+    "education",
+    "ept",
+    "llm",
+    "open-science",
+    "prisma",
+    "systematic-review"
+  ],
+  "license": "MIT",
+  "language": "por"
+}
 
