@@ -1,29 +1,44 @@
-name: Auditoria de Integridade dos Dados (PRISMA)
+name: Auditoria e Geracao de Graficos (PRISMA)
 
 on:
   push:
     paths:
       - 'dados/**'
-      - 'scripts/validar_dados.py'
+      - 'scripts/**'
   pull_request:
     paths:
       - 'dados/**'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  validar:
+  validar-e-plotar:
     runs-on: ubuntu-latest
     steps:
       - name: Baixar repositorio
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Configurar Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
-          python-version: '3.11'
+          python-version: '3.12'
 
-      - name: Instalar pandas
-        run: pip install pandas
+      - name: Instalar dependencias
+        run: pip install pandas matplotlib
 
       - name: Executar auditoria dos CSVs
         run: python scripts/validar_dados.py
+
+      - name: Gerar graficos em alta resolucao (300 DPI)
+        run: python scripts/gerar_graficos.py
+
+      - name: Salvar graficos gerados no repositorio
+        if: github.event_name != 'pull_request'
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add figuras/
+          git diff --staged --quiet || git commit -m "chore: atualiza graficos automaticamente a partir dos dados [skip ci]"
+          git push
