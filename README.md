@@ -43,7 +43,7 @@ Preprint - AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre ra
     │   ├── normalizar_csv.py              # Script para normalização e padronização dos dados
     │   ├── validar_dados.py               # Valida os arquivos do dataset
     │   ├── verificar_links.py             # Verifica se os links das referências estão disponíveis
-        └── validar_dados.py               # Script Python para auditoria de codificação e integridade referencial
+    └── validar_dados.py               # Script Python para auditoria de codificação e integridade referencial
 ```
 
 ---
