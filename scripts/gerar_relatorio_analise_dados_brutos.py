@@ -219,6 +219,82 @@ def gerar_relatorio():
     s_mot = df_excluidos["motivo_exclusao"].value_counts()
     rows = [[k, v, f"{(v / total_exc * 100):.2f}%"] for k, v in s_mot.items()]
     md.append(tabela_md(["Motivo de Exclusão", "Obras (n)", "% sobre Excluídos"], rows))
+
+    # 19. Cruzamento String de Busca x Motivo de Exclusão
+    md.append("## 19. Motivos de Exclusão por String de Busca\n")
+    if tot_exc > 0:
+        ct_str_mot = pd.crosstab(df_exc["string_busca"], df_exc["motivo_exclusao"])
+        headers = ["String de Busca"] + list(ct_str_mot.columns) + ["Total Excluídos"]
+        rows = [[sb] + list(r.values) + [r.sum()] for sb, r in ct_str_mot.iterrows()]
+        md.append(tabela_md(headers, rows))
+
+    # 20. Evolução Temporal da Triagem (Ano x Status)
+    md.append("## 20. Evolução Temporal da Triagem (Ano × Status)\n")
+    ct_ano_st = pd.crosstab(df["ano_fmt"], df["status_triagem"]).sort_index()
+    for col in ["Aprovado", "Excluído"]:
+    if col not in ct_ano_st.columns:
+        ct_ano_st[col] = 0
+        rows = []
+        for ano, r in ct_ano_st.iterrows():
+            tot_a = r["Aprovado"] + r["Excluído"]
+            taxa = (r["Aprovado"] / tot_a * 100) if tot_a else 0
+            rows.append([ano, r["Aprovado"], r["Excluído"], tot_a, f"{taxa:.2f}%"])
+        md.append(tabela_md(["Ano", "Aprovado", "Excluído", "Total", "Taxa de Aprovação"], rows))
+
+    # 21. Estimativa de Idioma dos Títulos
+    md.append("## 21. Distribuição Estimada por Idioma do Título\n")
+    ct_idioma = pd.crosstab(df["idioma_estimado"], df["status_triagem"])
+    for col in ["Aprovado", "Excluído"]:
+        if col not in ct_idioma.columns:
+            ct_idioma[col] = 0
+            rows = []
+            for idioma, r in ct_idioma.iterrows():
+                tot_i = r["Aprovado"] + r["Excluído"]
+                rows.append([idioma, tot_i, f"{(tot_i / total * 100):.2f}%", r["Aprovado"], r["Excluído"]])
+                md.append(tabela_md(["Idioma Estimado", "Total (n)", "% do Corpus", "Aprovado", "Excluído"], rows))
+
+    # 22. Perfil de Coautoria
+    md.append("## 22. Perfil de Coautoria e Tamanho das Equipes\n")
+    media_aut = df["qtd_autores"].mean()
+    mediana_aut = df["qtd_autores"].median()
+    max_aut = int(df["qtd_autores"].max())
+    md.append(f"* Média de autores por obra: {media_aut:.2f}\n")
+    md.append(f"* Mediana de autores por obra: {mediana_aut:.1f}\n")
+    md.append(f"* Número máximo de autores em uma obra: {max_aut}\n\n")
+
+    def categorizar_autoria(n: int) -> str:
+        if n == 0:
+            return "Não informado"
+        if n == 1:
+            return "Autoria única (1 autor)"
+        if n <= 3:
+            return "Coautoria pequena (2 a 3 autores)"
+        return "Coautoria ampliada (4 ou mais autores)"
+
+    df["faixa_autoria"] = df["qtd_autores"].apply(categorizar_autoria)
+    s_aut = df["faixa_autoria"].value_counts()
+    rows = [[k, v, f"{(v / total * 100):.2f}%"] for k, v in s_aut.items()]
+    md.append(tabela_md(["Configuração de Autoria", "Obras (n)", "Percentual (%)"], rows))
+
+    # 23. Diagnóstico de Qualidade dos Metadados e Anomalias
+    md.append("## 23. Diagnóstico de Qualidade dos Metadados (Auditoria Técnica)\n")
+    veiculos_genericos = df[df["veiculo_publicacao"].isin(["Google Scholar", "SciELO", "CAPES", "Não informado"])]
+    sem_ano = df[df["ano_fmt"] == "Não informado"]
+    # Detecção de títulos duplicados (normalizados)
+    duplicados_titulo = df[df.duplicated(subset=["titulo_norm"], keep=False)].sort_values("titulo_norm")
+    rows_diag = [
+        ["Veículo genérico (nome da base ou não informado)", len(veiculos_genericos), f"{(len(veiculos_genericos) / total * 100):.2f}%"],
+        ["Ano de publicação ausente", len(sem_ano), f"{(len(sem_ano) / total * 100):.2f}%"],
+        ["Registros com títulos idênticos/duplicados no conjunto", len(duplicados_titulo), f"{(len(duplicados_titulo) / total * 100):.2f}%"],
+    ]
+    md.append(tabela_md(["Indicador de Qualidade", "Registros (n)", "% do Total"], rows_diag))
+    if not duplicados_titulo.empty:
+        md.append("### Detalhamento de Títulos Duplicados Detectados\n")
+        rows_dup = [
+            [r["id_ref"], r["titulo"], r["ano_fmt"], r["status_triagem"], r["motivo_exclusao"]]
+            for _, r in duplicados_titulo.iterrows()
+        ]
+    md.append(tabela_md(["ID", "Título", "Ano", "Status", "Motivo de Exclusão"], rows_dup))
     
     # Salvar arquivo
     os.makedirs(os.path.dirname(ARQUIVO_SAIDA), exist_ok=True)
