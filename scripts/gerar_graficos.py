@@ -128,14 +128,10 @@ def gerar_graficos(diretorio_dados="dados", diretorio_saida="figuras"):
     # GRÁFICO 5: Cobertura das Quatro Dimensões Analíticas no Corpus Final
     # ---------------------------------------------------------
     cols_dimensoes = {
-        "dim_1_representatividade": "Dim. 1: Representatividade
-e Protagonismo",
-        "dim_2_descolonizacao": "Dim. 2: Descolonização
-Epistêmica e Curricular",
-        "dim_3_vieses_alucinacoes": "Dim. 3: Detecção de Vieses,
-Apagamentos e Alucinações",
-        "dim_4_mediacao_docente": "Dim. 4: Mediação Docente,
-Autoria e Transparência",
+        "dim_1_representatividade": "Dim. 1: Representatividade\ne Protagonismo",
+        "dim_2_descolonizacao": "Dim. 2: Descolonização\nEpistêmica e Curricular",
+        "dim_3_vieses_alucinacoes": "Dim. 3: Detecção de Vieses,\nApagamentos e Alucinações",
+        "dim_4_mediacao_docente": "Dim. 4: Mediação Docente,\nAutoria e Transparência",
     }
 
     presentes = [c for c in cols_dimensoes if c in df_cor.columns]
