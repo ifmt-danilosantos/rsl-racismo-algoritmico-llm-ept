@@ -32,7 +32,7 @@ jobs:
           pip install -r requirements.txt
 
       - name: Executar script de geração do relatório
-        run: python scripts/gerar_relatorio_identificacao.py
+        run: python scripts/gerar_relatorio_analise_dados_brutos.py
 
       - name: Verificar alterações e realizar commit automático
         run: |
