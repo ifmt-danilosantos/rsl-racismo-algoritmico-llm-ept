@@ -3,6 +3,8 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 import pandas as pd
+from nltk.corpus import stopwords
+from nltk.tokenize import word_tokenize
 
 # Configuração de caminhos e URL fallback
 CAMINHO_LOCAL = os.path.join("dados", "01_identificacao_bruta.csv")
@@ -10,16 +12,9 @@ URL_REMOTA = "https://raw.githubusercontent.com/ifmt-danilosantos/rsl-racismo-al
 ARQUIVO_SAIDA = os.path.join("report", "relatorio_identificacao_bruta.md")
 
 # Stopwords básicas (PT/EN/ES) para limpar a contagem de frequência dos títulos
-STOPWORDS = {
-    "a", "o", "as", "os", "um", "uma", "uns", "umas", "de", "do", "da", "dos", "das",
-    "em", "no", "na", "nos", "nas", "por", "pelo", "pela", "pelos", "pelas", "para",
-    "com", "sem", "sob", "sobre", "entre", "ate", "e", "ou", "mas", "que", "se", "como",
-    "ao", "aos", "a", "as", "num", "numa", "nuns", "numas", "dum", "duma", "the", "of",
-    "and", "in", "to", "for", "with", "on", "at", "from", "by", "an", "as", "is", "are",
-    "el", "la", "los", "las", "un", "una", "unos", "unas", "del", "al", "y", "o", "en",
-    "con", "sin", "por", "para", "sobre", "entre", "era", "sua", "seu", "suas", "seus",
-    "nao", "mais", "menos", "muito", "muita", "pelo", "pela", "pelos", "pelas", "cada"
-}
+nltk.download("stopwords")
+nltk.download("punkt_tab")
+STOPWORDS = set(stopwords.words("portuguese")) + set(stopwords.words("english")) + set(stopwords.words("spanish"))
 
 
 def remover_acentos(texto: str) -> str:
