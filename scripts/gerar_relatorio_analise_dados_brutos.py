@@ -83,6 +83,315 @@ def tabela_md(headers: list, rows: list) -> str:
         linhas.append("| " + " | ".join(str(x).replace("|", "\\|") for x in r) + " |")
     return "\n".join(linhas) + "\n\n"
 
+##################################
+def classificar_tipologia_documental(veiculo: str) -> str:
+  v_norm = remover_acentos(str(veiculo).lower()).strip()
+
+  if not v_norm or v_norm in {"google scholar", "scielo", "nao informado"}:
+    return "Não identificado (Metadado genérico da base)"
+
+  # 1. Eventos científicos
+  if any(
+      k in v_norm
+      for k in [
+          "anais",
+          "congresso",
+          "seminario",
+          "encontro",
+          "simposio",
+          "reuniao",
+          "conference",
+          "proceedings",
+          "seurs",
+          "educere",
+          "intercom",
+      ]
+  ):
+    return "Anais de Eventos / Conferências"
+
+  # 2. Trabalhos acadêmicos (TCC, Dissertação, Tese)
+  if any(
+      k in v_norm
+      for k in [
+          "tcc",
+          "tesis",
+          "tese",
+          "dissertacao",
+          "monografia",
+          "especializacao",
+      ]
+  ):
+    return "Trabalhos de Conclusão / Teses / Dissertações"
+
+  # 3. Livros, capítulos ou relatórios técnicos
+  if any(
+      k in v_norm
+      for k in [
+          "editora",
+          "livros",
+          "technical report",
+          "lab.",
+          "comunicacao ao servico do cidadao",
+      ]
+  ):
+    return "Livros, Capítulos ou Relatórios Técnicos"
+
+  # 4. Periódicos científicos explícitos
+  if any(
+      k in v_norm
+      for k in [
+          "revista",
+          "journal",
+          "cadernos",
+          "caderno",
+          "boletim",
+          "bolema",
+          "avaliacao",
+          "educacao & sociedade",
+          "texto livre",
+          "contemporanea",
+          "estudos e pesquisas",
+          "debater a europa",
+          "sala 8",
+          "pesquisa e praticas",
+          "odeere",
+          "praxis educacional",
+          "periferia",
+          "e-mosaicos",
+          "o social em questao",
+          "holos",
+          "rev.",
+          "dialogos e diversidade",
+          "confluencias",
+          "estudos de literatura",
+          "encitec",
+          "muiraquita",
+          "visioni",
+          "teoria e pratica",
+          "arquivos",
+          "investigaciones",
+          "linguagens",
+          "pracs",
+          "tempo e argumento",
+          "comunicacao & educacao",
+          "sapientiae",
+          "interscienceplace",
+          "quaderns-e",
+          "psicoperspectivas",
+          "cahiers",
+          "linhas criticas",
+          "jurnal",
+          "acta scientiarum",
+          "eccos",
+          "fronteiras",
+          "simbiotica",
+          "curriculo sem fronteiras",
+          "lengua y sociedad",
+          "prometeica",
+      ]
+  ):
+    return "Periódicos Científicos"
+
+  # 5. Repositórios institucionais ou afiliações sem indicação de periódico
+  if any(
+      k in v_norm
+      for k in [
+          "universidade",
+          "pucrs",
+          "unisales",
+          "ifpr",
+          "high school",
+          "deped",
+      ]
+  ):
+    return "Repositórios Institucionais / Outros"
+
+  return "Outros / Não classificado"
+
+
+def extrair_tokens_validos(serie_titulos: pd.Series) -> Counter:
+  contador = Counter()
+  for titulo in serie_titulos.dropna():
+    tokens = re.findall(r"\b[a-zA-ZÀ-ÿ]{3,}\b", str(titulo).lower())
+    for t in tokens:
+      t_norm = remover_acentos(t)
+      if t_norm not in STOPWORDS and t not in STOPWORDS:
+        contador[t] += 1
+  return contador
+
+
+def gerar_secoes_avancadas(df: pd.DataFrame) -> str:
+  linhas = []
+
+  # Garante colunas auxiliares normalizadas
+  df = df.copy()
+  df["tem_link"] = df["doi_ou_url"].notna() & (
+      df["doi_ou_url"].astype(str).str.strip() != ""
+  )
+  df["tipologia_doc"] = df["veiculo_publicacao"].apply(
+      classificar_tipologia_documental
+  )
+
+  # =========================================================================
+  # 24. Eficiência e Precisão das Strings de Busca
+  # =========================================================================
+  linhas.append(
+      "## 24. Eficiência e Precisão das Strings de Busca (Taxa de"
+      " Aproveitamento)"
+  )
+  linhas.append(
+      "| String de Busca | Recuperados (n) | Aprovados (n) | Excluídos (n) |"
+      " Taxa de Precisão (%) |"
+  )
+  linhas.append("| --- | --- | --- | --- | --- |")
+
+  resumo_str = (
+      df.groupby("string_busca")
+      .agg(
+          total=("id_ref", "count"),
+          aprovados=("status_triagem", lambda s: (s == "Aprovado").sum()),
+          excluidos=("status_triagem", lambda s: (s == "Excluído").sum()),
+      )
+      .reset_index()
+  )
+  resumo_str["precisao"] = (resumo_str["aprovados"] / resumo_str["total"]) * 100
+  resumo_str = resumo_str.sort_values(
+      by=["precisao", "aprovados"], ascending=False
+  )
+
+  for _, r in resumo_str.iterrows():
+    linhas.append(
+        f"| {r['string_busca']} | {r['total']} | {r['aprovados']} |"
+        f" {r['excluidos']} | {r['precisao']:.2f}% |"
+    )
+  linhas.append("")
+
+  # =========================================================================
+  # 25. Tipologia Documental Estimada vs. Resultado da Triagem
+  # =========================================================================
+  linhas.append(
+      "## 25. Tipologia Documental Estimada por Veículo de Publicação"
+  )
+  linhas.append(
+      "| Tipologia Documental | Total (n) | % do Corpus | Aprovado | Excluído |"
+      " Excl. por Tipo Inválido |"
+  )
+  linhas.append("| --- | --- | --- | --- | --- | --- |")
+
+  total_geral = len(df)
+  resumo_tipo = (
+      df.groupby("tipologia_doc")
+      .agg(
+          total=("id_ref", "count"),
+          aprovados=("status_triagem", lambda s: (s == "Aprovado").sum()),
+          excluidos=("status_triagem", lambda s: (s == "Excluído").sum()),
+          tipo_inv=(
+              "motivo_exclusao",
+              lambda s: (s == "Tipo de documento inválido").sum(),
+          ),
+      )
+      .reset_index()
+      .sort_values(by="total", ascending=False)
+  )
+
+  for _, r in resumo_tipo.iterrows():
+    pct = (r["total"] / total_geral) * 100
+    linhas.append(
+        f"| {r['tipologia_doc']} | {r['total']} | {pct:.2f}% |"
+        f" {r['aprovados']} | {r['excluidos']} | {r['tipo_inv']} |"
+    )
+  linhas.append("")
+
+  # =========================================================================
+  # 26. Análise Semântica Comparativa: Termos em Aprovados vs. Excluídos
+  # =========================================================================
+  linhas.append(
+      "## 26. Comparativo de Frequência Lexical: Obras Aprovadas vs. Excluídas"
+      " (Top 15)"
+  )
+  top_aprov = extrair_tokens_validos(
+      df[df["status_triagem"] == "Aprovado"]["titulo"]
+  ).most_common(15)
+  top_excl = extrair_tokens_validos(
+      df[df["status_triagem"] == "Excluído"]["titulo"]
+  ).most_common(15)
+
+  linhas.append(
+      "| Posição | Termo (Aprovados) | Freq. | Termo (Excluídos) | Freq. |"
+  )
+  linhas.append("| --- | --- | --- | --- | --- |")
+  for i in range(15):
+    p_ap, f_ap = top_aprov[i] if i < len(top_aprov) else ("-", 0)
+    p_ex, f_ex = top_excl[i] if i < len(top_excl) else ("-", 0)
+    linhas.append(f"| {i+1}º | {p_ap} | {f_ap} | {p_ex} | {f_ex} |")
+  linhas.append("")
+
+  # =========================================================================
+  # 27. Impacto da Disponibilidade de Link (DOI/URL) na Triagem
+  # =========================================================================
+  linhas.append("## 27. Impacto da Disponibilidade de DOI/URL na Triagem")
+  linhas.append(
+      "| Disponibilidade de Link | Total (n) | Aprovado (n) | Excluído (n) |"
+      " Taxa de Aprovação (%) |"
+  )
+  linhas.append("| --- | --- | --- | --- | --- |")
+
+  for flag, rotulo in [(True, "Com DOI ou URL"), (False, "Sem DOI ou URL")]:
+    sub = df[df["tem_link"] == flag]
+    tot = len(sub)
+    apr = (sub["status_triagem"] == "Aprovado").sum()
+    exc = (sub["status_triagem"] == "Excluído").sum()
+    taxa = (apr / tot * 100) if tot > 0 else 0.0
+    linhas.append(f"| {rotulo} | {tot} | {apr} | {exc} | {taxa:.2f}% |")
+  linhas.append("")
+
+  # =========================================================================
+  # 28. Concentração e Dispersão de Veículos (Lei de Bradford e Aprovados)
+  # =========================================================================
+  linhas.append(
+      "## 28. Dispersão Bibliométrica e Veículos das Obras Aprovadas"
+  )
+  contagem_veiculos = df["veiculo_publicacao"].fillna("Não informado").value_counts()
+  total_veiculos = len(contagem_veiculos)
+  veiculos_unicos = (contagem_veiculos == 1).sum()
+  pct_unicos = (veiculos_unicos / total_veiculos) * 100
+
+  linhas.append(
+      f"* **Total de veículos distintos identificados:** {total_veiculos}"
+  )
+  linhas.append(
+      f"* **Veículos com apenas 1 obra (zona de dispersão):** {veiculos_unicos}"
+      f" ({pct_unicos:.2f}%)"
+  )
+  linhas.append(
+      "* **Veículos com 2 ou mais obras (núcleo de concentração):**"
+      f" {total_veiculos - veiculos_unicos} ({100 - pct_unicos:.2f}%)\n"
+  )
+
+  linhas.append("### Veículos das Obras Aprovadas na Triagem (n = 25)")
+  linhas.append("| Veículo de Publicação | Obras Aprovadas (n) | IDs |")
+  linhas.append("| --- | --- | --- |")
+
+  df_apr = df[df["status_triagem"] == "Aprovado"].copy()
+  df_apr["veiculo_clean"] = df_apr["veiculo_publicacao"].fillna("Não informado")
+  agrup_apr = (
+      df_apr.groupby("veiculo_clean")
+      .agg(
+          qtd=("id_ref", "count"),
+          ids=("id_ref", lambda s: ", ".join(sorted(s))),
+      )
+      .reset_index()
+      .sort_values(by=["qtd", "veiculo_clean"], ascending=[False, True])
+  )
+
+  for _, r in agrup_apr.iterrows():
+    linhas.append(f"| {r['veiculo_clean']} | {r['qtd']} | {r['ids']} |")
+  linhas.append("")
+
+  return "\n".join(linhas)
+
+
+########################
 
 def gerar_relatorio():
     df = carregar_dados()
@@ -334,6 +643,8 @@ def gerar_relatorio():
         ]
         md.append(tabela_md(["ID", "Título", "Ano", "Status", "Motivo de Exclusão"], rows_dup))
 
+    # relatório avançado
+    md.append("\n" + gerar_secoes_avancadas(df))
     
     # Salvar arquivo
     os.makedirs(os.path.dirname(ARQUIVO_SAIDA), exist_ok=True)
