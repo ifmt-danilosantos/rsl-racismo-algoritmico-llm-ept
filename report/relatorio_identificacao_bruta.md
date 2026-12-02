@@ -737,3 +737,69 @@
 | Tipo de documento inválido | 15 | 7.18% |
 | Duplicata | 1 | 0.48% |
 
+## 19. Motivos de Exclusão por String de Busca
+| String de Busca | Duplicata | Fora do escopo | Fora do recorte temporal | Sem recorte étnico-racial/viés | Tipo de documento inválido | Total Excluídos |
+| --- | --- | --- | --- | --- | --- | --- |
+| String 2 | 0 | 0 | 0 | 2 | 0 | 2 |
+| String 3 | 0 | 0 | 0 | 1 | 0 | 1 |
+| String 4a | 0 | 52 | 9 | 10 | 4 | 75 |
+| String 4b | 0 | 12 | 2 | 4 | 2 | 20 |
+| String 4c | 1 | 78 | 7 | 16 | 9 | 111 |
+
+## 20. Evolução Temporal da Triagem (Ano × Status)
+| Ano | Aprovado | Excluído | Total | Taxa de Aprovação |
+| --- | --- | --- | --- | --- |
+| 2009 | 0 | 3 | 3 | 0.00% |
+| 2010 | 0 | 1 | 1 | 0.00% |
+| 2011 | 0 | 1 | 1 | 0.00% |
+| 2012 | 0 | 4 | 4 | 0.00% |
+| 2013 | 0 | 5 | 5 | 0.00% |
+| 2014 | 0 | 2 | 2 | 0.00% |
+| 2015 | 0 | 4 | 4 | 0.00% |
+| 2016 | 0 | 12 | 12 | 0.00% |
+| 2017 | 1 | 11 | 12 | 8.33% |
+| 2018 | 0 | 5 | 5 | 0.00% |
+| 2019 | 2 | 13 | 15 | 13.33% |
+| 2020 | 4 | 18 | 22 | 18.18% |
+| 2021 | 2 | 16 | 18 | 11.11% |
+| 2022 | 0 | 15 | 15 | 0.00% |
+| 2023 | 5 | 24 | 29 | 17.24% |
+| 2024 | 3 | 20 | 23 | 13.04% |
+| 2025 | 4 | 28 | 32 | 12.50% |
+| 2026 | 3 | 22 | 25 | 12.00% |
+| Não informado | 1 | 5 | 6 | 16.67% |
+
+## 21. Distribuição Estimada por Idioma do Título
+| Idioma Estimado | Total (n) | % do Corpus | Aprovado | Excluído |
+| --- | --- | --- | --- | --- |
+| Espanhol | 24 | 10.26% | 2 | 22 |
+| Indeterminado | 14 | 5.98% | 0 | 14 |
+| Inglês | 25 | 10.68% | 1 | 24 |
+| Português | 171 | 73.08% | 22 | 149 |
+
+## 22. Perfil de Coautoria e Tamanho das Equipes
+* **Média de autores por obra:** 2.82
+* **Mediana de autores por obra:** 2.0
+* **Número máximo de autores em uma obra:** 14
+
+| Configuração de Autoria | Obras (n) | Percentual (%) |
+| --- | --- | --- |
+| Coautoria pequena (2 a 3 autores) | 129 | 55.13% |
+| Autoria única (1 autor) | 57 | 24.36% |
+| Coautoria ampliada (4 ou mais autores) | 48 | 20.51% |
+
+## 23. Diagnóstico de Qualidade dos Metadados (Auditoria Técnica)
+| Indicador de Qualidade | Registros (n) | % do Total |
+| --- | --- | --- |
+| Veículo genérico (nome da base ou não informado) | 47 | 20.09% |
+| Ano de publicação ausente | 6 | 2.56% |
+| Registros com títulos idênticos/duplicados no conjunto | 4 | 1.71% |
+
+### Detalhamento de Títulos Duplicados Detectados
+| ID | Título | Ano | Status | Motivo de Exclusão |
+| --- | --- | --- | --- | --- |
+| REF098 | Bakhtin e o Círculo: o dialogismo como método | 2023 | Excluído | Fora do escopo |
+| REF130 | Bakhtin e o Círculo: o dialogismo como método | 2023 | Excluído | Duplicata |
+| REF008 | Raça: dimensão interseccional das vulnerabilidades digitais | 2021 | Aprovado | N/A (Aprovado) |
+| REF167 | Raça: dimensão interseccional das vulnerabilidades digitais | 2021 | Excluído | Fora do escopo |
+
