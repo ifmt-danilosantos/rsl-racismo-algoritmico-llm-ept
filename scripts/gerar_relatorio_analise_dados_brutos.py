@@ -218,10 +218,11 @@ def gerar_relatorio():
     s_mot = df_excluidos["motivo_exclusao"].value_counts()
     rows = [[k, v, f"{(v / total_exc * 100):.2f}%"] for k, v in s_mot.items()]
     md.append(tabela_md(["Motivo de Exclusão", "Obras (n)", "% sobre Excluídos"], rows))
+    
     # Salvar arquivo
     os.makedirs(os.path.dirname(ARQUIVO_SAIDA), exist_ok=True)
     with open(ARQUIVO_SAIDA, "w", encoding="utf-8") as f:
-    f.writelines(md)
+        f.writelines(md)
     print(f"Relatório gerado com sucesso em: {ARQUIVO_SAIDA}")
 
 if name == "main":
