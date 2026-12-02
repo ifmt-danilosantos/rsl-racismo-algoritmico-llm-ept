@@ -17,6 +17,14 @@ def remover_acentos(texto: str) -> str:
     return "".join([c for c in nfkd if not unicodedata.combining(c)])
 
 
+# Stopwords básicas (PT/EN/ES) separadas e unificadas para limpeza e detecção de idioma
+nltk.download("stopwords", quiet=True)
+SW_PT = {remover_acentos(w.lower()) for w in stopwords.words("portuguese")}
+SW_EN = {remover_acentos(w.lower()) for w in stopwords.words("english")}
+SW_ES = {remover_acentos(w.lower()) for w in stopwords.words("spanish")}
+STOPWORDS = SW_PT | SW_EN | SW_ES
+
+
 def formatar_ano(valor) -> str:
     if pd.isna(valor) or str(valor).strip() == "":
         return "Não informado"
@@ -24,6 +32,29 @@ def formatar_ano(valor) -> str:
         return str(int(float(valor)))
     except ValueError:
         return str(valor).strip()
+
+
+def normalizar_titulo(texto: str) -> str:
+    texto_limpo = remover_acentos(str(texto).lower())
+    return re.sub(r"[^a-z0-9\s]", "", texto_limpo).strip()
+
+
+def detectar_idioma_titulo(titulo: str) -> str:
+    tokens = re.findall(r"\b[a-zA-ZÀ-ÿ]{2,}\b", str(titulo).lower())
+    tokens_norm = [remover_acentos(t) for t in tokens]
+    if not tokens_norm:
+        return "Indeterminado"
+
+    es_exclusivos = {"del", "los", "las", "una", "unos", "unas", "sobre", "desde", "hacia", "en", "el"} - SW_PT
+    pt_exclusivos = {"dos", "das", "uma", "uns", "umas", "nao", "sao", "sobre", "entre", "no", "na", "nos", "nas", "ao", "aos"} - SW_ES
+
+    score_pt = sum(1 for t in tokens_norm if t in SW_PT) + sum(2 for t in tokens_norm if t in pt_exclusivos)
+    score_en = sum(1 for t in tokens_norm if t in SW_EN)
+    score_es = sum(1 for t in tokens_norm if t in SW_ES) + sum(2 for t in tokens_norm if t in es_exclusivos)
+
+    scores = {"Português": score_pt, "Inglês": score_en, "Espanhol": score_es}
+    melhor_idioma, maior_score = max(scores.items(), key=lambda x: x[1])
+    return melhor_idioma if maior_score > 0 else "Indeterminado"
 
 
 def carregar_dados() -> pd.DataFrame:
@@ -38,23 +69,19 @@ def carregar_dados() -> pd.DataFrame:
     df["motivo_exclusao"] = df["motivo_exclusao"].fillna("N/A (Aprovado)").astype(str).str.strip()
     df["motivo_exclusao"] = df["motivo_exclusao"].replace({"": "N/A (Aprovado)"})
     df["tem_link"] = df["doi_ou_url"].notna() & (df["doi_ou_url"].astype(str).str.strip() != "")
+    df["idioma_estimado"] = df["titulo"].apply(detectar_idioma_titulo)
+    df["titulo_norm"] = df["titulo"].apply(normalizar_titulo)
     return df
 
 
 def tabela_md(headers: list, rows: list) -> str:
     linhas = [
-        "| " + " | ".join(headers) + " |",
+        "| " + " | ".join(str(h).replace("|", "\\|") for h in headers) + " |",
         "| " + " | ".join(["---"] * len(headers)) + " |"
     ]
     for r in rows:
         linhas.append("| " + " | ".join(str(x).replace("|", "\\|") for x in r) + " |")
     return "\n".join(linhas) + "\n\n"
-
-
-# Stopwords básicas (PT/EN/ES) para limpar a contagem de frequência dos títulos
-nltk.download("stopwords", quiet=True)
-raw_sw = stopwords.words("portuguese") + stopwords.words("english") + stopwords.words("spanish")
-STOPWORDS = {remover_acentos(w.lower()) for w in raw_sw}
 
 
 def gerar_relatorio():
