@@ -1,1 +1,44 @@
+name: Exportar Matriz de Síntese
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'dados/03_corpus_final_extracao.csv'
+      - 'scripts/exportar_matriz_sintese.py'
+  workflow_dispatch: # Permite executar manualmente pela aba Actions
+
+permissions:
+  contents: write # Necessário para fazer commit dos arquivos gerados
+
+jobs:
+  exportar-matriz:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Fazer checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+          pip install pandas python-docx
+
+      - name: Executar script de exportação da matriz
+        run: python scripts/exportar_matriz_sintese.py
+
+      - name: Commit e Push dos arquivos gerados
+        run: |
+          git config --local user.email "github-actions[bot]@://github.com"
+          git config --local user.name "github-actions[bot]"
+          git add report/matriz_sintese.md report/matriz_sintese.tex report/matriz_sintese.docx
+          git diff --quiet && git diff --staged --quiet || (git commit -m "docs: atualiza matriz de síntese (.md, .tex, .docx) [skip ci]" && git push)
 
