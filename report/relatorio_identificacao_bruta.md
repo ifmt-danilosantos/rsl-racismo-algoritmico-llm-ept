@@ -803,3 +803,76 @@
 | REF008 | Raça: dimensão interseccional das vulnerabilidades digitais | 2021 | Aprovado | N/A (Aprovado) |
 | REF167 | Raça: dimensão interseccional das vulnerabilidades digitais | 2021 | Excluído | Fora do escopo |
 
+
+## 24. Eficiência e Precisão das Strings de Busca (Taxa de Aproveitamento)
+| String de Busca | Recuperados (n) | Aprovados (n) | Excluídos (n) | Taxa de Precisão (%) |
+| --- | --- | --- | --- | --- |
+| String 2 | 5 | 3 | 2 | 60.00% |
+| String 4c | 125 | 14 | 111 | 11.20% |
+| String 4b | 22 | 2 | 20 | 9.09% |
+| String 4a | 81 | 6 | 75 | 7.41% |
+| String 3 | 1 | 0 | 1 | 0.00% |
+
+## 25. Tipologia Documental Estimada por Veículo de Publicação
+| Tipologia Documental | Total (n) | % do Corpus | Aprovado | Excluído | Excl. por Tipo Inválido |
+| --- | --- | --- | --- | --- | --- |
+| Periódicos Científicos | 141 | 60.26% | 15 | 126 | 7 |
+| Não identificado (Metadado genérico da base) | 47 | 20.09% | 7 | 40 | 0 |
+| Anais de Eventos / Conferências | 20 | 8.55% | 1 | 19 | 3 |
+| Outros / Não classificado | 11 | 4.70% | 2 | 9 | 0 |
+| Repositórios Institucionais / Outros | 7 | 2.99% | 0 | 7 | 2 |
+| Livros, Capítulos ou Relatórios Técnicos | 6 | 2.56% | 0 | 6 | 2 |
+| Trabalhos de Conclusão / Teses / Dissertações | 2 | 0.85% | 0 | 2 | 1 |
+
+## 26. Comparativo de Frequência Lexical: Obras Aprovadas vs. Excluídas (Top 15)
+| Posição | Termo (Aprovados) | Freq. | Termo (Excluídos) | Freq. |
+| --- | --- | --- | --- | --- |
+| 1º | educação | 6 | educação | 56 |
+| 2º | inteligência | 6 | artificial | 34 |
+| 3º | artificial | 6 | inteligência | 30 |
+| 4º | ensino | 5 | ensino | 29 |
+| 5º | história | 5 | formação | 18 |
+| 6º | éticas | 3 | história | 13 |
+| 7º | médio | 3 | reflexões | 12 |
+| 8º | desafios | 3 | docente | 11 |
+| 9º | vieses | 2 | escolar | 11 |
+| 10º | digitais | 2 | desafios | 10 |
+| 11º | law | 2 | análise | 10 |
+| 12º | pedagógicas | 2 | raciais | 10 |
+| 13º | ausência | 2 | brasil | 9 |
+| 14º | currículo | 2 | étnico | 9 |
+| 15º | análise | 2 | relações | 9 |
+
+## 27. Impacto da Disponibilidade de DOI/URL na Triagem
+| Disponibilidade de Link | Total (n) | Aprovado (n) | Excluído (n) | Taxa de Aprovação (%) |
+| --- | --- | --- | --- | --- |
+| Com DOI ou URL | 99 | 13 | 86 | 13.13% |
+| Sem DOI ou URL | 135 | 12 | 123 | 8.89% |
+
+## 28. Dispersão Bibliométrica e Veículos das Obras Aprovadas
+* **Total de veículos distintos identificados:** 169
+* **Veículos com apenas 1 obra (zona de dispersão):** 155 (91.72%)
+* **Veículos com 2 ou mais obras (núcleo de concentração):** 14 (8.28%)
+
+### Veículos das Obras Aprovadas na Triagem (n = 25)
+| Veículo de Publicação | Obras Aprovadas (n) | IDs |
+| --- | --- | --- |
+| Google Scholar | 7 | REF036, REF053, REF055, REF057, REF073, REF097, REF168 |
+| Avaliação (Campinas; Sorocaba) | 1 | REF004 |
+| Cadernos do Aplicação | 1 | REF052 |
+| Contemporanea | Comunicação e Cultura | 1 | REF008 |
+| Educação & Sociedade | 1 | REF005 |
+| Fronteiras: Revista de História | 1 | REF035 |
+| IV Seminário de Educação e III Seminário da Consciência Negra | 1 | REF025 |
+| International Journal of Human Sciences Research | 1 | REF115 |
+| Linha D'Água / Google Scholar | 1 | REF224 |
+| Pesquisa e Práticas Educativas | 1 | REF024 |
+| Prometeica - Revista de Filosofia y Ciencias | 1 | REF015 |
+| Research, Society and Development | 1 | REF041 |
+| Rev. CPC | 1 | REF076 |
+| Revista Caderno Pedagógico | 1 | REF134 |
+| Revista DELOS | 1 | REF154 |
+| Revista Espaço do Currículo | 1 | REF104 |
+| Revista Faculdade de Tecnologia Dr. Thomaz Novelino | 1 | REF118 |
+| Revista Interinstitucional Artes de Educar | 1 | REF001 |
+| Revista da ABPN | 1 | REF045 |
