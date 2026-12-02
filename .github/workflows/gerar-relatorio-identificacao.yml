@@ -6,7 +6,7 @@ on:
       - main
     paths:
       - 'dados/01_identificacao_bruta.csv'
-      - 'scripts/gerar_relatorio_identificacao.py'
+      - 'scripts/gerar_relatorio_analise_dados_brutos.py'
   workflow_dispatch: # Permite rodar manualmente pela aba Actions
 
 permissions:
