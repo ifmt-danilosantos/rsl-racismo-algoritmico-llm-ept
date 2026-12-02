@@ -14,7 +14,7 @@ ARQUIVO_LOG = os.path.join("report", "log_enriquecimento_metadados.md")
 EMAIL_CONTATO = "danilo.santos@ifmt.edu.br"
 HEADERS = {
     "User-Agent": (
-        f"RSL-PRISMA-Enricher/1.1 (mailto:{EMAIL_CONTATO};"
+        f"RSL-PRISMA-Enricher/1.2 (mailto:{EMAIL_CONTATO};"
         " https://github.com)"
     )
 }
@@ -47,6 +47,13 @@ def extrair_doi(link: str) -> str | None:
         return None
     match = re.search(r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", str(link))
     return match.group(1) if match else None
+
+
+def limpar_celula_md(texto: str) -> str:
+    """Evita que pipes '|' ou quebras de linha quebrem a tabela Markdown."""
+    if not texto or pd.isna(texto) or str(texto).strip() in {"", "nan", "None"}:
+        return "Vazio"
+    return str(texto).replace("|", "\\|").replace("\n", " ").strip()
 
 
 def calcular_similaridade(t1: str, t2: str) -> float:
@@ -186,6 +193,7 @@ def main():
     df_out = df.copy()
 
     alteracoes = []
+    nao_encontrados = []
     total_consultados = 0
 
     print("Iniciando auditoria e enriquecimento via DOI, OpenAlex e Crossref...\n")
@@ -222,14 +230,17 @@ def main():
         print(f"[{id_ref}] Buscando: {titulo[:65]}...")
 
         match = None
+        apis_consultadas = []
 
         # Estratégia 1: Se já existe um DOI no link, busca exata pelo DOI
         doi_existente = extrair_doi(link_atual)
         if doi_existente:
+            apis_consultadas.append("Crossref (DOI)")
             match = consultar_por_doi(doi_existente)
 
         # Estratégia 2: Busca por Título + Autor no OpenAlex
         if not match or (precisa_veiculo and not match.get("veiculo")):
+            apis_consultadas.append("OpenAlex")
             match_oa = consultar_openalex(titulo, sobrenome)
             if match_oa:
                 if not match:
@@ -240,6 +251,7 @@ def main():
 
         # Estratégia 3: Busca por Título + Autor no Crossref
         if not match or (precisa_veiculo and not match.get("veiculo")):
+            apis_consultadas.append("Crossref")
             match_cr = consultar_crossref(titulo, sobrenome)
             if match_cr:
                 if not match:
@@ -251,6 +263,7 @@ def main():
                     if not match.get("doi_ou_url") and match_cr.get("doi_ou_url"):
                         match["doi_ou_url"] = match_cr["doi_ou_url"]
 
+        enriquecido = False
         if match:
             campos_atualizados = []
 
@@ -267,9 +280,9 @@ def main():
             if precisa_ano and match.get("ano"):
                 ano_int = str(int(float(match["ano"])))
                 df_out.at[idx, "ano"] = ano_int
-                campos_atualizados.append(f"Ano: `{ano_int}`")
-
+                campos_atualizados.append(f"Ano: {ano_int}")
             if campos_atualizados:
+                enriquecido = True
                 alteracoes.append({
                     "id_ref": id_ref,
                     "status": row["status_triagem"],
@@ -278,8 +291,14 @@ def main():
                     "detalhes": " ; ".join(campos_atualizados),
                 })
                 print(f"   -> Atualizado ({match['fonte_api']}): {campos_atualizados}")
-
-    time.sleep(0.2)
+            if not enriquecido:
+                nao_encontrados.append({
+                    "id_ref": id_ref,
+                    "autores": limpar_celula_md(autores),
+                    "veiculo_publicacao": limpar_celula_md(veiculo_atual),
+                    "apis_consultadas": ", ".join(apis_consultadas),
+                })
+            time.sleep(0.2)
     
     # Salva CSV enriquecido apenas se houver alterações
     if alteracoes:
@@ -295,17 +314,27 @@ def main():
         f.write(f"- Limiar de similaridade utilizado: {LIMIAR_SIMILARIDADE*100:.0f}%\n")
         f.write(f"- Registros incompletos consultados: {total_consultados}\n")
         f.write(f"- Registros enriquecidos com sucesso: {len(alteracoes)}\n")
+        f.write(f"- Registros pendentes (consulta manual): {len(nao_encontrados)}\n")
         f.write(f"- Arquivo gerado: {ARQUIVO_SAIDA if alteracoes else 'Nenhum (sem alterações)'}\n\n")
+        f.write("## 1. Registros Enriquecidos Automaticamente\n\n")
         f.write("| ID | Status Triagem | Fonte API | Similaridade | Campos Atualizados |\n")
         f.write("| --- | --- | --- | --- | --- |\n")
         for item in alteracoes:
             f.write(
-                f"| {item['id_ref']} | {item['status']} | {item['fonte']} |"
-                f" {item['sim']} | {item['detalhes']} |\n"
-            )
+            f"| {item['id_ref']} | {item['status']} | {item['fonte']} |"
+            f" {item['sim']} | {item['detalhes']} |\n"
+        )
+        f.write("\n## 2. Registros Não Determinados (Base para Consulta Manual)\n\n")
+        f.write("| id_ref | autores | veiculo_publicacao | fonte_api_consultada |\n")
+        f.write("| --- | --- | --- | --- |\n")
+        for item in nao_encontrados:
+            f.write(
+            f"| {item['id_ref']} | {item['autores']} | {item['veiculo_publicacao']} |"
+            f" {item['apis_consultadas']} |\n"
+        )
+    
     print(f"Concluído! {len(alteracoes)}/{total_consultados} registros enriquecidos.")
     print(f"Revise o log em: {ARQUIVO_LOG}")
 
-
-if __name__ == "__main__":
+if __name__ == "main":
     main()
