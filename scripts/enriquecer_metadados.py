@@ -291,14 +291,14 @@ def main():
                     "detalhes": " ; ".join(campos_atualizados),
                 })
                 print(f"   -> Atualizado ({match['fonte_api']}): {campos_atualizados}")
-            if not enriquecido:
-                nao_encontrados.append({
-                    "id_ref": id_ref,
-                    "autores": limpar_celula_md(autores),
-                    "veiculo_publicacao": limpar_celula_md(veiculo_atual),
-                    "apis_consultadas": ", ".join(apis_consultadas),
-                })
-            time.sleep(0.2)
+        if not enriquecido:
+            nao_encontrados.append({
+                "id_ref": id_ref,
+                "autores": limpar_celula_md(autores),
+                "veiculo_publicacao": limpar_celula_md(veiculo_atual),
+                "apis_consultadas": ", ".join(apis_consultadas),
+            })
+        time.sleep(0.2)
     
     # Salva CSV enriquecido apenas se houver alterações
     if alteracoes:
