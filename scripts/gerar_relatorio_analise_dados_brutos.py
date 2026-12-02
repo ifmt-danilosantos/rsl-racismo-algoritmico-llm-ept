@@ -232,14 +232,14 @@ def gerar_relatorio():
     md.append("## 20. Evolução Temporal da Triagem (Ano × Status)\n")
     ct_ano_st = pd.crosstab(df["ano_fmt"], df["status_triagem"]).sort_index()
     for col in ["Aprovado", "Excluído"]:
-    if col not in ct_ano_st.columns:
-        ct_ano_st[col] = 0
-        rows = []
-        for ano, r in ct_ano_st.iterrows():
-            tot_a = r["Aprovado"] + r["Excluído"]
-            taxa = (r["Aprovado"] / tot_a * 100) if tot_a else 0
-            rows.append([ano, r["Aprovado"], r["Excluído"], tot_a, f"{taxa:.2f}%"])
-        md.append(tabela_md(["Ano", "Aprovado", "Excluído", "Total", "Taxa de Aprovação"], rows))
+        if col not in ct_ano_st.columns:
+            ct_ano_st[col] = 0
+            rows = []
+            for ano, r in ct_ano_st.iterrows():
+                tot_a = r["Aprovado"] + r["Excluído"]
+                taxa = (r["Aprovado"] / tot_a * 100) if tot_a else 0
+                rows.append([ano, r["Aprovado"], r["Excluído"], tot_a, f"{taxa:.2f}%"])
+            md.append(tabela_md(["Ano", "Aprovado", "Excluído", "Total", "Taxa de Aprovação"], rows))
 
     # 21. Estimativa de Idioma dos Títulos
     md.append("## 21. Distribuição Estimada por Idioma do Título\n")
