@@ -222,6 +222,14 @@ def gerar_relatorio():
     rows = [[k, v, f"{(v / total_exc * 100):.2f}%"] for k, v in s_mot.items()]
     md.append(tabela_md(["Motivo de Exclusão", "Obras (n)", "% sobre Excluídos"], rows))
 
+    # Garante que df_exc, tot_exc e qtd_autores existam independentemente das seções anteriores
+    df_exc = df[df["status_triagem"] == "Excluído"]
+    tot_exc = len(df_exc)
+    if "qtd_autores" not in df.columns:
+        df["qtd_autores"] = df["autores"].fillna("").apply(
+            lambda x: len([a.strip() for a in str(x).split(";") if a.strip()])
+        )
+
     # 19. Cruzamento String de Busca x Motivo de Exclusão
     md.append("## 19. Motivos de Exclusão por String de Busca\n")
     if tot_exc > 0:
@@ -236,12 +244,12 @@ def gerar_relatorio():
     for col in ["Aprovado", "Excluído"]:
         if col not in ct_ano_st.columns:
             ct_ano_st[col] = 0
-            rows = []
-            for ano, r in ct_ano_st.iterrows():
-                tot_a = r["Aprovado"] + r["Excluído"]
-                taxa = (r["Aprovado"] / tot_a * 100) if tot_a else 0
-                rows.append([ano, r["Aprovado"], r["Excluído"], tot_a, f"{taxa:.2f}%"])
-            md.append(tabela_md(["Ano", "Aprovado", "Excluído", "Total", "Taxa de Aprovação"], rows))
+    rows = []
+    for ano, r in ct_ano_st.iterrows():
+        tot_a = r["Aprovado"] + r["Excluído"]
+        taxa = (r["Aprovado"] / tot_a * 100) if tot_a else 0
+        rows.append([ano, r["Aprovado"], r["Excluído"], tot_a, f"{taxa:.2f}%"])
+    md.append(tabela_md(["Ano", "Aprovado", "Excluído", "Total", "Taxa de Aprovação"], rows))
 
     # 21. Estimativa de Idioma dos Títulos
     md.append("## 21. Distribuição Estimada por Idioma do Título\n")
@@ -249,20 +257,20 @@ def gerar_relatorio():
     for col in ["Aprovado", "Excluído"]:
         if col not in ct_idioma.columns:
             ct_idioma[col] = 0
-            rows = []
-            for idioma, r in ct_idioma.iterrows():
-                tot_i = r["Aprovado"] + r["Excluído"]
-                rows.append([idioma, tot_i, f"{(tot_i / total * 100):.2f}%", r["Aprovado"], r["Excluído"]])
-                md.append(tabela_md(["Idioma Estimado", "Total (n)", "% do Corpus", "Aprovado", "Excluído"], rows))
+    rows = []
+    for idioma, r in ct_idioma.iterrows():
+        tot_i = r["Aprovado"] + r["Excluído"]
+        rows.append([idioma, tot_i, f"{(tot_i / total * 100):.2f}%", r["Aprovado"], r["Excluído"]])
+    md.append(tabela_md(["Idioma Estimado", "Total (n)", "% do Corpus", "Aprovado", "Excluído"], rows))
 
     # 22. Perfil de Coautoria
     md.append("## 22. Perfil de Coautoria e Tamanho das Equipes\n")
     media_aut = df["qtd_autores"].mean()
     mediana_aut = df["qtd_autores"].median()
     max_aut = int(df["qtd_autores"].max())
-    md.append(f"* Média de autores por obra: {media_aut:.2f}\n")
-    md.append(f"* Mediana de autores por obra: {mediana_aut:.1f}\n")
-    md.append(f"* Número máximo de autores em uma obra: {max_aut}\n\n")
+    md.append(f"* **Média de autores por obra:** {media_aut:.2f}\n")
+    md.append(f"* **Mediana de autores por obra:** {mediana_aut:.1f}\n")
+    md.append(f"* **Número máximo de autores em uma obra:** {max_aut}\n\n")
 
     def categorizar_autoria(n: int) -> str:
         if n == 0:
@@ -282,21 +290,23 @@ def gerar_relatorio():
     md.append("## 23. Diagnóstico de Qualidade dos Metadados (Auditoria Técnica)\n")
     veiculos_genericos = df[df["veiculo_publicacao"].isin(["Google Scholar", "SciELO", "CAPES", "Não informado"])]
     sem_ano = df[df["ano_fmt"] == "Não informado"]
-    # Detecção de títulos duplicados (normalizados)
     duplicados_titulo = df[df.duplicated(subset=["titulo_norm"], keep=False)].sort_values("titulo_norm")
+
     rows_diag = [
         ["Veículo genérico (nome da base ou não informado)", len(veiculos_genericos), f"{(len(veiculos_genericos) / total * 100):.2f}%"],
         ["Ano de publicação ausente", len(sem_ano), f"{(len(sem_ano) / total * 100):.2f}%"],
         ["Registros com títulos idênticos/duplicados no conjunto", len(duplicados_titulo), f"{(len(duplicados_titulo) / total * 100):.2f}%"],
     ]
     md.append(tabela_md(["Indicador de Qualidade", "Registros (n)", "% do Total"], rows_diag))
+
     if not duplicados_titulo.empty:
         md.append("### Detalhamento de Títulos Duplicados Detectados\n")
         rows_dup = [
             [r["id_ref"], r["titulo"], r["ano_fmt"], r["status_triagem"], r["motivo_exclusao"]]
             for _, r in duplicados_titulo.iterrows()
         ]
-    md.append(tabela_md(["ID", "Título", "Ano", "Status", "Motivo de Exclusão"], rows_dup))
+        md.append(tabela_md(["ID", "Título", "Ano", "Status", "Motivo de Exclusão"], rows_dup))
+
     
     # Salvar arquivo
     os.makedirs(os.path.dirname(ARQUIVO_SAIDA), exist_ok=True)
