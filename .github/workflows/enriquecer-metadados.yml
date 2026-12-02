@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'dados/01_identificacao_bruta.csv'
+      - 'scripts/enriquecer_metadados.py'
   workflow_dispatch: # Permite rodar manualmente pela aba Actions do GitHub
 
 permissions:
@@ -36,13 +37,12 @@ jobs:
 
       - name: Commit e Push dos resultados e log
         run: |
-          git config --local user.email "github-actions[bot]@://github.com"
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add dados/01_identificacao_bruta_enriquecido.csv report/log_enriquecimento_metadados.md
+          git add -A dados/ report/log_enriquecimento_metadados.md
           if git diff --staged --quiet; then
             echo "Nenhuma alteração nova de metadados encontrada."
           else
             git commit -m "chore(dados): atualiza metadados enriquecidos e log de auditoria [skip ci]"
             git push
           fi
-
