@@ -3,6 +3,7 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 import pandas as pd
+import nltk
 from nltk.corpus import stopwords
 from nltk.tokenize import word_tokenize
 
