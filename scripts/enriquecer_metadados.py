@@ -72,7 +72,7 @@ def consultar_openalex(titulo: str) -> dict | None:
 
 
 def consultar_crossref(titulo: str) -> dict | None:
-  url = "https://crossref.org"
+    url = "https://crossref.org"
   params = {
       "query.title": titulo,
       "rows": 3,
