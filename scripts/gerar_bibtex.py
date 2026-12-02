@@ -126,8 +126,7 @@ def gerar_bibtex(diretorio_dados="dados", arquivo_saida="report/corpus_final.bib
 
     os.makedirs(os.path.dirname(arquivo_saida), exist_ok=True)
     with open(arquivo_saida, "w", encoding="utf-8") as f:
-        f.write("
-".join(entradas))
+        f.write("\n".join(entradas))
 
     print(f"[SUCESSO] Arquivo BibTeX gerado com {len(df_merged)} referências em '{arquivo_saida}'.")
 
