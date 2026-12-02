@@ -15,7 +15,7 @@ ARQUIVO_SAIDA = os.path.join("report", "relatorio_identificacao_bruta.md")
 # Stopwords básicas (PT/EN/ES) para limpar a contagem de frequência dos títulos
 nltk.download("stopwords")
 nltk.download("punkt_tab")
-STOPWORDS = set(stopwords.words("portuguese")) + set(stopwords.words("english")) + set(stopwords.words("spanish"))
+STOPWORDS = list(set(stopwords.words("portuguese"))) + list(set(stopwords.words("english"))) + list(set(stopwords.words("spanish")))
 
 
 def remover_acentos(texto: str) -> str:
