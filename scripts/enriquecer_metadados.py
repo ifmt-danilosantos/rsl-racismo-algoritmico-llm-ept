@@ -321,20 +321,20 @@ def main():
         f.write("| --- | --- | --- | --- | --- |\n")
         for item in alteracoes:
             f.write(
-            f"| {item['id_ref']} | {item['status']} | {item['fonte']} |"
-            f" {item['sim']} | {item['detalhes']} |\n"
-        )
-        f.write("\n## 2. Registros Não Determinados (Base para Consulta Manual)\n\n")
-        f.write("| id_ref | autores | veiculo_publicacao | fonte_api_consultada |\n")
-        f.write("| --- | --- | --- | --- |\n")
+                f"| {item['id_ref']} | {item['status']} | {item['fonte']} |"
+                f" {item['sim']} | {item['detalhes']} |\n"
+            )
+            f.write("\n## 2. Registros Não Determinados (Base para Consulta Manual)\n\n")
+            f.write("| id_ref | autores | veiculo_publicacao | fonte_api_consultada |\n")
+            f.write("| --- | --- | --- | --- |\n")
         for item in nao_encontrados:
             f.write(
-            f"| {item['id_ref']} | {item['autores']} | {item['veiculo_publicacao']} |"
-            f" {item['apis_consultadas']} |\n"
-        )
-    
+                f"| {item['id_ref']} | {item['autores']} | {item['veiculo_publicacao']} |"
+                f" {item['apis_consultadas']} |\n"
+            )
+            
     print(f"Concluído! {len(alteracoes)}/{total_consultados} registros enriquecidos.")
     print(f"Revise o log em: {ARQUIVO_LOG}")
 
-if __name__ == "main":
+if __name__ == "__main__":
     main()
