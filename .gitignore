@@ -82,6 +82,10 @@ $RECYCLE.BIN/
 # ==========================================
 # Arquivos do projeto
 # ==========================================
-!report/relatorio_links_quebrados.csv
-!report/relatorio_metricas.md
-!report/relatorio_identificacao_bruta.md
+!report/*.md
+!report/*.docx
+!report/*.tex
+!report/*.pdf
+!figuras/*.png
+!figuras/*.jpg
+!dados/*.csv
