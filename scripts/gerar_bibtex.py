@@ -120,11 +120,9 @@ def gerar_bibtex(diretorio_dados="dados", arquivo_saida="report/corpus_final.bib
         if not pd.isna(eixo) and str(eixo).strip() not in ["", "nan", "None"]:
             nota_parts.append(f"Eixo: {escapar_bibtex(eixo)}")
         linhas_entrada.append(f"  note         = {{{' | '.join(nota_parts)}}}")
-        linhas_entrada.append("}
-")
+        linhas_entrada.append("}\n")
 
-        entradas.append("
-".join(linhas_entrada))
+        entradas.append("\n".join(linhas_entrada))
 
     os.makedirs(os.path.dirname(arquivo_saida), exist_ok=True)
     with open(arquivo_saida, "w", encoding="utf-8") as f:
