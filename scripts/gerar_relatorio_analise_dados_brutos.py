@@ -216,6 +216,8 @@ def gerar_relatorio():
     md.append("## 18. Motivos de Exclusão (motivo_exclusao)\n")
     df_excluidos = df[df["status_triagem"] == "Excluído"]
     total_exc = len(df_excluidos)
+    df_exc = df_excluidos
+    tot_exc = len(df_exc)
     s_mot = df_excluidos["motivo_exclusao"].value_counts()
     rows = [[k, v, f"{(v / total_exc * 100):.2f}%"] for k, v in s_mot.items()]
     md.append(tabela_md(["Motivo de Exclusão", "Obras (n)", "% sobre Excluídos"], rows))
