@@ -5,7 +5,6 @@ from collections import Counter, defaultdict
 import pandas as pd
 import nltk
 from nltk.corpus import stopwords
-from nltk.tokenize import word_tokenize
 
 # Configuração de caminhos e URL fallback
 CAMINHO_LOCAL = os.path.join("dados", "01_identificacao_bruta.csv")
@@ -14,8 +13,8 @@ ARQUIVO_SAIDA = os.path.join("report", "relatorio_identificacao_bruta.md")
 
 # Stopwords básicas (PT/EN/ES) para limpar a contagem de frequência dos títulos
 nltk.download("stopwords")
-nltk.download("punkt_tab")
-STOPWORDS = list(set(stopwords.words("portuguese"))) + list(set(stopwords.words("english"))) + list(set(stopwords.words("spanish")))
+raw_sw = stopwords.words("portuguese") + stopwords.words("english") + stopwords.words("spanish")
+STOPWORDS = {remover_acentos(w.lower()) for w in raw_sw}
 
 
 def remover_acentos(texto: str) -> str:
@@ -53,7 +52,7 @@ def tabela_md(headers: list, rows: list) -> str:
         "| " + " | ".join(["---"] * len(headers)) + " |"
     ]
     for r in rows:
-        linhas.append("| " + " | ".join(str(x) for x in r) + " |")
+        linhas.append("| " + " | ".join(str(x).replace("|", "\\|") for x in r) + " |")
     return "\n".join(linhas) + "\n\n"
 
 
