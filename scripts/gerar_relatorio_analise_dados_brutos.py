@@ -12,7 +12,7 @@ URL_REMOTA = "https://raw.githubusercontent.com/ifmt-danilosantos/rsl-racismo-al
 ARQUIVO_SAIDA = os.path.join("report", "relatorio_identificacao_bruta.md")
 
 # Stopwords básicas (PT/EN/ES) para limpar a contagem de frequência dos títulos
-nltk.download("stopwords")
+nltk.download("stopwords", quiet=True)
 raw_sw = stopwords.words("portuguese") + stopwords.words("english") + stopwords.words("spanish")
 STOPWORDS = {remover_acentos(w.lower()) for w in raw_sw}
 
