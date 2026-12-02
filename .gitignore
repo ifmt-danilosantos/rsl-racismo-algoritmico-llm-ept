@@ -86,6 +86,7 @@ $RECYCLE.BIN/
 !report/*.docx
 !report/*.tex
 !report/*.pdf
+!report/*.bib
 !figuras/*.png
 !figuras/*.jpg
 !dados/*.csv
