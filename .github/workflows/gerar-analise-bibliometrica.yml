@@ -1,1 +1,44 @@
+name: Gerar Análise Bibliométrica Bruta
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'dados/01_identificacao_bruta.csv'
+      - 'dados/03_corpus_final_extracao.csv'
+      - 'scripts/analise_bibliometrica_bruta.py'
+  workflow_dispatch: # Permite executar manualmente pela aba Actions
+
+permissions:
+  contents: write # Necessário para fazer commit do relatório gerado
+
+jobs:
+  gerar-relatorio:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Fazer checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; else pip install pandas tabulate; fi
+
+      - name: Executar script de análise bibliométrica
+        run: python scripts/analise_bibliometrica_bruta.py
+
+      - name: Commit e Push do relatório atualizado
+        run: |
+          git config --local user.email "github-actions[bot]@://github.com"
+          git config --local user.name "github-actions[bot]"
+          git add report/analise_bibliometrica_bruta.md
+          git diff --quiet && git diff --staged --quiet || (git commit -m "docs: atualiza relatório de análise bibliométrica bruta [skip ci]" && git push)
 
