@@ -11,11 +11,6 @@ CAMINHO_LOCAL = os.path.join("dados", "01_identificacao_bruta.csv")
 URL_REMOTA = "https://raw.githubusercontent.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept/refs/heads/main/dados/01_identificacao_bruta.csv"
 ARQUIVO_SAIDA = os.path.join("report", "relatorio_identificacao_bruta.md")
 
-# Stopwords básicas (PT/EN/ES) para limpar a contagem de frequência dos títulos
-nltk.download("stopwords", quiet=True)
-raw_sw = stopwords.words("portuguese") + stopwords.words("english") + stopwords.words("spanish")
-STOPWORDS = {remover_acentos(w.lower()) for w in raw_sw}
-
 
 def remover_acentos(texto: str) -> str:
     nfkd = unicodedata.normalize("NFKD", texto)
@@ -54,6 +49,12 @@ def tabela_md(headers: list, rows: list) -> str:
     for r in rows:
         linhas.append("| " + " | ".join(str(x).replace("|", "\\|") for x in r) + " |")
     return "\n".join(linhas) + "\n\n"
+
+
+# Stopwords básicas (PT/EN/ES) para limpar a contagem de frequência dos títulos
+nltk.download("stopwords", quiet=True)
+raw_sw = stopwords.words("portuguese") + stopwords.words("english") + stopwords.words("spanish")
+STOPWORDS = {remover_acentos(w.lower()) for w in raw_sw}
 
 
 def gerar_relatorio():
