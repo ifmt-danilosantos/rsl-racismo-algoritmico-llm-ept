@@ -345,26 +345,26 @@ def main():
         enriquecido = False
         if match:
             campos_atualizados = []
-        if precisa_veiculo and match.get("veiculo"):
-            df_out.at[idx, "veiculo_publicacao"] = match["veiculo"]
-            campos_atualizados.append(f"Veículo: {veiculo_atual or 'Vazio'} → {match['veiculo']}")
-        if precisa_link and match.get("doi_ou_url"):
-            df_out.at[idx, "doi_ou_url"] = match["doi_ou_url"]
-            campos_atualizados.append(f"Link: {match['doi_ou_url']}")
-        if precisa_ano and match.get("ano"):
-            ano_int = str(int(float(match["ano"])))
-            df_out.at[idx, "ano"] = ano_int
-            campos_atualizados.append(f"Ano: {ano_int}")
-        if campos_atualizados:
-            enriquecido = True
-            alteracoes.append({
-                "id_ref": id_ref,
-                "status": row["status_triagem"],
-                "fonte": match["fonte_api"],
-                "sim": f"{match['similaridade']*100:.1f}%",
-                "detalhes": " ; ".join(campos_atualizados),
-            })
-        print(f"   -> Atualizado ({match['fonte_api']}): {campos_atualizados}")
+            if precisa_veiculo and match.get("veiculo"):
+                df_out.at[idx, "veiculo_publicacao"] = match["veiculo"]
+                campos_atualizados.append(f"Veículo: {veiculo_atual or 'Vazio'} → {match['veiculo']}")
+            if precisa_link and match.get("doi_ou_url"):
+                df_out.at[idx, "doi_ou_url"] = match["doi_ou_url"]
+                campos_atualizados.append(f"Link: {match['doi_ou_url']}")
+            if precisa_ano and match.get("ano"):
+                ano_int = str(int(float(match["ano"])))
+                df_out.at[idx, "ano"] = ano_int
+                campos_atualizados.append(f"Ano: {ano_int}")
+            if campos_atualizados:
+                enriquecido = True
+                alteracoes.append({
+                    "id_ref": id_ref,
+                    "status": row["status_triagem"],
+                    "fonte": match["fonte_api"],
+                    "sim": f"{match['similaridade']*100:.1f}%",
+                    "detalhes": " ; ".join(campos_atualizados),
+                })
+            print(f"   -> Atualizado ({match['fonte_api']}): {campos_atualizados}")
         if not enriquecido:
             nao_encontrados.append({
                 "id_ref": id_ref,
