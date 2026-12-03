@@ -1,1 +1,9 @@
+{
+  "descricao": "Lista de registros bloqueados no enriquecimento automático devido a homônimos, colisões de DOI ou metadados genéricos de coletâneas/anais.",
+  "ids_bloqueados": {
+    "REF072": "DOI recuperado aponta para a apresentação/biografia dos organizadores do e-book completo.",
+    "REF073": "DOI recuperado aponta para outro trabalho do repositório institucional (acesso ao ensino superior em Juiz de Fora).",
+    "REF141": "DOI recuperado aponta para relato de experiência em Saúde Digital na UFPE, sem relação com cibersegurança."
+  }
+}
 
