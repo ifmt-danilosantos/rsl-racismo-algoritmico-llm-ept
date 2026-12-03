@@ -6,10 +6,12 @@ import urllib.parse
 from bs4 import BeautifulSoup
 import pandas as pd
 import requests
+import json
 
 # Caminhos dos arquivos
 ARQUIVO_ENTRADA = os.path.join("dados", "01_identificacao_bruta_enriquecido.csv")
 ARQUIVO_SAIDA = os.path.join("dados", "01_identificacao_completa.csv")
+ARQUIVO_BLACKLIST = os.path.join("protocolo", "blacklist_enriquecimento.json")
 
 EMAIL_CONTATO = os.getenv("EMAIL_CONTATO", "").strip()
 
@@ -55,6 +57,15 @@ def similaridade_titulos(t1: str, t2: str) -> float:
     if not s1 or not s2:
         return 0.0
     return SequenceMatcher(None, s1, s2).ratio()
+
+
+def carregar_blacklist() -> dict[str, str]:
+    """Carrega os IDs bloqueados para evitar falsos positivos recorrentes."""
+    if not os.path.exists(ARQUIVO_BLACKLIST):
+        return {}
+    with open(ARQUIVO_BLACKLIST, "r", encoding="utf-8") as f:
+        dados = json.load(f)
+    return dados.get("ids_bloqueados", {})
 
 
 def reconstruir_abstract_openalex(inverted_index: dict) -> str:
@@ -255,6 +266,7 @@ def main():
     resumos = []
     palavras_chave_lista = []
     total = len(df)
+    blacklist = carregar_blacklist()
 
     print(f"Iniciando extração de metadados para {total} registros...\n")
 
@@ -263,6 +275,12 @@ def main():
         titulo = row["titulo"]
         url_original = row["doi_ou_url"].strip()
         doi = extrair_doi(url_original)
+
+        if id_ref in blacklist:
+            resumos.append("N/A")
+            palavras_chave_lista.append("N/A")
+            print(f"[{idx + 1}/{total}] {id_ref} -> Ignorado (Blacklist)")
+            continue
 
         if id_ref in cache:
             resumo, kw = cache[id_ref]
