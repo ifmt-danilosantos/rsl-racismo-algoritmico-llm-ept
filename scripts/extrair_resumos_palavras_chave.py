@@ -48,7 +48,7 @@ def reconstruir_abstract_openalex(inverted_index: dict) -> str:
 
 def consultar_openalex_por_doi(doi: str) -> tuple[str, str]:
     """Busca resumo e palavras-chave na OpenAlex via DOI."""
-    url = f"https://openalex.org{urllib.parse.quote(doi)}"
+    url = f"https://api.openalex.org/works/{urllib.parse.quote(doi)}"
     try:
         resp = requests.get(url, headers=HEADERS, timeout=15)
         if resp.status_code == 200:
