@@ -1,1 +1,48 @@
+name: Auditar Falsos Positivos
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'dados/01_identificacao_completa.csv'
+      - 'scripts/auditar_falsos_positivos.py'
+      - '.github/workflows/auditar-falsos-positivos.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  auditoria-semantica:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Executar auditoria de falsos positivos
+        run: |
+          python scripts/auditar_falsos_positivos.py
+
+      - name: Commit e Push do relatório de auditoria
+        run: |
+          git config --local user.email "github-actions[bot]@://github.com"
+          git config --local user.name "github-actions[bot]"
+          git add report/auditoria_falsos_positivos.md
+          if git diff --staged --quiet; then
+            echo "Nenhuma alteração detectada no relatório de auditoria."
+          else
+            git commit -m "docs(report): atualiza auditoria de falsos positivos via GitHub Actions"
+            git push
+          fi
 
