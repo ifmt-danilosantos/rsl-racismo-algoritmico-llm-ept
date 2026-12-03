@@ -5,6 +5,7 @@ import time
 import unicodedata
 import pandas as pd
 import requests
+from urllib.parse import quote_plus
 
 # Caminhos do repositório
 ARQUIVO_ENTRADA = os.path.join("dados", "01_identificacao_bruta.csv")
@@ -107,7 +108,7 @@ def consultar_por_doi(doi: str) -> dict | None:
             "fonte_api": "Crossref (DOI Direto)",
             "similaridade": 1.0,
             "veiculo": veiculo,
-            "doi_ou_url": f"https://doi.org{doi}",
+            "doi_ou_url": f"https://doi.org/{doi}",
             "ano": ano,
         }
     except requests.RequestException:
@@ -204,7 +205,7 @@ def consultar_crossref(titulo: str, sobrenome_autor: str = "") -> dict | None:
                     containers = item.get("container-title") or []
                     veiculo = containers[0] if containers else ""
                     doi_raw = item.get("DOI") or ""
-                    doi = f"https://doi.org{doi_raw}" if doi_raw else ""
+                    doi = f"https://doi.org/{doi_raw}" if doi_raw else ""
 
                     ano = None
                     issued = item.get("issued", {}).get("date-parts", [])
@@ -282,7 +283,7 @@ def consultar_core(titulo: str, sobrenome_autor: str = "") -> dict | None:
     if not CORE_API_KEY:
         return None
 
-    url = "https://core.ac.uk"
+    url = "https://api.core.ac.uk/v3/search/works"
     headers_core = {
         **HEADERS,
         "Authorization": f"Bearer {CORE_API_KEY}",
@@ -333,7 +334,7 @@ def consultar_core(titulo: str, sobrenome_autor: str = "") -> dict | None:
                     )
 
                     if doi_raw:
-                        link = doi_raw if doi_raw.startswith("http") else f"https://doi.org{doi_raw}"
+                        link = doi_raw if doi_raw.startswith("http") else f"https://doi.org/{doi_raw}"
                     elif item.get("downloadUrl"):
                         link = item["downloadUrl"]
                     else:
@@ -367,15 +368,15 @@ def mesclar_match(atual: dict | None, novo: dict | None) -> dict | None:
     fontes = atual["fonte_api"]
     if not atual.get("veiculo") and novo.get("veiculo"):
         atual["veiculo"] = novo["veiculo"]
-        if novo["fonte_api"] not in fontes:
-            fontes += f" + {novo['fonte_api']}"
-        if not atual.get("doi_ou_url") and novo.get("doi_ou_url"):
-            atual["doi_ou_url"] = novo["doi_ou_url"]
-        if novo["fonte_api"] not in fontes:
-            fontes += f" + {novo['fonte_api']}"
-        if not atual.get("ano") and novo.get("ano"):
-            atual["ano"] = novo["ano"]
-            atual["fonte_api"] = fontes
+    if novo["fonte_api"] not in fontes:
+        fontes += f" + {novo['fonte_api']}"
+    if not atual.get("doi_ou_url") and novo.get("doi_ou_url"):
+        atual["doi_ou_url"] = novo["doi_ou_url"]
+    if novo["fonte_api"] not in fontes:
+        fontes += f" + {novo['fonte_api']}"
+    if not atual.get("ano") and novo.get("ano"):
+        atual["ano"] = novo["ano"]
+        atual["fonte_api"] = fontes
     return atual
 
 
@@ -460,7 +461,7 @@ def main():
             print(f"   -> Atualizado ({match['fonte_api']}): {campos_atualizados}")
         if not enriquecido:
             query_scholar = quote_plus(f'"{titulo}" {sobrenome}'.strip())
-            url_scholar = f"https://google.com/{query_scholar}"
+            url_scholar = f"https://scholar.google.com/scholar?q={query_scholar}"
 
             nao_encontrados.append({
                 "id_ref": id_ref,
