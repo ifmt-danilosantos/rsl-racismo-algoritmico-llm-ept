@@ -324,9 +324,9 @@ def main():
                 f"| {item['id_ref']} | {item['status']} | {item['fonte']} |"
                 f" {item['sim']} | {item['detalhes']} |\n"
             )
-            f.write("\n## 2. Registros Não Determinados (Base para Consulta Manual)\n\n")
-            f.write("| id_ref | autores | veiculo_publicacao | fonte_api_consultada |\n")
-            f.write("| --- | --- | --- | --- |\n")
+        f.write("\n## 2. Registros Não Determinados (Base para Consulta Manual)\n\n")
+        f.write("| id_ref | autores | veiculo_publicacao | fonte_api_consultada |\n")
+        f.write("| --- | --- | --- | --- |\n")
         for item in nao_encontrados:
             f.write(
                 f"| {item['id_ref']} | {item['autores']} | {item['veiculo_publicacao']} |"
