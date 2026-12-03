@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import unicodedata
@@ -5,6 +6,7 @@ import pandas as pd
 
 # Caminhos do repositório
 ARQUIVO_ENTRADA = os.path.join("dados", "01_identificacao_completa.csv")
+ARQUIVO_BLACKLIST = os.path.join("protocolo", "blacklist_enriquecimento.json")
 ARQUIVO_RELATORIO = os.path.join("report", "auditoria_falsos_positivos.md")
 
 # Limiar mínimo de compatibilidade semântica/lexical entre título e resumo
@@ -47,6 +49,18 @@ PADROES_GENERICOS = [
 ]
 
 
+def carregar_blacklist() -> dict[str, str]:
+    """Carrega os IDs já bloqueados para não sugeri-los novamente."""
+    if not os.path.exists(ARQUIVO_BLACKLIST):
+        return {}
+    try:
+        with open(ARQUIVO_BLACKLIST, "r", encoding="utf-8") as f:
+            dados = json.load(f)
+        return dados.get("ids_bloqueados", {})
+    except Exception:
+        return {}
+
+
 def normalizar(texto: str) -> str:
     if not texto or pd.isna(texto):
         return ""
@@ -62,7 +76,6 @@ def extrair_radicais(texto: str) -> set[str]:
     for token in limpo.split():
         if len(token) < 3 or token in STOPWORDS:
             continue
-        # Preserva números de leis/anos (ex: 10639, 11645) inteiros
         if token.isdigit():
             radicais.add(token)
         else:
@@ -95,7 +108,6 @@ def avaliar_compatibilidade(titulo: str, resumo: str) -> tuple[float, list[str],
     encontrados = radicais_titulo.intersection(radicais_resumo)
     score = len(encontrados) / len(radicais_titulo)
 
-    # Identifica palavras originais do título cujo radical não apareceu no resumo
     ausentes = []
     for token in normalizar(titulo).split():
         if len(token) >= 4 and token not in STOPWORDS:
@@ -120,6 +132,7 @@ def main():
         raise FileNotFoundError(f"Arquivo não encontrado: {ARQUIVO_ENTRADA}")
 
     df = pd.read_csv(ARQUIVO_ENTRADA, dtype=str).fillna("")
+    blacklist_atual = carregar_blacklist()
     suspeitos = []
     total_com_resumo = 0
 
@@ -141,6 +154,7 @@ def main():
                 {
                     "id_ref": id_ref,
                     "status": status,
+                    "na_blacklist": id_ref in blacklist_atual,
                     "score": score,
                     "alerta": alerta or "Sobreposição abaixo do limiar",
                     "titulo": limpar_md(titulo, 120),
@@ -150,8 +164,8 @@ def main():
                 }
             )
 
-    # Ordena do mais crítico (menor score) para o menos crítico
     suspeitos.sort(key=lambda x: x["score"])
+    novos_suspeitos = [s for s in suspeitos if not s["na_blacklist"]]
 
     os.makedirs(os.path.dirname(ARQUIVO_RELATORIO), exist_ok=True)
     with open(ARQUIVO_RELATORIO, "w", encoding="utf-8") as f:
@@ -164,28 +178,49 @@ def main():
         f.write(f"- **Total de obras na base:** {len(df)}\n")
         f.write(f"- **Obras com resumo avaliado:** {total_com_resumo}\n")
         f.write(f"- **Limiar de compatibilidade aplicado:** {LIMIAR_COMPATIBILIDADE*100:.0f}%\n")
-        f.write(f"- **Registros sinalizados para revisão:** {len(suspeitos)}\n\n")
+        f.write(f"- **Registros sinalizados no total:** {len(suspeitos)}\n")
+        f.write(f"- **Novos candidatos (fora da blacklist):** {len(novos_suspeitos)}\n\n")
 
         f.write("## 2. Registros Sinalizados (Ordenados por Criticidade)\n\n")
         if suspeitos:
             f.write(
-                "| ID | Status | Compat. | Diagnóstico | Título Original | Início do Resumo Recuperado | Termos Ausentes | Link / DOI |\n"
+                "| ID | Status | Blacklist? | Compat. | Diagnóstico | Título Original | Início do Resumo Recuperado | Termos Ausentes | Link / DOI |\n"
             )
-            f.write("| :--- | :---: | :---: | :--- | :--- | :--- | :--- | :--- |\n")
+            f.write("| :--- | :---: | :---: | :---: | :--- | :--- | :--- | :--- | :--- |\n")
             for item in suspeitos:
                 link_md = f"[Link]({item['link']})" if item["link"].startswith("http") else item["link"]
+                flag_bl = "Sim" if item["na_blacklist"] else "**Não**"
                 f.write(
-                    f"| {item['id_ref']} | {item['status']} | {item['score']*100:.0f}% | "
+                    f"| {item['id_ref']} | {item['status']} | {flag_bl} | {item['score']*100:.0f}% | "
                     f"{item['alerta']} | {item['titulo']} | {item['resumo_inicio']} | "
                     f"{item['ausentes']} | {link_md} |\n"
                 )
         else:
             f.write("_Nenhum falso positivo detectado acima do limiar configurado._\n")
 
-    print(f"Auditoria concluída! {len(suspeitos)}/{total_com_resumo} resumos sinalizados.")
+        f.write("\n## 3. Bloco JSON Pronto para `protocolo/blacklist_enriquecimento.json`\n\n")
+        if novos_suspeitos:
+            f.write(
+                "Após revisar a tabela acima, copie apenas os IDs confirmados como falsos positivos "
+                "e cole dentro da chave `\"ids_bloqueados\"` em `protocolo/blacklist_enriquecimento.json`:\n\n"
+            )
+            sugestoes_json = {}
+            for item in novos_suspeitos:
+                justificativa = (
+                    f"{item['alerta']} (Compatibilidade: {item['score']*100:.0f}%). "
+                    f"Resumo recuperado inicia com: '{item['resumo_inicio'][:90]}...'"
+                )
+                sugestoes_json[item["id_ref"]] = justificativa
+
+            f.write("```json\n")
+            f.write(json.dumps(sugestoes_json, indent=2, ensure_ascii=False))
+            f.write("\n```\n")
+        else:
+            f.write("_Todos os registros sinalizados já estão cadastrados na blacklist._\n")
+
+    print(f"Auditoria concluída! {len(novos_suspeitos)} novos suspeitos encontrados.")
     print(f"Relatório salvo em: {ARQUIVO_RELATORIO}")
 
 
 if __name__ == "__main__":
     main()
-
