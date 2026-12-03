@@ -68,7 +68,7 @@ def consultar_openalex_por_doi(doi: str) -> tuple[str, str]:
 
 def consultar_crossref_por_doi(doi: str) -> tuple[str, str]:
     """Busca resumo e assuntos na CrossRef via DOI (fallback para revistas brasileiras)."""
-    url = f"https://crossref.org{urllib.parse.quote(doi)}"
+    url = f"https://api.crossref.org/works/{urllib.parse.quote(doi)}"
     try:
         resp = requests.get(url, headers=HEADERS, timeout=15)
         if resp.status_code == 200:
@@ -86,7 +86,7 @@ def consultar_openalex_por_titulo(titulo: str) -> tuple[str, str]:
     if not isinstance(titulo, str) or len(titulo.strip()) < 10:
         return "", ""
     titulo_limpo = re.sub(r"[^\w\s]", " ", titulo).strip()
-    url = f"https://openalex.org{urllib.parse.quote(titulo_limpo)}&per-page=1"
+    url = f"https://api.openalex.org/works/{urllib.parse.quote(titulo_limpo)}&per-page=1"
     try:
         resp = requests.get(url, headers=HEADERS, timeout=15)
         if resp.status_code == 200:
