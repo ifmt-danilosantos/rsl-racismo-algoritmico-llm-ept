@@ -21,6 +21,8 @@ HEADERS = {
 
 LIMIAR_SIMILARIDADE = 0.60
 
+CORE_API_KEY = os.getenv("CORE_API_KEY", "").strip()
+
 
 def normalizar(texto: str) -> str:
     if not texto or pd.isna(texto):
@@ -275,6 +277,86 @@ def consultar_semantic_scholar(titulo: str) -> dict | None:
         return None
 
 
+def consultar_core(titulo: str, sobrenome_autor: str = "") -> dict | None:
+    """Consulta a API v3 do CORE (repositórios institucionais, teses e anais)."""
+    if not CORE_API_KEY:
+        return None
+
+    url = "https://core.ac.uk"
+    headers_core = {
+        **HEADERS,
+        "Authorization": f"Bearer {CORE_API_KEY}",
+    }
+
+    # Busca primeiro com título e autor; depois apenas pelo título
+    queries = []
+    if sobrenome_autor:
+        queries.append((f'title:"{titulo}" AND authors:"{sobrenome_autor}"', "CORE"))
+    queries.append((f'title:"{titulo}"', "CORE (sem autor)"))
+
+    for q_str, label_fonte in queries:
+        params = {
+            "q": q_str,
+            "limit": 5,
+        }
+        try:
+            # Pausa leve para respeitar o rate limit do plano gratuito
+            time.sleep(0.6)
+            resp = requests.get(url, params=params, headers=headers_core, timeout=15)
+            if resp.status_code != 200:
+                continue
+
+            resultados = resp.json().get("results", [])
+            melhor_match = None
+            maior_sim = 0.0
+
+            for item in resultados:
+                titulo_api = item.get("title") or ""
+                sim = calcular_similaridade(titulo, titulo_api)
+                if sim >= LIMIAR_SIMILARIDADE and sim > maior_sim:
+                    # Tenta extrair o nome do repositório ou revista
+                    journals = item.get("journals") or []
+                    repos = item.get("dataProviders") or []
+                    if journals and journals[0].get("title"):
+                        veiculo = journals[0]["title"]
+                    elif repos and repos[0].get("name"):
+                        veiculo = repos[0]["name"]
+                    else:
+                        veiculo = item.get("publisher") or ""
+
+                    # Prioriza DOI, depois URL de download (PDF), depois link do repositório
+                    doi_raw = item.get("doi") or ""
+                    links_arr = item.get("links") or []
+                    url_repo = next(
+                        (l.get("url") for l in links_arr if l.get("type") == "display"),
+                        ""
+                    )
+
+                    if doi_raw:
+                        link = doi_raw if doi_raw.startswith("http") else f"https://doi.org{doi_raw}"
+                    elif item.get("downloadUrl"):
+                        link = item["downloadUrl"]
+                    else:
+                        link = url_repo
+
+                    ano = item.get("yearPublished")
+
+                    maior_sim = sim
+                    melhor_match = {
+                        "fonte_api": label_fonte,
+                        "similaridade": sim,
+                        "veiculo": veiculo,
+                        "doi_ou_url": link,
+                        "ano": ano,
+                    }
+            if melhor_match:
+                return melhor_match
+        except requests.RequestException:
+            continue
+
+    return None
+
+
 def mesclar_match(atual: dict | None, novo: dict | None) -> dict | None:
     """Combina metadados complementares entre diferentes APIs."""
     if not novo:
@@ -325,23 +407,34 @@ def main():
         print(f"[{id_ref}] Buscando: {titulo[:65]}...")
         match = None
         apis_consultadas = []
+
         # 1. Busca exata por DOI existente
         doi_existente = extrair_doi(link_atual)
         if doi_existente:
             apis_consultadas.append("Crossref (DOI)")
             match = mesclar_match(match, consultar_por_doi(doi_existente))
+
         # 2. OpenAlex (com fallback sem autor e título curto)
         if not match or (precisa_veiculo and not match.get("veiculo")) or (precisa_link and not match.get("doi_ou_url")):
             apis_consultadas.append("OpenAlex")
             match = mesclar_match(match, consultar_openalex(titulo, sobrenome))
+    
         # 3. Crossref (com fallback sem autor e título curto)
         if not match or (precisa_veiculo and not match.get("veiculo")) or (precisa_link and not match.get("doi_ou_url")):
             apis_consultadas.append("Crossref")
             match = mesclar_match(match, consultar_crossref(titulo, sobrenome))
+    
         # 4. Semantic Scholar (acionado apenas se ainda faltar informação)
-            if not match or (precisa_veiculo and not match.get("veiculo")) or (precisa_link and not match.get("doi_ou_url")):
-                apis_consultadas.append("Semantic Scholar")
-                match = mesclar_match(match, consultar_semantic_scholar(titulo))
+        if not match or (precisa_veiculo and not match.get("veiculo")) or (precisa_link and not match.get("doi_ou_url")):
+            apis_consultadas.append("Semantic Scholar")
+            match = mesclar_match(match, consultar_semantic_scholar(titulo))
+    
+        # 5. CORE API (repositórios institucionais e literatura cinzenta)
+        if CORE_API_KEY and (not match or (precisa_veiculo and not match.get("veiculo")) or (precisa_link and not match.get("doi_ou_url"))):
+            apis_consultadas.append("CORE")
+            match = mesclar_match(match, consultar_core(titulo, sobrenome))
+
+        
         enriquecido = False
         if match:
             campos_atualizados = []
