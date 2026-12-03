@@ -376,7 +376,7 @@ def mesclar_match(atual: dict | None, novo: dict | None) -> dict | None:
         fontes += f" + {novo['fonte_api']}"
     if not atual.get("ano") and novo.get("ano"):
         atual["ano"] = novo["ano"]
-        atual["fonte_api"] = fontes
+    atual["fonte_api"] = fontes
     return atual
 
 
