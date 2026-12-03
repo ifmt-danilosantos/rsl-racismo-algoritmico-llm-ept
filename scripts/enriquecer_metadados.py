@@ -12,7 +12,7 @@ ARQUIVO_ENTRADA = os.path.join("dados", "01_identificacao_bruta.csv")
 ARQUIVO_SAIDA = os.path.join("dados", "01_identificacao_bruta_enriquecido.csv")
 ARQUIVO_LOG = os.path.join("report", "log_enriquecimento_metadados.md")
 
-EMAIL_CONTATO = "danilo.santos@ifmt.edu.br"
+EMAIL_CONTATO = os.getenv("EMAIL_CONTATO", "").strip()
 HEADERS = {
     "User-Agent": (
         f"RSL-PRISMA-Enricher/1.3 (mailto:{EMAIL_CONTATO};"
