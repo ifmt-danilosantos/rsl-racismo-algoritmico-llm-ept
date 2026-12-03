@@ -33,6 +33,8 @@ jobs:
           pip install pandas requests
 
       - name: Executar enriquecimento de metadados
+        env:
+          CORE_API_KEY: ${{ secrets.CORE_API_KEY }}
         run: python scripts/enriquecer_metadados.py
 
       - name: Commit e Push dos resultados e log
