@@ -87,7 +87,7 @@ def extrair_keywords_openalex(obra: dict) -> str:
 
 def consultar_openalex_por_doi(doi: str) -> tuple[str, str]:
     """Busca resumo e palavras-chave na OpenAlex via DOI."""
-    url = f"https://api.openalex.org/works/{doi}"
+    url = f"https://openalex.org{doi}"
     try:
         resp = requests.get(url, headers=HEADERS, timeout=15)
         if resp.status_code == 200:
@@ -291,8 +291,8 @@ def main():
             if resumo_t:
                 resumo = resumo_t
                 fonte = "OpenAlex (Título)"
-                kw = kw or kw_t
-        
+            kw = kw or kw_t
+
         # 3. Fallback via Scraping leve (inclusive seguindo redirecionamento de doi.org)
         if (not resumo or not kw) and url_original.startswith("http"):
             resumo_web, kw_web = fazer_scraping_metadados(url_original)
@@ -301,10 +301,11 @@ def main():
                 fonte = "Scraping HTML"
             if not kw and kw_web:
                 kw = kw_web
-            resumos.append(resumo if resumo else "N/A")
-            palavras_chave_lista.append(kw if kw else "N/A")
-            status = f"OK [{fonte}]" if resumo else "Não encontrado"
-            print(f"[{idx + 1}/{total}] {id_ref} -> {status}")
+
+        resumos.append(resumo if resumo else "N/A")
+        palavras_chave_lista.append(kw if kw else "N/A")
+        status = f"OK [{fonte}]" if resumo else "Não encontrado"
+        print(f"[{idx + 1}/{total}] {id_ref} -> {status}")
 
         time.sleep(0.4)
         
