@@ -1,1 +1,48 @@
+name: Gerar Análise de Palavras-Chave
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'dados/01_identificacao_completa.csv'
+      - 'scripts/analise_palavras_chave.py'
+      - '.github/workflows/gerar-analise-palavras-chave.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  analise-palavras-chave:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Executar análise de palavras-chave e gerar nuvens de tags
+        run: |
+          python scripts/analise_palavras_chave.py
+
+      - name: Commit e Push do relatório e figuras
+        run: |
+          git config --local user.email "github-actions[bot]@://github.com"
+          git config --local user.name "github-actions[bot]"
+          git add report/relatorio_palavras_chave.md figuras/fig6_nuvem_palavras_chave_geral.png figuras/fig7_nuvem_palavras_chave_aprovados.png
+          if git diff --staged --quiet; then
+            echo "Nenhuma alteração detectada no relatório ou nas figuras."
+          else
+            git commit -m "docs(report): atualiza relatório e nuvens de palavras-chave via GitHub Actions"
+            git push
+          fi
 
