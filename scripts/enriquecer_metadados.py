@@ -20,7 +20,7 @@ HEADERS = {
     )
 }
 
-LIMIAR_SIMILARIDADE = 0.60
+LIMIAR_SIMILARIDADE = 0.80
 
 CORE_API_KEY = os.getenv("CORE_API_KEY", "").strip()
 
