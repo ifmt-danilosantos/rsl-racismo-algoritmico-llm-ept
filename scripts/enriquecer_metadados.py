@@ -19,7 +19,7 @@ HEADERS = {
     )
 }
 
-LIMIAR_SIMILARIDADE = 0.80
+LIMIAR_SIMILARIDADE = 0.60
 
 
 def normalizar(texto: str) -> str:
@@ -73,7 +73,7 @@ def calcular_similaridade(t1: str, t2: str) -> float:
 
 def consultar_por_doi(doi: str) -> dict | None:
     """Consulta diretamente o DOI no Crossref para obter metadados exatos."""
-    url = f"https://crossref.org{doi}"
+    url = f"https://api.crossref.org/works/{doi}"
     try:
         resp = requests.get(url, headers=HEADERS, timeout=15)
         if resp.status_code != 200:
@@ -91,7 +91,7 @@ def consultar_por_doi(doi: str) -> dict | None:
             "fonte_api": "Crossref (DOI Direto)",
             "similaridade": 1.0,
             "veiculo": veiculo,
-            "doi_ou_url": f"https://doi.org{doi}",
+            "doi_ou_url": f"https://doi.org/{doi}",
             "ano": ano,
         }
     except requests.RequestException:
@@ -99,7 +99,7 @@ def consultar_por_doi(doi: str) -> dict | None:
 
 
 def consultar_openalex(titulo: str, sobrenome_autor: str = "") -> dict | None:
-    url = "https://openalex.org"
+    url = "https://api.openalex.org/works"
     query = f"{titulo} {sobrenome_autor}".strip() if sobrenome_autor else titulo
     params = {
         "search": query,
@@ -138,7 +138,7 @@ def consultar_openalex(titulo: str, sobrenome_autor: str = "") -> dict | None:
 
 
 def consultar_crossref(titulo: str, sobrenome_autor: str = "") -> dict | None:
-    url = "https://crossref.org"
+    url = "https://api.crossref.org/works"
     params = {
         "query.title": titulo,
         "rows": 5,
@@ -165,7 +165,7 @@ def consultar_crossref(titulo: str, sobrenome_autor: str = "") -> dict | None:
                 containers = item.get("container-title") or []
                 veiculo = containers[0] if containers else ""
                 doi_raw = item.get("DOI") or ""
-                doi = f"https://doi.org{doi_raw}" if doi_raw else ""
+                doi = f"https://doi.org/{doi_raw}" if doi_raw else ""
 
                 ano = None
                 issued = item.get("issued", {}).get("date-parts", [])
