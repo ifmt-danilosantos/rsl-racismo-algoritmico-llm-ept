@@ -87,7 +87,7 @@ def calcular_similaridade(t1: str, t2: str) -> float:
 
 
 def consultar_por_doi(doi: str) -> dict | None:
-    url = f"https://crossref.org{doi}"
+    url = f"https://api.crossref.org/works/{doi}"
     try:
         resp = requests.get(url, headers=HEADERS, timeout=15)
         if resp.status_code != 200:
@@ -113,7 +113,7 @@ def consultar_por_doi(doi: str) -> dict | None:
 
 
 def consultar_openalex(titulo: str, sobrenome_autor: str = "") -> dict | None:
-    url = "https://openalex.org"
+    url = "https://api.openalex.org/works"
     # Monta lista de tentativas em cascata (com autor -> só título -> título principal)
     queries = []
     if sobrenome_autor:
@@ -165,7 +165,7 @@ def consultar_openalex(titulo: str, sobrenome_autor: str = "") -> dict | None:
 
 
 def consultar_crossref(titulo: str, sobrenome_autor: str = "") -> dict | None:
-    url = "https://crossref.org"
+    url = "https://api.crossref.org/works"
     tentativas = []
     if sobrenome_autor:
         tentativas.append((titulo, sobrenome_autor, "Crossref"))
@@ -227,7 +227,7 @@ def consultar_crossref(titulo: str, sobrenome_autor: str = "") -> dict | None:
 
 def consultar_semantic_scholar(titulo: str) -> dict | None:
     """Consulta a API pública do Semantic Scholar (útil para anais e PDFs sem DOI)."""
-    url = "https://semanticscholar.org"
+    url = "https://api.semanticscholar.org/graph/v1/paper/search"
     params = {
         "query": titulo,
         "limit": 5,
@@ -254,7 +254,7 @@ def consultar_semantic_scholar(titulo: str) -> dict | None:
                 pdf_info = item.get("openAccessPdf") or {}
 
                 if doi_raw:
-                    link = f"https://doi.org{doi_raw}"
+                    link = f"https://doi.org/{doi_raw}"
                 elif pdf_info.get("url"):
                     link = pdf_info["url"]
                 else:
