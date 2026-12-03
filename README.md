@@ -33,6 +33,8 @@ Preprint - AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre ra
 ├── requirements.txt                                   # Requisitos de instalação para os scripts
 ├── dados/
 │   ├── 01_identificacao_bruta.csv                     # Conjunto inicial recuperado nas bases de dados (n = 234)
+│   ├── 01_identificacao_bruta_enriquecido.csv         # Conjunto após recuperação automatizada de DOIs, anos e veículos via APIs (n = 234)
+│   ├── 01_identificacao_completa.csv                  # Base consolidada com resumos e palavras-chave extraídos (n = 234)
 │   ├── 02_triagem_eixos_tematicos.csv                 # Obras aprovadas na triagem inicial e classificadas por eixos (n = 88)
 │   └── 03_corpus_final_extracao.csv                   # Matriz de síntese e dimensões analíticas do corpus final (n = 20)
 ├── figuras                                            # Pasta com figuras geradas pelo script
@@ -42,7 +44,9 @@ Preprint - AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre ra
 │   ├── v1.0.0 - fluxograma_prisma                     # Fluxograma da execução do protocolo
 └── scripts/
     │   ├── analise_bibliometrica_bruta.py             # Gera um relatório de análise bibliométrica a partir dos arquivos de dados
+    |   ├── enriquecer_metadados.py                    # Recupera DOIs, anos e periódicos ausentes (OpenAlex, Crossref, Semantic Scholar, CORE)
     │   ├── exportar_matriz_sintese.py                 # Lê a tabela 03_corpus_final_extracao.csv, agrupa os estudos por eixo_principal e salva na pasta report/
+    │   ├── extrair_resumos_palavras_chave.py          # Extrai resumos e palavras-chave via APIs e meta tags acadêmicas (OJS/SciELO)
     │   ├── gerar_bibtex.py                            # Gera um arquivo bibtex a partir do arquivo 03_corpus_final_extracao.csv 
     │   ├── gerar_graficos.py                          # Cria as figuras para análise dos dados
     │   ├── gerar_relatorio_analise_dados_brutos.py    # Gera um relatório a partir do arquivo dados/01_identificacao_bruta.csv
@@ -87,6 +91,19 @@ Todos os arquivos `.csv` utilizam codificação **UTF-8** e separador **vírgula
 | `doi_ou_url` | Identificador digital (DOI) ou link de acesso | URL / Texto |
 | `status_triagem` | Resultado da leitura de título, resumo e metadados | `Aprovado` ou `Excluído` |
 | `motivo_exclusao` | Justificativa padronizada em caso de exclusão | `Fora do escopo`, `Sem recorte étnico-racial/viés`, `Fora do recorte temporal`, `Tipo de documento inválido`, `Duplicado/Erro de arquivo`, `N/A` |
+
+### 1a. `dados/01_identificacao_bruta_enriquecido.csv` ($n = 234$)
+Derivado de `01_identificacao_bruta.csv` os dados são tratados por (`enriquecer_metadados.py`) preenchendo veiculo_publicacao` e `doi_ou_url`.
+
+### 1b. `dados/01_identificacao_completa.csv` ($n = 234$)
+
+Derivado de `01_identificacao_bruta_enriquecido.csv` após as etapas automatizadas de enriquecimento de metadados (`enriquecer_metadados.py`) e extração textual (`extrair_resumos_palavras_chave.py`). Mantém todas as colunas originais acrescidas de:
+
+| Coluna | Descrição | Valores / Formato |
+| :--- | :--- | :--- |
+| `resumo` | Resumo (Abstract/Resumen) recuperado via OpenAlex, Crossref ou meta tags HTML | Texto ou `N/A` |
+| `palavras_chave` | Palavras-chave informadas pelos autores ou conceitos indexados | Texto (separado por ponto e vírgula) ou `N/A` |
+
 
 ### 2. `dados/02_triagem_eixos_tematicos.csv` ($n = 88$)
 | Coluna | Descrição | Valores / Formato |
