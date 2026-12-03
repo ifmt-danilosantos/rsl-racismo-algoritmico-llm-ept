@@ -9,9 +9,11 @@ import requests
 ARQUIVO_ENTRADA = os.path.join("dados", "01_identificacao_bruta_enriquecido.csv")
 ARQUIVO_SAIDA = os.path.join("dados", "01_identificacao_completa.csv")
 
+EMAIL_CONTATO = os.getenv("EMAIL_CONTATO", "").strip()
+
 # Cabeçalho educado para as APIs (Polite Pool do OpenAlex e CrossRef)
 HEADERS = {
-    "User-Agent": "RSL-EPT-Bot/1.0 (https://github.com; mailto:contato@exemplo.edu.br)"
+    "User-Agent": f"RSL-EPT-Bot/1.0 (https://github.com; {EMAIL_CONTATO}"
 }
 
 
