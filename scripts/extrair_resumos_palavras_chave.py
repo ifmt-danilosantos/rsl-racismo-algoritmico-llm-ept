@@ -1,7 +1,9 @@
+from difflib import SequenceMatcher
 import os
 import re
 import time
 import urllib.parse
+from bs4 import BeautifulSoup
 import pandas as pd
 import requests
 
@@ -13,14 +15,19 @@ EMAIL_CONTATO = os.getenv("EMAIL_CONTATO", "").strip()
 
 # Cabeçalho educado para as APIs (Polite Pool do OpenAlex e CrossRef)
 HEADERS = {
-    "User-Agent": f"RSL-EPT-Bot/1.0 (https://github.com; mailto:{EMAIL_CONTATO}"
+    "User-Agent": (
+        f"RSL-EPT-Bot/1.0 (https://github.com; mailto:{EMAIL_CONTATO})"
+    )
 }
 
-# Cabeçalho simulando navegador comum para evitar bloqueios simples em repositórios institucionais (OJS, DSpace, CORE)
+# Cabeçalho simulando navegador comum para repositórios institucionais (OJS, DSpace, SciELO)
 HEADERS_WEB = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    ),
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7"
+    "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
 
@@ -28,7 +35,7 @@ def limpar_texto(texto: str) -> str:
     """Remove tags HTML, quebras de linha e espaços extras para não quebrar o CSV."""
     if not texto or not isinstance(texto, str):
         return ""
-    texto = re.sub(r"<[^>]+>", " ", texto)  # Remove tags JATS/HTML comuns no CrossRef
+    texto = re.sub(r"<[^>]+>", " ", texto)
     texto = re.sub(r"\s+", " ", texto).strip()
     return texto
 
@@ -39,6 +46,15 @@ def extrair_doi(doi_ou_url: str) -> str:
         return ""
     match = re.search(r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", doi_ou_url)
     return match.group(1) if match else ""
+
+
+def similaridade_titulos(t1: str, t2: str) -> float:
+    """Verifica se o título retornado pela busca corresponde ao original."""
+    s1 = re.sub(r"[^\w\s]", "", t1.lower()).strip()
+    s2 = re.sub(r"[^\w\s]", "", t2.lower()).strip()
+    if not s1 or not s2:
+        return 0.0
+    return SequenceMatcher(None, s1, s2).ratio()
 
 
 def reconstruir_abstract_openalex(inverted_index: dict) -> str:
@@ -53,28 +69,40 @@ def reconstruir_abstract_openalex(inverted_index: dict) -> str:
     return limpar_texto(" ".join(p[1] for p in palavras_pos))
 
 
+def extrair_keywords_openalex(obra: dict) -> str:
+    """Extrai keywords da obra ou faz fallback para conceitos principais."""
+    keywords = [
+        kw.get("display_name")
+        for kw in obra.get("keywords", [])
+        if kw.get("display_name")
+    ]
+    if not keywords:
+        keywords = [
+            c.get("display_name")
+            for c in obra.get("concepts", [])[:5]
+            if c.get("display_name")
+        ]
+    return "; ".join(keywords)
+
+
 def consultar_openalex_por_doi(doi: str) -> tuple[str, str]:
     """Busca resumo e palavras-chave na OpenAlex via DOI."""
-    url = f"https://api.openalex.org/works/{urllib.parse.quote(doi)}"
+    url = f"https://api.openalex.org/works/{doi}"
     try:
         resp = requests.get(url, headers=HEADERS, timeout=15)
         if resp.status_code == 200:
             data = resp.json()
-            resumo = reconstruir_abstract_openalex(data.get("abstract_inverted_index"))
-            
-            # Extrai keywords ou tópicos principais
-            keywords = [kw.get("display_name") for kw in data.get("keywords", []) if kw.get("display_name")]
-            if not keywords:
-                keywords = [c.get("display_name") for c in data.get("concepts", [])[:5] if c.get("display_name")]
-            
-            return resumo, "; ".join(keywords)
+            resumo = reconstruir_abstract_openalex(
+                data.get("abstract_inverted_index")
+            )
+            return resumo, extrair_keywords_openalex(data)
     except Exception:
         pass
     return "", ""
 
 
 def consultar_crossref_por_doi(doi: str) -> tuple[str, str]:
-    """Busca resumo e assuntos na CrossRef via DOI (fallback para revistas brasileiras)."""
+    """Busca resumo e assuntos na CrossRef via DOI."""
     url = f"https://api.crossref.org/works/{urllib.parse.quote(doi)}"
     try:
         resp = requests.get(url, headers=HEADERS, timeout=15)
@@ -89,41 +117,41 @@ def consultar_crossref_por_doi(doi: str) -> tuple[str, str]:
 
 
 def consultar_openalex_por_titulo(titulo: str) -> tuple[str, str]:
-    """Busca fallback na OpenAlex pelo título da obra."""
+    """Busca fallback na OpenAlex pelo título da obra com validação de similaridade."""
     if not isinstance(titulo, str) or len(titulo.strip()) < 10:
         return "", ""
     titulo_limpo = re.sub(r"[^\w\s]", " ", titulo).strip()
-    url = f"https://api.openalex.org/works/{urllib.parse.quote(titulo_limpo)}&per-page=1"
+    url = "https://api.openalex.org/works/"
+    params = {"search": titulo_limpo, "per-page": 3}
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=15)
+        resp = requests.get(url, params=params, headers=HEADERS, timeout=15)
         if resp.status_code == 200:
-            results = resp.json().get("results", [])
-            if results:
-                obra = results[0]
-                resumo = reconstruir_abstract_openalex(obra.get("abstract_inverted_index"))
-                keywords = [kw.get("display_name") for kw in obra.get("keywords", []) if kw.get("display_name")]
-                return resumo, "; ".join(keywords)
+            for obra in resp.json().get("results", []):
+                titulo_api = obra.get("title") or ""
+                if similaridade_titulos(titulo, titulo_api) >= 0.75:
+                    resumo = reconstruir_abstract_openalex(
+                        obra.get("abstract_inverted_index")
+                    )
+                    return resumo, extrair_keywords_openalex(obra)
     except Exception:
         pass
     return "", ""
 
 
 def fazer_scraping_metadados(url: str) -> tuple[str, str]:
-    """
-    Faz scraping leve em páginas HTML (OJS, DSpace, CORE) buscando meta tags
-    acadêmicas padrão (Highwire Press e Dublin Core).
-    """
+    """Faz scraping leve em páginas HTML (OJS, SciELO, DSpace) buscando meta tags e blocos padrão."""
     if not isinstance(url, str) or not url.startswith("http"):
         return "", ""
-    
-    # Ignora links diretos para PDF para não baixar arquivos binários pesados
+
     if url.lower().endswith(".pdf") or "/download/" in url.lower():
         return "", ""
 
     try:
-        resp = requests.get(url, headers=HEADERS_WEB, timeout=15, allow_redirects=True)
+        resp = requests.get(
+            url, headers=HEADERS_WEB, timeout=15, allow_redirects=True
+        )
         content_type = resp.headers.get("Content-Type", "").lower()
-        
+
         if resp.status_code != 200 or "text/html" not in content_type:
             return "", ""
 
@@ -131,7 +159,7 @@ def fazer_scraping_metadados(url: str) -> tuple[str, str]:
         resumo = ""
         keywords = []
 
-        # 1. Busca Resumo em meta tags acadêmicas (ordem de prioridade)
+        # 1. Busca Resumo em meta tags acadêmicas
         meta_tags_resumo = [
             {"name": "citation_abstract"},
             {"name": "DC.Description"},
@@ -145,44 +173,67 @@ def fazer_scraping_metadados(url: str) -> tuple[str, str]:
             tag = soup.find("meta", attrs=attrs)
             if tag and tag.get("content"):
                 candidato = limpar_texto(tag["content"])
-                # Evita descrições genéricas curtas de sites (ex: "Repositório Institucional da UFC")
                 if len(candidato) > 120:
                     resumo = candidato
                     break
 
-        # 2. Fallback no corpo HTML específico de sistemas OJS (revistas brasileiras) e DSpace
+        # 2. Fallback no corpo HTML de sistemas OJS e DSpace
         if not resumo:
             seletores_html = [
-                "section.item.abstract",          # OJS 3.x
-                "div#articleAbstract div",        # OJS 2.x
-                "div.simple-item-view-description" # DSpace
+                "section.item.abstract",
+                "div#articleAbstract div",
+                "div.simple-item-view-description",
             ]
             for seletor in seletores_html:
                 bloco = soup.select_one(seletor)
                 if bloco:
                     texto_bloco = limpar_texto(bloco.get_text())
-                    texto_bloco = re.sub(r"^(Resumo|Abstract|Resumen)\s*:?\s*", "", texto_bloco, flags=re.IGNORECASE)
+                    texto_bloco = re.sub(
+                        r"^(Resumo|Abstract|Resumen)\s*:?\s*",
+                        "",
+                        texto_bloco,
+                        flags=re.IGNORECASE,
+                    )
                     if len(texto_bloco) > 120:
                         resumo = texto_bloco
                         break
 
         # 3. Busca Palavras-chave nas meta tags acadêmicas
-        tags_kw = soup.find_all("meta", attrs={"name": re.compile(r"^(citation_keywords|DC\.Subject|keywords)$", re.IGNORECASE)})
+        tags_kw = soup.find_all(
+            "meta",
+            attrs={
+                "name": re.compile(
+                    r"^(citation_keywords|DC\.Subject|keywords)$", re.IGNORECASE
+                )
+            },
+        )
         for tag in tags_kw:
             conteudo = tag.get("content", "")
             if conteudo:
-                # Divide por ponto e vírgula ou vírgula
-                partes = [limpar_texto(p) for p in re.split(r"[;,]", conteudo) if limpar_texto(p)]
+                partes = [
+                    limpar_texto(p)
+                    for p in re.split(r"[;,]", conteudo)
+                    if limpar_texto(p)
+                ]
                 keywords.extend(partes)
 
-        # Remove duplicatas mantendo a ordem
-        keywords_unicas = list(dict.fromkeys(keywords))
+        # 4. Fallback de palavras-chave no corpo HTML do OJS 3.x
+        if not keywords:
+            bloco_kw = soup.select_one("section.item.keywords span.value")
+            if bloco_kw:
+                partes = [
+                    limpar_texto(p)
+                    for p in re.split(r"[;,]", bloco_kw.get_text())
+                    if limpar_texto(p)
+                ]
+                keywords.extend(partes)
 
+        keywords_unicas = list(dict.fromkeys(keywords))
         return resumo, "; ".join(keywords_unicas)
 
     except Exception:
         return "", ""
-        
+
 
 def main():
     if not os.path.exists(ARQUIVO_ENTRADA):
@@ -191,13 +242,15 @@ def main():
 
     df = pd.read_csv(ARQUIVO_ENTRADA, dtype=str).fillna("")
 
-    # Carrega progresso anterior se o arquivo de saída já existir
     cache = {}
     if os.path.exists(ARQUIVO_SAIDA):
         df_existente = pd.read_csv(ARQUIVO_SAIDA, dtype=str).fillna("")
         for _, row in df_existente.iterrows():
             if row.get("resumo") and row.get("resumo") != "N/A":
-                cache[row["id_ref"]] = (row.get("resumo", ""), row.get("palavras_chave", ""))
+                cache[row["id_ref"]] = (
+                    row.get("resumo", ""),
+                    row.get("palavras_chave", ""),
+                )
 
     resumos = []
     palavras_chave_lista = []
@@ -211,7 +264,6 @@ def main():
         url_original = row["doi_ou_url"].strip()
         doi = extrair_doi(url_original)
 
-        # Reaproveita cache válido se já preenchido anteriormente
         if id_ref in cache:
             resumo, kw = cache[id_ref]
             resumos.append(resumo)
@@ -239,24 +291,23 @@ def main():
             if resumo_t:
                 resumo = resumo_t
                 fonte = "OpenAlex (Título)"
-            kw = kw or kw_t
-
-        # 3. Fallback via Scraping leve na URL original (para links sem DOI como CORE, DSpace/UFC, OJS)
-        if not resumo and url_original.startswith("http") and "doi.org" not in url_original:
+                kw = kw or kw_t
+        
+        # 3. Fallback via Scraping leve (inclusive seguindo redirecionamento de doi.org)
+        if (not resumo or not kw) and url_original.startswith("http"):
             resumo_web, kw_web = fazer_scraping_metadados(url_original)
-            if resumo_web:
+            if not resumo and resumo_web:
                 resumo = resumo_web
                 fonte = "Scraping HTML"
-            kw = kw or kw_web
+            if not kw and kw_web:
+                kw = kw_web
+            resumos.append(resumo if resumo else "N/A")
+            palavras_chave_lista.append(kw if kw else "N/A")
+            status = f"OK [{fonte}]" if resumo else "Não encontrado"
+            print(f"[{idx + 1}/{total}] {id_ref} -> {status}")
 
-        resumos.append(resumo if resumo else "N/A")
-        palavras_chave_lista.append(kw if kw else "N/A")
-
-        status = f"OK [{fonte}]" if resumo else "Não encontrado"
-        print(f"[{idx + 1}/{total}] {id_ref} -> {status}")
-        # Pausa educada entre requisições
         time.sleep(0.4)
-
+        
     df["resumo"] = resumos
     df["palavras_chave"] = palavras_chave_lista
     df.to_csv(ARQUIVO_SAIDA, index=False, encoding="utf-8")
@@ -264,7 +315,5 @@ def main():
     print(f"\nConcluído! {encontrados}/{total} resumos recuperados.")
     print(f"Arquivo salvo em: {ARQUIVO_SAIDA}")
 
-
 if __name__ == "__main__":
     main()
-
