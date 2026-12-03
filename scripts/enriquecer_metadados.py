@@ -6,11 +6,13 @@ import unicodedata
 import pandas as pd
 import requests
 from urllib.parse import quote_plus
+import json
 
 # Caminhos do repositório
 ARQUIVO_ENTRADA = os.path.join("dados", "01_identificacao_bruta.csv")
 ARQUIVO_SAIDA = os.path.join("dados", "01_identificacao_bruta_enriquecido.csv")
 ARQUIVO_LOG = os.path.join("report", "log_enriquecimento_metadados.md")
+ARQUIVO_BLACKLIST = os.path.join("protocolo", "blacklist_enriquecimento.json")
 
 EMAIL_CONTATO = os.getenv("EMAIL_CONTATO", "").strip()
 HEADERS = {
@@ -64,6 +66,15 @@ def limpar_celula_md(texto: str) -> str:
         return "Vazio"
     return str(texto).replace("|", "\\|").replace("\n", " ").strip()
 
+
+def carregar_blacklist() -> dict[str, str]:
+    """Carrega os IDs bloqueados para evitar falsos positivos recorrentes."""
+    if not os.path.exists(ARQUIVO_BLACKLIST):
+        return {}
+    with open(ARQUIVO_BLACKLIST, "r", encoding="utf-8") as f:
+        dados = json.load(f)
+    return dados.get("ids_bloqueados", {})
+    
 
 def calcular_similaridade(t1: str, t2: str) -> float:
     s1, s2 = normalizar(t1), normalizar(t2)
@@ -388,9 +399,15 @@ def main():
     alteracoes = []
     nao_encontrados = []
     total_consultados = 0
+    blacklist = carregar_blacklist()
     print("Iniciando auditoria via DOI, OpenAlex, Crossref e Semantic Scholar...\n")
     for idx, row in df_out.iterrows():
         id_ref = row["id_ref"]
+
+        if id_ref in blacklist:
+            print(f"[{id_ref}] Ignorado (Blacklist): {blacklist[id_ref]}")
+            continue
+
         titulo = str(row["titulo"]).strip()
         autores = str(row.get("autores", "")).strip()
         sobrenome = extrair_primeiro_sobrenome(autores)
