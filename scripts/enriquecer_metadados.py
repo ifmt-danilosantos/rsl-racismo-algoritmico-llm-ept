@@ -366,11 +366,16 @@ def main():
                 })
             print(f"   -> Atualizado ({match['fonte_api']}): {campos_atualizados}")
         if not enriquecido:
+            query_scholar = quote_plus(f'"{titulo}" {sobrenome}'.strip())
+            url_scholar = f"https://google.com/{query_scholar}"
+
             nao_encontrados.append({
                 "id_ref": id_ref,
+                "titulo": limpar_celula_md(titulo),
                 "autores": limpar_celula_md(autores),
                 "veiculo_publicacao": limpar_celula_md(veiculo_atual),
                 "apis_consultadas": ", ".join(apis_consultadas),
+                "link_busca": f"[Buscar no Scholar]({url_scholar})",
             })
         time.sleep(0.2)
 
@@ -397,12 +402,12 @@ def main():
                 f" {item['sim']} | {item['detalhes']} |\n"
             )
         f.write("\n## 2. Registros Não Determinados (Base para Consulta Manual)\n\n")
-        f.write("| id_ref | autores | veiculo_publicacao | fonte_api_consultada |\n")
-        f.write("| --- | --- | --- | --- |\n")
+        f.write("| id_ref | titulo | autores | veiculo_publicacao | fonte_api_consultada | busca_rapida |\n")
+        f.write("| --- | --- | --- | --- | --- | --- |\n")
         for item in nao_encontrados:
             f.write(
-                f"| {item['id_ref']} | {item['autores']} | {item['veiculo_publicacao']} |"
-                f" {item['apis_consultadas']} |\n"
+                f"| {item['id_ref']} | {item['titulo']} | {item['autores']} |"
+                f" {item['veiculo_publicacao']} | {item['apis_consultadas']} | {item['link_busca']}  |\n"
             )
     
     print(f"Concluído! {len(alteracoes)}/{total_consultados} registros enriquecidos.")
