@@ -1,30 +1,49 @@
+from datetime import datetime, timezone
 from difflib import SequenceMatcher
+import json
 import os
+from pathlib import Path
 import re
 import time
 import unicodedata
+from urllib.parse import quote_plus
 import pandas as pd
 import requests
-from urllib.parse import quote_plus
-import json
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 # Caminhos do repositório
-ARQUIVO_ENTRADA = os.path.join("dados", "01_identificacao_bruta.csv")
-ARQUIVO_SAIDA = os.path.join("dados", "01_identificacao_bruta_enriquecido.csv")
-ARQUIVO_LOG = os.path.join("report", "log_enriquecimento_metadados.md")
-ARQUIVO_BLACKLIST = os.path.join("protocolo", "blacklist_enriquecimento.json")
+DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
+ARQUIVO_ENTRADA = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta.csv"
+ARQUIVO_SAIDA = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta_enriquecido.csv"
+ARQUIVO_LOG = DIRETORIO_RAIZ / "logs" / "relatorio_enriquecimento.md"
+ARQUIVO_BLACKLIST = DIRETORIO_RAIZ / "protocolo" / "blacklist_enriquecimento.json"
 
 EMAIL_CONTATO = os.getenv("EMAIL_CONTATO", "").strip()
+CORE_API_KEY = os.getenv("CORE_API_KEY", "").strip()
+
+CONTATO_UA = f"mailto:{EMAIL_CONTATO}; " if EMAIL_CONTATO else ""
 HEADERS = {
-    "User-Agent": (
-        f"RSL-PRISMA-Enricher/1.3 (mailto:{EMAIL_CONTATO};"
-        " https://github.com)"
-    )
+    "User-Agent": f"RSL-PRISMA-Enricher/1.4 ({CONTATO_UA}https://github.com)"
 }
 
 LIMIAR_SIMILARIDADE = 0.80
 
-CORE_API_KEY = os.getenv("CORE_API_KEY", "").strip()
+
+def criar_sessao_http() -> requests.Session:
+    """Cria sessão HTTP resiliente a falhas temporárias e rate-limit (429)."""
+    sessao = requests.Session()
+    retry = Retry(
+        total=2,
+        backoff_factor=1.2,
+        status_forcelist=[429, 500, 502, 503, 504],
+        allowed_methods=["GET"],
+    )
+    adapter = HTTPAdapter(max_retries=retry)
+    sessao.mount("http://", adapter)
+    sessao.mount("https://", adapter)
+    sessao.headers.update(HEADERS)
+    return sessao
 
 
 def normalizar(texto: str) -> str:
@@ -69,12 +88,12 @@ def limpar_celula_md(texto: str) -> str:
 
 def carregar_blacklist() -> dict[str, str]:
     """Carrega os IDs bloqueados para evitar falsos positivos recorrentes."""
-    if not os.path.exists(ARQUIVO_BLACKLIST):
+    if not ARQUIVO_BLACKLIST.exists():
         return {}
     with open(ARQUIVO_BLACKLIST, "r", encoding="utf-8") as f:
         dados = json.load(f)
     return dados.get("ids_bloqueados", {})
-    
+
 
 def calcular_similaridade(t1: str, t2: str) -> float:
     s1, s2 = normalizar(t1), normalizar(t2)
@@ -100,10 +119,10 @@ def calcular_similaridade(t1: str, t2: str) -> float:
     return ratio
 
 
-def consultar_por_doi(doi: str) -> dict | None:
+def consultar_por_doi(sessao: requests.Session, doi: str) -> dict | None:
     url = f"https://api.crossref.org/works/{doi}"
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=15)
+        resp = sessao.get(url, timeout=15)
         if resp.status_code != 200:
             return None
         item = resp.json().get("message", {})
@@ -126,9 +145,8 @@ def consultar_por_doi(doi: str) -> dict | None:
         return None
 
 
-def consultar_openalex(titulo: str, sobrenome_autor: str = "") -> dict | None:
+def consultar_openalex(sessao: requests.Session, titulo: str, sobrenome_autor: str = "") -> dict | None:
     url = "https://api.openalex.org/works"
-    # Monta lista de tentativas em cascata (com autor -> só título -> título principal)
     queries = []
     if sobrenome_autor:
         queries.append((f"{titulo} {sobrenome_autor}".strip(), "OpenAlex"))
@@ -139,13 +157,12 @@ def consultar_openalex(titulo: str, sobrenome_autor: str = "") -> dict | None:
         queries.append((titulo_curto, "OpenAlex (título curto)"))
 
     for query, label_fonte in queries:
-        params = {
-            "search": query,
-            "per-page": 5,
-            "mailto": EMAIL_CONTATO,
-        }
+        params = {"search": query, "per-page": 5}
+        if EMAIL_CONTATO:
+            params["mailto"] = EMAIL_CONTATO
+
         try:
-            resp = requests.get(url, params=params, headers=HEADERS, timeout=15)
+            resp = sessao.get(url, params=params, timeout=15)
             if resp.status_code != 200:
                 continue
             resultados = resp.json().get("results", [])
@@ -178,7 +195,7 @@ def consultar_openalex(titulo: str, sobrenome_autor: str = "") -> dict | None:
     return None
 
 
-def consultar_crossref(titulo: str, sobrenome_autor: str = "") -> dict | None:
+def consultar_crossref(sessao: requests.Session, titulo: str, sobrenome_autor: str = "") -> dict | None:
     url = "https://api.crossref.org/works"
     tentativas = []
     if sobrenome_autor:
@@ -190,16 +207,14 @@ def consultar_crossref(titulo: str, sobrenome_autor: str = "") -> dict | None:
         tentativas.append((titulo_curto, "", "Crossref (título curto)"))
 
     for q_titulo, q_autor, label_fonte in tentativas:
-        params = {
-            "query.title": q_titulo,
-            "rows": 5,
-            "mailto": EMAIL_CONTATO,
-        }
+        params = {"query.title": q_titulo, "rows": 5}
+        if EMAIL_CONTATO:
+            params["mailto"] = EMAIL_CONTATO
         if q_autor:
             params["query.author"] = q_autor
 
         try:
-            resp = requests.get(url, params=params, headers=HEADERS, timeout=15)
+            resp = sessao.get(url, params=params, timeout=15)
             if resp.status_code != 200:
                 continue
             itens = resp.json().get("message", {}).get("items", [])
@@ -239,7 +254,7 @@ def consultar_crossref(titulo: str, sobrenome_autor: str = "") -> dict | None:
     return None
 
 
-def consultar_semantic_scholar(titulo: str) -> dict | None:
+def consultar_semantic_scholar(sessao: requests.Session, titulo: str) -> dict | None:
     """Consulta a API pública do Semantic Scholar (útil para anais e PDFs sem DOI)."""
     url = "https://api.semanticscholar.org/graph/v1/paper/search"
     params = {
@@ -248,9 +263,8 @@ def consultar_semantic_scholar(titulo: str) -> dict | None:
         "fields": "title,year,venue,externalIds,url,openAccessPdf",
     }
     try:
-        # Respeita o rate limit público de 1 req/segundo do Semantic Scholar
         time.sleep(1.1)
-        resp = requests.get(url, params=params, headers=HEADERS, timeout=15)
+        resp = sessao.get(url, params=params, timeout=15)
         if resp.status_code != 200:
             return None
 
@@ -289,32 +303,24 @@ def consultar_semantic_scholar(titulo: str) -> dict | None:
         return None
 
 
-def consultar_core(titulo: str, sobrenome_autor: str = "") -> dict | None:
+def consultar_core(sessao: requests.Session, titulo: str, sobrenome_autor: str = "") -> dict | None:
     """Consulta a API v3 do CORE (repositórios institucionais, teses e anais)."""
     if not CORE_API_KEY:
         return None
 
     url = "https://api.core.ac.uk/v3/search/works"
-    headers_core = {
-        **HEADERS,
-        "Authorization": f"Bearer {CORE_API_KEY}",
-    }
+    headers_core = {"Authorization": f"Bearer {CORE_API_KEY}"}
 
-    # Busca primeiro com título e autor; depois apenas pelo título
     queries = []
     if sobrenome_autor:
         queries.append((f'title:"{titulo}" AND authors:"{sobrenome_autor}"', "CORE"))
     queries.append((f'title:"{titulo}"', "CORE (sem autor)"))
 
     for q_str, label_fonte in queries:
-        params = {
-            "q": q_str,
-            "limit": 5,
-        }
+        params = {"q": q_str, "limit": 5}
         try:
-            # Pausa leve para respeitar o rate limit do plano gratuito
             time.sleep(0.6)
-            resp = requests.get(url, params=params, headers=headers_core, timeout=15)
+            resp = sessao.get(url, params=params, headers=headers_core, timeout=15)
             if resp.status_code != 200:
                 continue
 
@@ -326,7 +332,6 @@ def consultar_core(titulo: str, sobrenome_autor: str = "") -> dict | None:
                 titulo_api = item.get("title") or ""
                 sim = calcular_similaridade(titulo, titulo_api)
                 if sim >= LIMIAR_SIMILARIDADE and sim > maior_sim:
-                    # Tenta extrair o nome do repositório ou revista
                     journals = item.get("journals") or []
                     repos = item.get("dataProviders") or []
                     if journals and journals[0].get("title"):
@@ -336,7 +341,6 @@ def consultar_core(titulo: str, sobrenome_autor: str = "") -> dict | None:
                     else:
                         veiculo = item.get("publisher") or ""
 
-                    # Prioriza DOI, depois URL de download (PDF), depois link do repositório
                     doi_raw = item.get("doi") or ""
                     links_arr = item.get("links") or []
                     url_repo = next(
@@ -376,31 +380,53 @@ def mesclar_match(atual: dict | None, novo: dict | None) -> dict | None:
     if not atual:
         return novo
 
-    fontes = atual["fonte_api"]
+    adicionou_algo = False
     if not atual.get("veiculo") and novo.get("veiculo"):
         atual["veiculo"] = novo["veiculo"]
-    if novo["fonte_api"] not in fontes:
-        fontes += f" + {novo['fonte_api']}"
+        adicionou_algo = True
     if not atual.get("doi_ou_url") and novo.get("doi_ou_url"):
         atual["doi_ou_url"] = novo["doi_ou_url"]
-    if novo["fonte_api"] not in fontes:
-        fontes += f" + {novo['fonte_api']}"
+        adicionou_algo = True
     if not atual.get("ano") and novo.get("ano"):
         atual["ano"] = novo["ano"]
-    atual["fonte_api"] = fontes
+        adicionou_algo = True
+
+    if adicionou_algo and novo["fonte_api"] not in atual["fonte_api"]:
+        atual["fonte_api"] += f" + {novo['fonte_api']}"
     return atual
 
 
+def carregar_base_enriquecimento() -> pd.DataFrame:
+    """Carrega a base bruta e preserva enriquecimentos já salvos anteriormente."""
+    df_bruto = pd.read_csv(ARQUIVO_ENTRADA, dtype=str).fillna("")
+    if not ARQUIVO_SAIDA.exists():
+        return df_bruto.copy()
+
+    df_enr = pd.read_csv(ARQUIVO_SAIDA, dtype=str).fillna("")
+    if set(df_bruto["id_ref"]) == set(df_enr["id_ref"]) and list(df_bruto.columns) == list(df_enr.columns):
+        # Sincroniza status_triagem e motivo_exclusao da base bruta para o enriquecido
+        df_bruto_idx = df_bruto.set_index("id_ref")
+        df_enr_idx = df_enr.set_index("id_ref")
+        for col_sync in ["status_triagem", "motivo_exclusao"]:
+            if col_sync in df_bruto_idx.columns:
+                df_enr_idx[col_sync] = df_bruto_idx[col_sync]
+        return df_enr_idx.reset_index()[df_bruto.columns]
+
+    return df_bruto.copy()
+
+
 def main():
-    if not os.path.exists(ARQUIVO_ENTRADA):
+    if not ARQUIVO_ENTRADA.exists():
         raise FileNotFoundError(f"Arquivo não encontrado: {ARQUIVO_ENTRADA}")
-    df = pd.read_csv(ARQUIVO_ENTRADA, dtype=str)
-    df_out = df.copy()
+
+    df_out = carregar_base_enriquecimento()
+    sessao = criar_sessao_http()
     alteracoes = []
     nao_encontrados = []
     total_consultados = 0
     blacklist = carregar_blacklist()
-    print("Iniciando auditoria via DOI, OpenAlex, Crossref e Semantic Scholar...\n")
+
+    print("Iniciando auditoria via DOI, OpenAlex, Crossref, Semantic Scholar e CORE...\n")
     for idx, row in df_out.iterrows():
         id_ref = row["id_ref"]
 
@@ -411,16 +437,19 @@ def main():
         titulo = str(row["titulo"]).strip()
         autores = str(row.get("autores", "")).strip()
         sobrenome = extrair_primeiro_sobrenome(autores)
-        veiculo_atual = ( str(row["veiculo_publicacao"]).strip() if pd.notna(row["veiculo_publicacao"]) else "")
-        link_atual = (str(row["doi_ou_url"]).strip() if pd.notna(row["doi_ou_url"]) else "" )
-        ano_atual = str(row["ano"]).strip() if pd.notna(row["ano"]) else ""
-        precisa_veiculo = veiculo_atual.lower() in {"", "google scholar", "scielo", "capes", "não informado", "nan"}
-        precisa_link = link_atual in {"", "nan", "None"}
-        precisa_ano = ano_atual in {"", "XXXX", "nan", "None"}
+        veiculo_atual = str(row.get("veiculo_publicacao", "")).strip()
+        link_atual = str(row.get("doi_ou_url", "")).strip()
+        ano_atual = str(row.get("ano", "")).strip()
+
+        precisa_veiculo = veiculo_atual.lower() in {"", "google scholar", "scielo", "capes", "não informado", "nan", "n/a"}
+        precisa_link = link_atual.lower() in {"", "nan", "none", "n/a"}
+        precisa_ano = ano_atual.lower() in {"", "xxxx", "nan", "none", "n/a"}
+
         if not (precisa_veiculo or precisa_link or precisa_ano):
             continue
         if "codificação corrompida" in titulo.lower() or len(titulo) < 10:
             continue
+
         total_consultados += 1
         print(f"[{id_ref}] Buscando: {titulo[:65]}...")
         match = None
@@ -430,29 +459,28 @@ def main():
         doi_existente = extrair_doi(link_atual)
         if doi_existente:
             apis_consultadas.append("Crossref (DOI)")
-            match = mesclar_match(match, consultar_por_doi(doi_existente))
+            match = mesclar_match(match, consultar_por_doi(sessao, doi_existente))
 
-        # 2. OpenAlex (com fallback sem autor e título curto)
+        # 2. OpenAlex
         if not match or (precisa_veiculo and not match.get("veiculo")) or (precisa_link and not match.get("doi_ou_url")):
             apis_consultadas.append("OpenAlex")
-            match = mesclar_match(match, consultar_openalex(titulo, sobrenome))
-    
-        # 3. Crossref (com fallback sem autor e título curto)
+            match = mesclar_match(match, consultar_openalex(sessao, titulo, sobrenome))
+
+        # 3. Crossref
         if not match or (precisa_veiculo and not match.get("veiculo")) or (precisa_link and not match.get("doi_ou_url")):
             apis_consultadas.append("Crossref")
-            match = mesclar_match(match, consultar_crossref(titulo, sobrenome))
-    
-        # 4. Semantic Scholar (acionado apenas se ainda faltar informação)
+            match = mesclar_match(match, consultar_crossref(sessao, titulo, sobrenome))
+
+        # 4. Semantic Scholar
         if not match or (precisa_veiculo and not match.get("veiculo")) or (precisa_link and not match.get("doi_ou_url")):
             apis_consultadas.append("Semantic Scholar")
-            match = mesclar_match(match, consultar_semantic_scholar(titulo))
-    
-        # 5. CORE API (repositórios institucionais e literatura cinzenta)
+            match = mesclar_match(match, consultar_semantic_scholar(sessao, titulo))
+
+        # 5. CORE API
         if CORE_API_KEY and (not match or (precisa_veiculo and not match.get("veiculo")) or (precisa_link and not match.get("doi_ou_url"))):
             apis_consultadas.append("CORE")
-            match = mesclar_match(match, consultar_core(titulo, sobrenome))
+            match = mesclar_match(match, consultar_core(sessao, titulo, sobrenome))
 
-        
         enriquecido = False
         if match:
             campos_atualizados = []
@@ -466,6 +494,7 @@ def main():
                 ano_int = str(int(float(match["ano"])))
                 df_out.at[idx, "ano"] = ano_int
                 campos_atualizados.append(f"Ano: {ano_int}")
+
             if campos_atualizados:
                 enriquecido = True
                 alteracoes.append({
@@ -475,11 +504,11 @@ def main():
                     "sim": f"{match['similaridade']*100:.1f}%",
                     "detalhes": " ; ".join(campos_atualizados),
                 })
-            print(f"   -> Atualizado ({match['fonte_api']}): {campos_atualizados}")
+                print(f"   -> Atualizado ({match['fonte_api']}): {campos_atualizados}")
+
         if not enriquecido:
             query_scholar = quote_plus(f'"{titulo}" {sobrenome}'.strip())
             url_scholar = f"https://scholar.google.com/scholar?q={query_scholar}"
-
             nao_encontrados.append({
                 "id_ref": id_ref,
                 "titulo": limpar_celula_md(titulo),
@@ -490,39 +519,46 @@ def main():
             })
         time.sleep(0.2)
 
-    if alteracoes:
-        df_out.to_csv(ARQUIVO_SAIDA, index=False, encoding="utf-8")
-        print(f"\nArquivo enriquecido salvo em: {ARQUIVO_SAIDA}")
-    else:
-        print("\nNenhuma alteração encontrada. O arquivo enriquecido não foi gerado.")
+    df_out.to_csv(ARQUIVO_SAIDA, index=False, encoding="utf-8")
+    print(f"\nBase enriquecida sincronizada em: {ARQUIVO_SAIDA}")
 
-    os.makedirs(os.path.dirname(ARQUIVO_LOG), exist_ok=True)
+    ARQUIVO_LOG.parent.mkdir(parents=True, exist_ok=True)
+    agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
     with open(ARQUIVO_LOG, "w", encoding="utf-8") as f:
-        f.write("# Log de Enriquecimento Automático de Metadados\n\n")
-        f.write(f"- Limiar de similaridade utilizado: {LIMIAR_SIMILARIDADE*100:.0f}%\n")
-        f.write(f"- Registros incompletos consultados: {total_consultados}\n")
-        f.write(f"- Registros enriquecidos com sucesso: {len(alteracoes)}\n")
-        f.write(f"- Registros pendentes (consulta manual): {len(nao_encontrados)}\n")
-        f.write(f"- Arquivo gerado: {ARQUIVO_SAIDA if alteracoes else 'Nenhum (sem alterações)'}\n\n")
+        f.write("# Relatório de Enriquecimento Automático de Metadados\n\n")
+        f.write(f"- **Data/Hora da Execução:** `{agora}`\n")
+        f.write(f"- **Limiar de similaridade:** `{LIMIAR_SIMILARIDADE*100:.0f}%`\n")
+        f.write(f"- **Registros incompletos consultados:** `{total_consultados}`\n")
+        f.write(f"- **Registros enriquecidos nesta execução:** `{len(alteracoes)}`\n")
+        f.write(f"- **Registros pendentes (consulta manual):** `{len(nao_encontrados)}`\n\n")
         f.write("## 1. Registros Enriquecidos Automaticamente\n\n")
-        f.write("| ID | Status Triagem | Fonte API | Similaridade | Campos Atualizados |\n")
-        f.write("| --- | --- | --- | --- | --- |\n")
-        for item in alteracoes:
-            f.write(
-                f"| {item['id_ref']} | {item['status']} | {item['fonte']} |"
-                f" {item['sim']} | {item['detalhes']} |\n"
-            )
+        if alteracoes:
+            f.write("| ID | Status Triagem | Fonte API | Similaridade | Campos Atualizados |\n")
+            f.write("| :--- | :---: | :--- | :---: | :--- |\n")
+            for item in alteracoes:
+                f.write(
+                    f"| `{item['id_ref']}` | {item['status']} | {item['fonte']} | "
+                    f"{item['sim']} | {item['detalhes']} |\n"
+                )
+        else:
+            f.write("Nenhum novo campo enriquecido nesta rodada.\n")
+
         f.write("\n## 2. Registros Não Determinados (Base para Consulta Manual)\n\n")
-        f.write("| id_ref | titulo | autores | veiculo_publicacao | fonte_api_consultada | busca_rapida |\n")
-        f.write("| --- | --- | --- | --- | --- | --- |\n")
-        for item in nao_encontrados:
-            f.write(
-                f"| {item['id_ref']} | {item['titulo']} | {item['autores']} |"
-                f" {item['veiculo_publicacao']} | {item['apis_consultadas']} | {item['link_busca']}  |\n"
-            )
-    
+        if nao_encontrados:
+            f.write("| ID | Título | Autores | Veículo Atual | APIs Consultadas | Busca Rápida |\n")
+            f.write("| :--- | :--- | :--- | :--- | :--- | :---: |\n")
+            for item in nao_encontrados:
+                f.write(
+                    f"| `{item['id_ref']}` | {item['titulo']} | {item['autores']} | "
+                    f"{item['veiculo_publicacao']} | {item['apis_consultadas']} | {item['link_busca']} |\n"
+                )
+        else:
+            f.write("Todos os registros consultados foram resolvidos automaticamente.\n")
+
     print(f"Concluído! {len(alteracoes)}/{total_consultados} registros enriquecidos.")
-    print(f"Revise o log em: {ARQUIVO_LOG}")
+    print(f"[LOG] Relatório salvo em: {ARQUIVO_LOG}")
+
 
 if __name__ == "__main__":
     main()
