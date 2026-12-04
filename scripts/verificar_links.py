@@ -1,28 +1,64 @@
+import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 # Caminhos dos arquivos relativos à raiz do repositório
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
 ARQUIVO_BRUTO = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta.csv"
-RELATORIO_SAIDA = DIRETORIO_RAIZ / "relatorio_links_quebrados.csv"
+PASTA_LOGS = DIRETORIO_RAIZ / "logs"
+RELATORIO_LOG_MD = PASTA_LOGS / "relatorio_links.md"
 
-# Cabeçalhos para simular um navegador real e evitar bloqueios de portais acadêmicos
 HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
         "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/120.0.0.0 Safari/537.36"
+        "Chrome/124.0.0.0 Safari/537.36"
     ),
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
 TIMEOUT_SEGUNDOS = 12
-MAX_WORKERS = 10  # Número de verificações simultâneas
+MAX_WORKERS = 8  # Equilíbrio entre velocidade e prevenção de rate-limit (HTTP 429)
 
 
-def testar_url(registro: dict) -> dict:
+def criar_sessao_http() -> requests.Session:
+    """Cria sessão HTTP com política de retentativas para falhas transitórias."""
+    sessao = requests.Session()
+    retry = Retry(
+        total=2,
+        backoff_factor=1.0,
+        status_forcelist=[429, 502, 503, 504],
+        allowed_methods=["HEAD", "GET"],
+    )
+    adapter = HTTPAdapter(max_retries=retry, pool_connections=MAX_WORKERS, pool_maxsize=MAX_WORKERS)
+    sessao.mount("http://", adapter)
+    sessao.mount("https://", adapter)
+    sessao.headers.update(HEADERS)
+    return sessao
+
+
+def verificar_doi_crossref(sessao: requests.Session, url: str) -> bool:
+    """Confirma via API da Crossref se um DOI bloqueado por anti-bot (403) existe oficialmente."""
+    match = re.search(r"doi\.org/(10\.\d{4,9}/.+)$", url, flags=re.IGNORECASE)
+    if not match:
+        return False
+    doi = match.group(1)
+    api_url = f"https://api.crossref.org/works/{quote(doi, safe='')}"
+    try:
+        resp = sessao.head(api_url, timeout=8)
+        return resp.status_code == 200
+    except Exception:
+        return False
+
+
+def testar_url(sessao: requests.Session, registro: dict) -> dict:
     """Testa a disponibilidade de um DOI ou URL individual."""
     id_ref = registro.get("id_ref", "")
     titulo = registro.get("titulo", "")
@@ -32,13 +68,12 @@ def testar_url(registro: dict) -> dict:
     resultado = {
         "id_ref": id_ref,
         "status_triagem": status_triagem,
-        "titulo": titulo[:60] + ("..." if len(titulo) > 60 else ""),
+        "titulo": titulo[:65] + ("..." if len(titulo) > 65 else ""),
         "url": url,
         "situacao": "",
-        "codigo_http": "",
+        "codigo_http": "—",
     }
 
-    # 1. Verifica se está vazio ou inválido
     if not url or url.upper() == "N/A" or url.lower() == "nan":
         resultado["situacao"] = "VAZIO / SEM LINK"
         return resultado
@@ -47,17 +82,11 @@ def testar_url(registro: dict) -> dict:
         resultado["situacao"] = "FORMATO INVÁLIDO (falta http/https)"
         return resultado
 
-    # 2. Tenta acessar a URL
     try:
-        # Tenta HEAD primeiro por ser mais rápido
-        resp = requests.head(
-            url, headers=HEADERS, allow_redirects=True, timeout=TIMEOUT_SEGUNDOS
-        )
-        # Alguns portais acadêmicos bloqueiam HEAD (405 ou 403), então tentamos GET
+        resp = sessao.head(url, allow_redirects=True, timeout=TIMEOUT_SEGUNDOS)
         if resp.status_code in (403, 404, 405, 500):
-            resp = requests.get(
+            resp = sessao.get(
                 url,
-                headers=HEADERS,
                 allow_redirects=True,
                 timeout=TIMEOUT_SEGUNDOS,
                 stream=True,
@@ -69,14 +98,20 @@ def testar_url(registro: dict) -> dict:
         if 200 <= resp.status_code < 400:
             resultado["situacao"] = "OK"
         elif resp.status_code == 403:
-            resultado["situacao"] = "BLOQUEIO ANTI-BOT (403 - verificar manualmente)"
+            if "doi.org/" in url.lower() and verificar_doi_crossref(sessao, url):
+                resultado["situacao"] = "OK (DOI validado via Crossref; portal bloqueia bot 403)"
+            else:
+                resultado["situacao"] = "BLOQUEIO ANTI-BOT (403 - verificar manualmente)"
         elif resp.status_code == 404:
             resultado["situacao"] = "QUEBRADO (404 Not Found)"
         else:
             resultado["situacao"] = f"ERRO HTTP ({resp.status_code})"
 
     except requests.exceptions.Timeout:
-        resultado["situacao"] = "TIMEOUT (demorou demais para responder)"
+        if "doi.org/" in url.lower() and verificar_doi_crossref(sessao, url):
+            resultado["situacao"] = "OK (DOI validado via Crossref; portal lento)"
+        else:
+            resultado["situacao"] = "TIMEOUT (demorou demais para responder)"
     except requests.exceptions.SSLError:
         resultado["situacao"] = "ERRO DE CERTIFICADO SSL"
     except requests.exceptions.ConnectionError:
@@ -87,6 +122,65 @@ def testar_url(registro: dict) -> dict:
     return resultado
 
 
+def gerar_relatorio_markdown(df_res: pd.DataFrame) -> None:
+    """Salva o relatório estruturado de verificação de links em logs/relatorio_links.md."""
+    PASTA_LOGS.mkdir(parents=True, exist_ok=True)
+    agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+    total = len(df_res)
+    ok_mask = df_res["situacao"].str.startswith("OK")
+    total_ok = int(ok_mask.sum())
+    problemas = df_res[~ok_mask].copy()
+
+    status_geral = "✅ TODOS OS LINKS ACESSÍVEIS" if problemas.empty else f"⚠️ {len(problemas)} LINK(S) PARA REVISÃO"
+
+    linhas = [
+        "# Relatório de Auditoria de Links e DOIs",
+        "",
+        f"- **Data/Hora da Execução:** `{agora}`",
+        f"- **Arquivo Auditado:** `dados/01_identificacao_bruta.csv`",
+        f"- **Status Geral:** **{status_geral}**",
+        "",
+        "## 1. Resumo Quantitativo",
+        "",
+        "| Indicador | Quantidade |",
+        "| :--- | :---: |",
+        f"| Total de registros analisados | {total} |",
+        f"| Links válidos / ativos (`OK`) | {total_ok} |",
+        f"| Links com pendência ou falha | {len(problemas)} |",
+        "",
+    ]
+
+    if not problemas.empty:
+        # Ordena colocando 'Aprovado' no topo por prioridade
+        problemas["prioridade"] = problemas["status_triagem"].apply(lambda s: 0 if s == "Aprovado" else 1)
+        problemas = problemas.sort_values(by=["prioridade", "id_ref"])
+
+        linhas.extend([
+            "## 2. Registros com Pendências de Acesso",
+            "",
+            "| ID | Triagem | Situação | HTTP | URL |",
+            "| :--- | :---: | :--- | :---: | :--- |",
+        ])
+        for _, row in problemas.iterrows():
+            url_fmt = row["url"] if row["url"] else "—"
+            linhas.append(
+                f"| `{row['id_ref']}` | {row['status_triagem']} | {row['situacao']} | "
+                f"`{row['codigo_http']}` | {url_fmt} |"
+            )
+        linhas.append("")
+    else:
+        linhas.extend([
+            "## 2. Registros com Pendências de Acesso",
+            "",
+            "Nenhum link quebrado ou ausente detectado. Todos os identificadores estão acessíveis.",
+            "",
+        ])
+
+    RELATORIO_LOG_MD.write_text("\n".join(linhas), encoding="utf-8")
+    print(f"[LOG] Relatório Markdown salvo em '{RELATORIO_LOG_MD}'.")
+
+
 def main():
     if not ARQUIVO_BRUTO.exists():
         print(f"[ERRO] Arquivo não encontrado: {ARQUIVO_BRUTO}")
@@ -95,16 +189,14 @@ def main():
     print(f"Lendo registros de: {ARQUIVO_BRUTO.name}...")
     df = pd.read_csv(ARQUIVO_BRUTO, encoding="utf-8", dtype=str).fillna("")
 
-    # DICA: Se quiser testar APENAS os aprovados na triagem, descomente a linha abaixo:
-    # df = df[df["status_triagem"] == "Aprovado"]
-
     registros = df.to_dict(orient="records")
     total = len(registros)
-    print(f"Verificando {total} links (isso pode levar alguns segundos)...\n")
+    print(f"Verificando {total} links com pool de {MAX_WORKERS} workers...\n")
 
+    sessao = criar_sessao_http()
     resultados = []
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        futuros = {executor.submit(testar_url, reg): reg for reg in registros}
+        futuros = {executor.submit(testar_url, sessao, reg): reg for reg in registros}
         for i, futuro in enumerate(as_completed(futuros), start=1):
             res = futuro.result()
             resultados.append(res)
@@ -112,27 +204,11 @@ def main():
                 print(f"Progresso: {i}/{total} links verificados...")
 
     df_res = pd.DataFrame(resultados).sort_values(by="id_ref")
-    problemas = df_res[df_res["situacao"] != "OK"]
+    gerar_relatorio_markdown(df_res)
 
-    print("\n" + "=" * 60)
-    print(f"RESUMO DA AUDITORIA DE LINKS ({total} analisados)")
-    print("=" * 60)
-    print(f"Links válidos (OK): {total - len(problemas)}")
-    print(f"Registros que precisam de revisão: {len(problemas)}\n")
-
-    if not problemas.empty:
-        print("Lista de registros com pendências:")
-        for _, row in problemas.iterrows():
-            print(
-                f"- [{row['id_ref']}] ({row['status_triagem']}) -> {row['situacao']} | URL: {row['url']}"
-            )
-
-        problemas.to_csv(RELATORIO_SAIDA, index=False, encoding="utf-8")
-        print(f"\nRelatório detalhado salvo em: {RELATORIO_SAIDA.name}")
-    else:
-        print("Parabéns! Todos os links estão válidos e acessíveis.")
+    ok_count = int(df_res["situacao"].str.startswith("OK").sum())
+    print(f"\n=== Auditoria de links concluída: {ok_count}/{total} válidos ===")
 
 
 if __name__ == "__main__":
     main()
-
