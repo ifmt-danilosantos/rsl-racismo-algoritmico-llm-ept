@@ -1,1 +1,81 @@
+name: Auditoria, Normalizacao e Artefatos (PRISMA)
 
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'dados/**'
+      - 'scripts/**'
+      - 'requirements.txt'
+  pull_request:
+    paths:
+      - 'dados/**'
+      - 'scripts/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prisma-pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pipeline-dados-prisma:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v5
+
+      - name: Configurar Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: 1. Executar auditoria de integridade dos CSVs
+        id: auditoria
+        run: python scripts/validar_dados.py
+
+      - name: 2. Normalizar e padronizar arquivos CSV
+        if: steps.auditoria.outcome == 'success'
+        run: python scripts/normalizar_csv.py
+
+      - name: 3. Gerar graficos em alta resolucao (300 DPI)
+        if: steps.auditoria.outcome == 'success'
+        run: python scripts/gerar_graficos.py
+
+      - name: 4. Gerar arquivo BibTeX (corpus_final.bib)
+        if: steps.auditoria.outcome == 'success'
+        run: python scripts/gerar_bibtex.py
+
+      - name: 5. Publicar resumo dos logs no painel do GitHub Actions
+        if: always()
+        run: |
+          if [ -f logs/relatorio_validacao.md ]; then
+            cat logs/relatorio_validacao.md >> $GITHUB_STEP_SUMMARY
+          fi
+          if [ -f logs/relatorio_normalizacao.md ]; then
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "---" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            cat logs/relatorio_normalizacao.md >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: 6. Salvar logs, CSVs normalizados e artefatos no repositorio
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add -f logs/
+          git add dados/ figuras/
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: atualiza logs, dados normalizados e artefatos PRISMA [skip ci]"
+            git push
+          else
+            echo "Nenhuma alteracao detectada nos logs, dados ou artefatos."
+          fi
