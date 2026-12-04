@@ -1,20 +1,28 @@
-name: Auditoria e Geracao de Graficos (PRISMA)
+name: Auditoria, Graficos e Artefatos (PRISMA)
 
 on:
   push:
+    branches:
+      - main
     paths:
       - 'dados/**'
       - 'scripts/**'
+      - 'requirements.txt'
   pull_request:
     paths:
       - 'dados/**'
+      - 'scripts/**'
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: prisma-pipeline-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  validar-e-plotar:
+  validar-e-gerar-artefatos:
     runs-on: ubuntu-latest
     steps:
       - name: Baixar repositorio
@@ -24,33 +32,29 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+          cache: 'pip'
 
       - name: Instalar dependencias
         run: pip install -r requirements.txt
 
-      - name: Executar auditoria dos CSVs
+      - name: 1. Executar auditoria de integridade dos CSVs
         run: python scripts/validar_dados.py
 
-      - name: Gerar graficos em alta resolucao (300 DPI)
+      - name: 2. Gerar graficos em alta resolucao (300 DPI)
         run: python scripts/gerar_graficos.py
 
-      - name: Salvar graficos gerados no repositorio
-        if: github.event_name != 'pull_request'
-        run: |
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
-          git add figuras/
-          git diff --staged --quiet || git commit -m "chore: atualiza graficos automaticamente a partir dos dados [skip ci]"
-          git push
-
-      - name: Gerar arquivo BibTeX (corpus_final.bib)
+      - name: 3. Gerar arquivo BibTeX (corpus_final.bib)
         run: python scripts/gerar_bibtex.py
 
-      - name: Salvar graficos e BibTeX gerados no repositorio
+      - name: 4. Salvar artefatos atualizados no repositorio
         if: github.event_name != 'pull_request'
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           git add figuras/ dados/corpus_final.bib
-          git diff --staged --quiet || git commit -m "chore: atualiza graficos e corpus_final.bib automaticamente [skip ci]"
-          git push
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: atualiza graficos e corpus_final.bib automaticamente [skip ci]"
+            git push
+          else
+            echo "Nenhuma alteracao detectada nos artefatos gerados."
+          fi
