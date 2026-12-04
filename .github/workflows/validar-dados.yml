@@ -58,7 +58,9 @@ jobs:
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add logs/ figuras/ dados/corpus_final.bib
+          git add -f logs/relatorio_validacao.md
+          git add figuras/ dados/corpus_final.bib
+          git status
           if ! git diff --staged --quiet; then
             git commit -m "chore: atualiza log de validacao e artefatos PRISMA [skip ci]"
             git push
