@@ -45,28 +45,29 @@ jobs:
         if: steps.auditoria.outcome == 'success'
         run: python scripts/normalizar_csv.py
 
-      - name: 3. Gerar graficos em alta resolucao (300 DPI)
+      - name: 3. Verificar disponibilidade de links e DOIs
+        if: steps.auditoria.outcome == 'success'
+        run: python scripts/verificar_links.py
+
+      - name: 4. Gerar graficos em alta resolucao (300 DPI)
         if: steps.auditoria.outcome == 'success'
         run: python scripts/gerar_graficos.py
 
-      - name: 4. Gerar arquivo BibTeX (corpus_final.bib)
+      - name: 5. Gerar arquivo BibTeX (corpus_final.bib)
         if: steps.auditoria.outcome == 'success'
         run: python scripts/gerar_bibtex.py
 
-      - name: 5. Publicar resumo dos logs no painel do GitHub Actions
+      - name: 6. Publicar resumo dos logs no painel do GitHub Actions
         if: always()
         run: |
-          if [ -f logs/relatorio_validacao.md ]; then
-            cat logs/relatorio_validacao.md >> $GITHUB_STEP_SUMMARY
-          fi
-          if [ -f logs/relatorio_normalizacao.md ]; then
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "---" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            cat logs/relatorio_normalizacao.md >> $GITHUB_STEP_SUMMARY
-          fi
+          for log_file in logs/relatorio_validacao.md logs/relatorio_normalizacao.md logs/relatorio_links.md; do
+            if [ -f "$log_file" ]; then
+              cat "$log_file" >> $GITHUB_STEP_SUMMARY
+              echo -e "\n---\n" >> $GITHUB_STEP_SUMMARY
+            fi
+          done
 
-      - name: 6. Salvar logs, CSVs normalizados e artefatos no repositorio
+      - name: 7. Salvar logs, CSVs normalizados e artefatos no repositorio
         if: always() && github.event_name != 'pull_request'
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
