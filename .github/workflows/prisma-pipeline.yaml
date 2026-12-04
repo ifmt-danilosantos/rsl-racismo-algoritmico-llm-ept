@@ -7,11 +7,13 @@ on:
     paths:
       - 'dados/**'
       - 'scripts/**'
+      - 'protocolo/**'
       - 'requirements.txt'
   pull_request:
     paths:
       - 'dados/**'
       - 'scripts/**'
+      - 'protocolo/**'
   workflow_dispatch:
 
 permissions:
@@ -49,25 +51,36 @@ jobs:
         if: steps.auditoria.outcome == 'success'
         run: python scripts/verificar_links.py
 
-      - name: 4. Gerar graficos em alta resolucao (300 DPI)
+      - name: 4. Enriquecer metadados faltantes (Crossref, OpenAlex, S2, CORE)
+        if: steps.auditoria.outcome == 'success'
+        env:
+          EMAIL_CONTATO: ${{ secrets.EMAIL_CONTATO }}
+          CORE_API_KEY: ${{ secrets.CORE_API_KEY }}
+        run: python scripts/enriquecer_metadados.py
+
+      - name: 5. Gerar graficos em alta resolucao (300 DPI)
         if: steps.auditoria.outcome == 'success'
         run: python scripts/gerar_graficos.py
 
-      - name: 5. Gerar arquivo BibTeX (corpus_final.bib)
+      - name: 6. Gerar arquivo BibTeX (corpus_final.bib)
         if: steps.auditoria.outcome == 'success'
         run: python scripts/gerar_bibtex.py
 
-      - name: 6. Publicar resumo dos logs no painel do GitHub Actions
+      - name: 7. Publicar resumo dos logs no painel do GitHub Actions
         if: always()
         run: |
-          for log_file in logs/relatorio_validacao.md logs/relatorio_normalizacao.md logs/relatorio_links.md; do
+          for log_file in \
+            logs/relatorio_validacao.md \
+            logs/relatorio_normalizacao.md \
+            logs/relatorio_links.md \
+            logs/relatorio_enriquecimento.md; do
             if [ -f "$log_file" ]; then
               cat "$log_file" >> $GITHUB_STEP_SUMMARY
               echo -e "\n---\n" >> $GITHUB_STEP_SUMMARY
             fi
           done
 
-      - name: 7. Salvar logs, CSVs normalizados e artefatos no repositorio
+      - name: 8. Salvar logs, CSVs atualizados e artefatos no repositorio
         if: always() && github.event_name != 'pull_request'
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
@@ -75,7 +88,7 @@ jobs:
           git add -f logs/
           git add dados/ figuras/
           if ! git diff --staged --quiet; then
-            git commit -m "chore: atualiza logs, dados normalizados e artefatos PRISMA [skip ci]"
+            git commit -m "chore: atualiza logs, dados enriquecidos e artefatos PRISMA [skip ci]"
             git push
           else
             echo "Nenhuma alteracao detectada nos logs, dados ou artefatos."
