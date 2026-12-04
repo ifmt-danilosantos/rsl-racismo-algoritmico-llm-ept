@@ -31,7 +31,7 @@ COLUNAS_OBRIGATORIAS = {
 
 def carregar_csv_normalizado(caminho: str) -> pd.DataFrame:
     """Carrega CSV em UTF-8 detectando separador e removendo espaços extras nos cabeçalhos e textos."""
-    df = pd.read_csv(caminho, sep=None, engine="python", encoding="utf-8", dtype=str)
+    df = pd.read_csv(caminho, sep=None, engine="python", encoding="utf-8", dtype=str, low_memory=True, memory_map=False)
     df.columns = [c.strip() for c in df.columns]
     for col in df.columns:
         df[col] = df[col].apply(lambda x: x.strip() if isinstance(x, str) else x)
