@@ -1,6 +1,6 @@
 # Relatório de Auditoria de Integridade dos Dados (PRISMA)
 
-- **Data/Hora da Execução:** `2026-12-04 17:15:34 UTC`
+- **Data/Hora da Execução:** `2026-12-04 17:22:54 UTC`
 - **Status Geral:** **❌ FALHA DE INTEGRIDADE**
 - **Total de Erros Críticos:** `2`
 - **Total de Avisos:** `0`
