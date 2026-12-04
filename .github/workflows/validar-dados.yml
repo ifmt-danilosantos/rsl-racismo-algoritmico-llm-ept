@@ -38,23 +38,30 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: 1. Executar auditoria de integridade dos CSVs
+        id: auditoria
         run: python scripts/validar_dados.py
 
       - name: 2. Gerar graficos em alta resolucao (300 DPI)
+        if: steps.auditoria.outcome == 'success'
         run: python scripts/gerar_graficos.py
 
       - name: 3. Gerar arquivo BibTeX (corpus_final.bib)
+        if: steps.auditoria.outcome == 'success'
         run: python scripts/gerar_bibtex.py
 
-      - name: 4. Salvar artefatos atualizados no repositorio
-        if: github.event_name != 'pull_request'
+      - name: 4. Publicar resumo do log no painel do GitHub Actions
+        if: always()
+        run: cat logs/relatorio_validacao.md >> $GITHUB_STEP_SUMMARY
+
+      - name: 5. Salvar logs e artefatos atualizados no repositorio
+        if: always() && github.event_name != 'pull_request'
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add figuras/ dados/corpus_final.bib
+          git add logs/ figuras/ dados/corpus_final.bib
           if ! git diff --staged --quiet; then
-            git commit -m "chore: atualiza graficos e corpus_final.bib automaticamente [skip ci]"
+            git commit -m "chore: atualiza log de validacao e artefatos PRISMA [skip ci]"
             git push
           else
-            echo "Nenhuma alteracao detectada nos artefatos gerados."
+            echo "Nenhuma alteracao detectada nos logs ou artefatos."
           fi
