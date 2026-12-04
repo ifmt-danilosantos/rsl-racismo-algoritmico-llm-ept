@@ -397,22 +397,30 @@ def mesclar_match(atual: dict | None, novo: dict | None) -> dict | None:
 
 
 def carregar_base_enriquecimento() -> pd.DataFrame:
-    """Carrega a base bruta e preserva enriquecimentos já salvos anteriormente."""
+    """Carrega a base bruta e reaproveita todos os metadados já salvos no arquivo enriquecido."""
     df_bruto = pd.read_csv(ARQUIVO_ENTRADA, dtype=str).fillna("")
     if not ARQUIVO_SAIDA.exists():
         return df_bruto.copy()
 
     df_enr = pd.read_csv(ARQUIVO_SAIDA, dtype=str).fillna("")
-    if set(df_bruto["id_ref"]) == set(df_enr["id_ref"]) and list(df_bruto.columns) == list(df_enr.columns):
-        # Sincroniza status_triagem e motivo_exclusao da base bruta para o enriquecido
-        df_bruto_idx = df_bruto.set_index("id_ref")
-        df_enr_idx = df_enr.set_index("id_ref")
-        for col_sync in ["status_triagem", "motivo_exclusao"]:
-            if col_sync in df_bruto_idx.columns:
-                df_enr_idx[col_sync] = df_bruto_idx[col_sync]
-        return df_enr_idx.reset_index()[df_bruto.columns]
+    if "id_ref" not in df_enr.columns:
+        return df_bruto.copy()
 
-    return df_bruto.copy()
+    df_bruto_idx = df_bruto.set_index("id_ref")
+    df_enr_idx = df_enr[~df_enr["id_ref"].duplicated()].set_index("id_ref")
+
+    # Mantém a estrutura e os IDs oficiais do arquivo bruto, mas herda os campos já enriquecidos
+    campos_enriqueciveis = ["veiculo_publicacao", "doi_ou_url", "ano"]
+    ids_comuns = df_bruto_idx.index.intersection(df_enr_idx.index)
+
+    for col in campos_enriqueciveis:
+        if col in df_bruto_idx.columns and col in df_enr_idx.columns:
+            valores_enr = df_enr_idx.loc[ids_comuns, col]
+            mask_valido = valores_enr.str.strip() != ""
+            ids_para_herdar = valores_enr[mask_valido].index
+            df_bruto_idx.loc[ids_para_herdar, col] = valores_enr.loc[ids_para_herdar]
+
+    return df_bruto_idx.reset_index()[df_bruto.columns]
 
 
 def main():
