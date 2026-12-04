@@ -90,3 +90,6 @@ $RECYCLE.BIN/
 !figuras/*.png
 !figuras/*.jpg
 !dados/*.csv
+!logs/*.md
+!logs/*.txt
+!logs/*.log
