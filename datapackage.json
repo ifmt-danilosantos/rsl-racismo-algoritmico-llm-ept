@@ -3,7 +3,7 @@
   "profile": "tabular-data-package",
   "name": "rsl-racismo-algoritmico-llm-ept",
   "title": "Revisão Sistemática da Literatura (PRISMA): Racismo Algorítmico, LLMs e Educação Antirracista na EPT",
-  "description": "Metadados bibliográficos, registros de triagem temática e matriz de extração analítica da Revisão Sistemática da Literatura (protocolo PRISMA) sobre gestão pedagógica, avaliação crítica de conteúdos gerados por Grandes Modelos de Linguagem (LLMs), mitigação de vieses raciais e ações afirmativas na Educação Profissional e Tecnológica (EPT).",
+  "description": "Metadados bibliográficos, registros enriquecidos via APIs acadêmicas, triagem temática e matriz de extração analítica da Revisão Sistemática da Literatura (protocolo PRISMA) sobre gestão pedagógica, avaliação crítica de conteúdos gerados por Grandes Modelos de Linguagem (LLMs), mitigação de vieses raciais e ações afirmativas na Educação Profissional e Tecnológica (EPT).",
   "version": "1.0.0",
   "created": "2026-12-01",
   "homepage": "https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept",
@@ -41,7 +41,7 @@
       "name": "identificacao_bruta",
       "path": "dados/01_identificacao_bruta.csv",
       "title": "Conjunto Inicial de Identificação Bruta (n = 234)",
-      "description": "Registros bibliográficos recuperados nas bases de dados Google Scholar, SciELO e Portal de Periódicos da CAPES.",
+      "description": "Registros bibliográficos originais recuperados nas bases de dados Google Scholar, SciELO e Portal de Periódicos da CAPES.",
       "profile": "tabular-data-resource",
       "format": "csv",
       "mediatype": "text/csv",
@@ -57,11 +57,11 @@
             "name": "id_ref",
             "type": "string",
             "title": "Identificador de Referência",
-            "description": "Código sequencial único da obra (REF001 a REF234).",
+            "description": "Código sequencial único da obra (REF-001 a REF-234).",
             "constraints": {
               "required": true,
               "unique": true,
-              "pattern": "^REF[0-9]{3}$"
+              "pattern": "^REF-?[0-9]{3}$"
             }
           },
           {
@@ -108,7 +108,7 @@
             "name": "autores",
             "type": "string",
             "title": "Autores",
-            "description": "Lista de autores da publicação."
+            "description": "Sobrenome e prenome dos autores (separado por ponto e vírgula)."
           },
           {
             "name": "ano",
@@ -126,13 +126,13 @@
             "name": "doi_ou_url",
             "type": "string",
             "title": "DOI ou URL",
-            "description": "Identificador persistente (DOI) ou endereço eletrônico de acesso."
+            "description": "Identificador digital (DOI) ou link de acesso."
           },
           {
             "name": "status_triagem",
             "type": "string",
             "title": "Status da Triagem",
-            "description": "Resultado da triagem inicial de título, resumo e metadados.",
+            "description": "Resultado da leitura de título, resumo e metadados.",
             "constraints": {
               "required": true,
               "enum": [
@@ -151,10 +151,10 @@
       }
     },
     {
-      "name": "triagem_eixos_tematicos",
-      "path": "dados/02_triagem_eixos_tematicos.csv",
-      "title": "Obras Triadas e Classificadas por Eixos Temáticos (n = 88)",
-      "description": "Publicações aprovadas na triagem inicial, categorizadas em três eixos temáticos e avaliadas quanto à interseccionalidade e resolutividade operacional.",
+      "name": "identificacao_bruta_enriquecido",
+      "path": "dados/01_identificacao_bruta_enriquecido.csv",
+      "title": "Conjunto de Identificação Bruta Enriquecido via APIs (n = 234)",
+      "description": "Base derivada de 01_identificacao_bruta.csv após preenchimento automatizado de DOIs, anos e veículos de publicação ausentes via OpenAlex, Crossref, Semantic Scholar e CORE (script enriquecer_metadados.py).",
       "profile": "tabular-data-resource",
       "format": "csv",
       "mediatype": "text/csv",
@@ -179,11 +179,252 @@
             "name": "id_ref",
             "type": "string",
             "title": "Identificador de Referência",
-            "description": "Chave estrangeira vinculada à tabela identificacao_bruta.",
+            "description": "Chave primária e estrangeira vinculada à tabela identificacao_bruta.",
             "constraints": {
               "required": true,
               "unique": true,
-              "pattern": "^REF[0-9]{3}$"
+              "pattern": "^REF-?[0-9]{3}$"
+            }
+          },
+          {
+            "name": "base_busca",
+            "type": "string",
+            "title": "Base de Dados",
+            "constraints": {
+              "required": true,
+              "enum": [
+                "Google Scholar",
+                "SciELO",
+                "CAPES"
+              ]
+            }
+          },
+          {
+            "name": "string_busca",
+            "type": "string",
+            "title": "Expressão de Busca",
+            "constraints": {
+              "required": true,
+              "enum": [
+                "String 1",
+                "String 2",
+                "String 3",
+                "String 4a",
+                "String 4b",
+                "String 4c"
+              ]
+            }
+          },
+          {
+            "name": "titulo",
+            "type": "string",
+            "title": "Título da Publicação",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "autores",
+            "type": "string",
+            "title": "Autores"
+          },
+          {
+            "name": "ano",
+            "type": "string",
+            "title": "Ano de Publicação",
+            "description": "Ano de publicação recuperado ou validado via APIs acadêmicas."
+          },
+          {
+            "name": "veiculo_publicacao",
+            "type": "string",
+            "title": "Veículo de Publicação",
+            "description": "Nome do periódico científico ou evento enriquecido via APIs."
+          },
+          {
+            "name": "doi_ou_url",
+            "type": "string",
+            "title": "DOI ou URL",
+            "description": "Identificador digital (DOI) ou link de acesso recuperado via APIs."
+          },
+          {
+            "name": "status_triagem",
+            "type": "string",
+            "title": "Status da Triagem",
+            "constraints": {
+              "required": true,
+              "enum": [
+                "Aprovado",
+                "Excluído"
+              ]
+            }
+          },
+          {
+            "name": "motivo_exclusao",
+            "type": "string",
+            "title": "Motivo de Exclusão"
+          }
+        ]
+      }
+    },
+    {
+      "name": "identificacao_completa",
+      "path": "dados/01_identificacao_completa.csv",
+      "title": "Base Consolidada com Resumos e Palavras-Chave Extraídos (n = 234)",
+      "description": "Base derivada de 01_identificacao_bruta_enriquecido.csv após extração textual automatizada de resumos e palavras-chave via OpenAlex, Crossref e meta tags acadêmicas OJS/SciELO (script extrair_resumos_palavras_chave.py).",
+      "profile": "tabular-data-resource",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "dialect": {
+        "delimiter": ",",
+        "header": true
+      },
+      "schema": {
+        "primaryKey": "id_ref",
+        "foreignKeys": [
+          {
+            "fields": "id_ref",
+            "reference": {
+              "resource": "identificacao_bruta_enriquecido",
+              "fields": "id_ref"
+            }
+          }
+        ],
+        "fields": [
+          {
+            "name": "id_ref",
+            "type": "string",
+            "title": "Identificador de Referência",
+            "description": "Chave primária e estrangeira vinculada à tabela identificacao_bruta_enriquecido.",
+            "constraints": {
+              "required": true,
+              "unique": true,
+              "pattern": "^REF-?[0-9]{3}$"
+            }
+          },
+          {
+            "name": "base_busca",
+            "type": "string",
+            "title": "Base de Dados",
+            "constraints": {
+              "required": true,
+              "enum": [
+                "Google Scholar",
+                "SciELO",
+                "CAPES"
+              ]
+            }
+          },
+          {
+            "name": "string_busca",
+            "type": "string",
+            "title": "Expressão de Busca",
+            "constraints": {
+              "required": true,
+              "enum": [
+                "String 1",
+                "String 2",
+                "String 3",
+                "String 4a",
+                "String 4b",
+                "String 4c"
+              ]
+            }
+          },
+          {
+            "name": "titulo",
+            "type": "string",
+            "title": "Título da Publicação",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "autores",
+            "type": "string",
+            "title": "Autores"
+          },
+          {
+            "name": "ano",
+            "type": "string",
+            "title": "Ano de Publicação"
+          },
+          {
+            "name": "veiculo_publicacao",
+            "type": "string",
+            "title": "Veículo de Publicação"
+          },
+          {
+            "name": "doi_ou_url",
+            "type": "string",
+            "title": "DOI ou URL"
+          },
+          {
+            "name": "status_triagem",
+            "type": "string",
+            "title": "Status da Triagem",
+            "constraints": {
+              "required": true,
+              "enum": [
+                "Aprovado",
+                "Excluído"
+              ]
+            }
+          },
+          {
+            "name": "motivo_exclusao",
+            "type": "string",
+            "title": "Motivo de Exclusão"
+          },
+          {
+            "name": "resumo",
+            "type": "string",
+            "title": "Resumo (Abstract/Resumen)",
+            "description": "Resumo da publicação recuperado via OpenAlex, Crossref ou meta tags HTML, ou N/A quando indisponível."
+          },
+          {
+            "name": "palavras_chave",
+            "type": "string",
+            "title": "Palavras-Chave",
+            "description": "Palavras-chave informadas pelos autores ou conceitos indexados (separados por ponto e vírgula), ou N/A."
+          }
+        ]
+      }
+    },
+    {
+      "name": "triagem_eixos_tematicos",
+      "path": "dados/02_triagem_eixos_tematicos.csv",
+      "title": "Obras Triadas e Classificadas por Eixos Temáticos (n = 88)",
+      "description": "Publicações aprovadas na triagem inicial, categorizadas em três eixos temáticos e avaliadas quanto à interseccionalidade e resolutividade operacional.",
+      "profile": "tabular-data-resource",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "dialect": {
+        "delimiter": ",",
+        "header": true
+      },
+      "schema": {
+        "primaryKey": "id_ref",
+        "foreignKeys": [
+          {
+            "fields": "id_ref",
+            "reference": {
+              "resource": "identificacao_completa",
+              "fields": "id_ref"
+            }
+          }
+        ],
+        "fields": [
+          {
+            "name": "id_ref",
+            "type": "string",
+            "title": "Identificador de Referência",
+            "description": "Chave estrangeira vinculada à tabela identificacao_completa.",
+            "constraints": {
+              "required": true,
+              "unique": true,
+              "pattern": "^REF-?[0-9]{3}$"
             }
           },
           {
@@ -273,7 +514,7 @@
             "constraints": {
               "required": true,
               "unique": true,
-              "pattern": "^REF[0-9]{3}$"
+              "pattern": "^REF-?[0-9]{3}$"
             }
           },
           {
