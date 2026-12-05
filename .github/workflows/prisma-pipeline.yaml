@@ -79,7 +79,7 @@ jobs:
       - name: 9. Portao de saida - Revalidacao final pos-enriquecimento
         id: revalidacao_final
         if: steps.auditoria_inicial.outcome == 'success'
-        run: python scripts/validar_dados.py
+        run: python scripts/validar_dados.py --pos-enriquecimento
 
       - name: 10. Gerar graficos em alta resolucao (300 DPI)
         if: steps.revalidacao_final.outcome == 'success'
