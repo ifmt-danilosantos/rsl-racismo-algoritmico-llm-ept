@@ -1,13 +1,15 @@
+from datetime import datetime, timezone
 import json
-import os
+from pathlib import Path
 import re
 import unicodedata
 import pandas as pd
 
 # Caminhos do repositório
-ARQUIVO_ENTRADA = os.path.join("dados", "01_identificacao_completa.csv")
-ARQUIVO_BLACKLIST = os.path.join("protocolo", "blacklist_enriquecimento.json")
-ARQUIVO_RELATORIO = os.path.join("report", "auditoria_falsos_positivos.md")
+DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
+ARQUIVO_ENTRADA = DIRETORIO_RAIZ / "dados" / "01_identificacao_completa.csv"
+ARQUIVO_BLACKLIST = DIRETORIO_RAIZ / "protocolo" / "blacklist_enriquecimento.json"
+ARQUIVO_RELATORIO = DIRETORIO_RAIZ / "logs" / "relatorio_falsos_positivos.md"
 
 # Limiar mínimo de compatibilidade semântica/lexical entre título e resumo
 LIMIAR_COMPATIBILIDADE = 0.25
@@ -51,12 +53,15 @@ PADROES_GENERICOS = [
 
 def carregar_blacklist() -> dict[str, str]:
     """Carrega os IDs já bloqueados para não sugeri-los novamente."""
-    if not os.path.exists(ARQUIVO_BLACKLIST):
+    if not ARQUIVO_BLACKLIST.exists():
         return {}
     try:
         with open(ARQUIVO_BLACKLIST, "r", encoding="utf-8") as f:
             dados = json.load(f)
-        return dados.get("ids_bloqueados", {})
+        bloqueados = dados.get("ids_bloqueados", {})
+        if isinstance(bloqueados, list):
+            return {str(i): "Bloqueado manualmente" for i in bloqueados}
+        return bloqueados
     except Exception:
         return {}
 
@@ -128,7 +133,7 @@ def limpar_md(texto: str, limite: int = 160) -> str:
 
 
 def main():
-    if not os.path.exists(ARQUIVO_ENTRADA):
+    if not ARQUIVO_ENTRADA.exists():
         raise FileNotFoundError(f"Arquivo não encontrado: {ARQUIVO_ENTRADA}")
 
     df = pd.read_csv(ARQUIVO_ENTRADA, dtype=str).fillna("")
@@ -154,6 +159,7 @@ def main():
                 {
                     "id_ref": id_ref,
                     "status": status,
+                    "prioridade": 0 if status == "Aprovado" else 1,
                     "na_blacklist": id_ref in blacklist_atual,
                     "score": score,
                     "alerta": alerta or "Sobreposição abaixo do limiar",
@@ -164,24 +170,23 @@ def main():
                 }
             )
 
-    suspeitos.sort(key=lambda x: x["score"])
+    suspeitos.sort(key=lambda x: (x["prioridade"], x["score"], x["id_ref"]))
     novos_suspeitos = [s for s in suspeitos if not s["na_blacklist"]]
 
-    os.makedirs(os.path.dirname(ARQUIVO_RELATORIO), exist_ok=True)
+    ARQUIVO_RELATORIO.parent.mkdir(parents=True, exist_ok=True)
+    agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
     with open(ARQUIVO_RELATORIO, "w", encoding="utf-8") as f:
         f.write("# Relatório de Auditoria de Falsos Positivos (Título × Resumo)\n\n")
-        f.write(
-            "Auditoria automatizada executada sobre `dados/01_identificacao_completa.csv` "
-            "para identificar resumos ou DOIs recuperados que possam pertencer a outra obra.\n\n"
-        )
-        f.write("## 1. Resumo da Auditoria\n\n")
-        f.write(f"- **Total de obras na base:** {len(df)}\n")
-        f.write(f"- **Obras com resumo avaliado:** {total_com_resumo}\n")
-        f.write(f"- **Limiar de compatibilidade aplicado:** {LIMIAR_COMPATIBILIDADE*100:.0f}%\n")
-        f.write(f"- **Registros sinalizados no total:** {len(suspeitos)}\n")
-        f.write(f"- **Novos candidatos (fora da blacklist):** {len(novos_suspeitos)}\n\n")
+        f.write(f"- **Data/Hora da Execução:** `{agora}`\n")
+        f.write("- **Base Auditada:** `dados/01_identificacao_completa.csv`\n")
+        f.write(f"- **Total de obras na base:** `{len(df)}`\n")
+        f.write(f"- **Obras com resumo avaliado:** `{total_com_resumo}`\n")
+        f.write(f"- **Limiar de compatibilidade aplicado:** `{LIMIAR_COMPATIBILIDADE*100:.0f}%`\n")
+        f.write(f"- **Registros sinalizados no total:** `{len(suspeitos)}`\n")
+        f.write(f"- **Novos candidatos (fora da blacklist):** `{len(novos_suspeitos)}`\n\n")
 
-        f.write("## 2. Registros Sinalizados (Ordenados por Criticidade)\n\n")
+        f.write("## 1. Registros Sinalizados (Ordenados por Criticidade)\n\n")
         if suspeitos:
             f.write(
                 "| ID | Status | Blacklist? | Compat. | Diagnóstico | Título Original | Início do Resumo Recuperado | Termos Ausentes | Link / DOI |\n"
@@ -191,14 +196,14 @@ def main():
                 link_md = f"[Link]({item['link']})" if item["link"].startswith("http") else item["link"]
                 flag_bl = "Sim" if item["na_blacklist"] else "**Não**"
                 f.write(
-                    f"| {item['id_ref']} | {item['status']} | {flag_bl} | {item['score']*100:.0f}% | "
+                    f"| `{item['id_ref']}` | {item['status']} | {flag_bl} | {item['score']*100:.0f}% | "
                     f"{item['alerta']} | {item['titulo']} | {item['resumo_inicio']} | "
                     f"{item['ausentes']} | {link_md} |\n"
                 )
         else:
             f.write("_Nenhum falso positivo detectado acima do limiar configurado._\n")
 
-        f.write("\n## 3. Bloco JSON Pronto para `protocolo/blacklist_enriquecimento.json`\n\n")
+        f.write("\n## 2. Bloco JSON Pronto para `protocolo/blacklist_enriquecimento.json`\n\n")
         if novos_suspeitos:
             f.write(
                 "Após revisar a tabela acima, copie apenas os IDs confirmados como falsos positivos "
@@ -219,7 +224,7 @@ def main():
             f.write("_Todos os registros sinalizados já estão cadastrados na blacklist._\n")
 
     print(f"Auditoria concluída! {len(novos_suspeitos)} novos suspeitos encontrados.")
-    print(f"Relatório salvo em: {ARQUIVO_RELATORIO}")
+    print(f"[LOG] Relatório salvo em: {ARQUIVO_RELATORIO}")
 
 
 if __name__ == "__main__":
