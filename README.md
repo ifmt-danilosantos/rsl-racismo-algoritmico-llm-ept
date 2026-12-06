@@ -86,15 +86,15 @@ Para contribuir com novos registros sem precisar manipular múltiplos arquivos d
 ## Sequência de Execução do Pipeline de Dados
 | Etapa | Script | Função no Pipeline | Log / Artefato Gerado |
 | :--- | :--- | :--- | :--- |
-| 1 | `validar\_dados.py` | Portão de entrada: valida UTF-8, colunas, chaves primárias e estrangeiras | `logs/relatorio\_validacao.md` |
-| 2 | `normalizar\_csv.py` | Padroniza codificação, espaços, formatação e estrutura de DOIs | `logs/relatorio\_normalizacao.md` |
-| 3 | `verificar\_links.py` | Testa acessibilidade HTTP das URLs com fallback de resolução via Crossref | `logs/relatorio\_links.md` |
-| 4 | `enriquecer\_metadados.py` | Preenche anos (XXXX), veículos e DOIs via Crossref, OpenAlex, Semantic Scholar e CORE | `dados/01\_identificacao\_bruta\_enriquecido.csvlogs/relatorio\_enriquecimento.md` |
-| 5 | `extrair\_resumos\_palavras\_chave.py` | Extrai abstracts e palavras-chave via OpenAlex, Crossref e meta tags (OJS/SciELO/DSpace) | `dados/01\_identificacao\_completa.csvlogs/relatorio\_resumos.md` |
-| 6 | `auditar\_falsos\_positivos.py` | Compara radicais trilíngues (PT/EN/ES) entre título e resumo para detectar erros de API | `logs/relatorio\_falsos\_positivos.md` |
-| 7 | `deduplicar\_corpus.py` | Audita duplicatas ocultas por DOI, URL canônica ou similaridade de título (≥88%) | `logs/relatorio\_duplicatas.md` |
-| 8 | `sincronizar\_metadados\_derivados.py` | Propaga ano, veiculo\_publicacao e doi\_ou\_url corrigidos para 02 e 03 | `logs/relatorio\_sincronizacao.md` |
-| 9 | `validar\_dados.py --pos-enriquecimento` | Portão de saída: revalida sincronismo completo antes de gerar figuras e BibTeX | `logs/relatorio\_validacao.md` |
+| 1 | `validar_dados.py` | Portão de entrada: valida UTF-8, colunas, chaves primárias e estrangeiras | `logs/relatorio_validacao.md` |
+| 2 | `normalizar_csv.py` | Padroniza codificação, espaços, formatação e estrutura de DOIs | `logs/relatorio_normalizacao.md` |
+| 3 | `verificar_links.py` | Testa acessibilidade HTTP das URLs com fallback de resolução via Crossref | `logs/relatorio_links.md` |
+| 4 | `enriquecer_metadados.py` | Preenche anos (XXXX), veículos e DOIs via Crossref, OpenAlex, Semantic Scholar e CORE | `dados/01_identificacao_bruta_enriquecido.csvlogs/relatorio_enriquecimento.md` |
+| 5 | `extrair\resumos_palavras_chave.py` | Extrai abstracts e palavras-chave via OpenAlex, Crossref e meta tags (OJS/SciELO/DSpace) | `dados/01_identificacao_completa.csvlogs/relatorio_resumos.md` |
+| 6 | `auditar_falsos_positivos.py` | Compara radicais trilíngues (PT/EN/ES) entre título e resumo para detectar erros de API | `logs/relatorio_falsos_positivos.md` |
+| 7 | `deduplicar\_corpus.py` | Audita duplicatas ocultas por DOI, URL canônica ou similaridade de título (≥88%) | `logs/relatorio_duplicatas.md` |
+| 8 | `sincronizar_metadados_derivados.py` | Propaga ano, veiculo_publicacao e doi_ou_url corrigidos para 02 e 03 | `logs/relatorio_sincronizacao.md` |
+| 9 | `validar_dados.py --pos-enriquecimento` | Portão de saída: revalida sincronismo completo antes de gerar figuras e BibTeX | `logs/relatorio_validacao.md` |
 
 ---
 
