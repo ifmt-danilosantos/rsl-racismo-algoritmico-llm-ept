@@ -89,7 +89,7 @@ Para contribuir com novos registros sem precisar manipular múltiplos arquivos d
 | 1 | `validar_dados.py` | Portão de entrada: valida UTF-8, colunas, chaves primárias e estrangeiras | `logs/relatorio_validacao.md` |
 | 2 | `normalizar_csv.py` | Padroniza codificação, espaços, formatação e estrutura de DOIs | `logs/relatorio_normalizacao.md` |
 | 3 | `verificar_links.py` | Testa acessibilidade HTTP das URLs com fallback de resolução via Crossref | `logs/relatorio_links.md` |
-| 4 | `enriquecer_metadados.py` | Preenche anos (XXXX), veículos e DOIs via Crossref, OpenAlex, Semantic Scholar e CORE | `dados/01_identificacao_bruta_enriquecido.csv`, l`ogs/relatorio_enriquecimento.md` |
+| 4 | `enriquecer_metadados.py` | Preenche anos (XXXX), veículos e DOIs via Crossref, OpenAlex, Semantic Scholar e CORE | `dados/01_identificacao_bruta_enriquecido.csv`, `logs/relatorio_enriquecimento.md` |
 | 5 | `extrair_resumos_palavras_chave.py` | Extrai abstracts e palavras-chave via OpenAlex, Crossref e meta tags (OJS/SciELO/DSpace) | `dados/01_identificacao_completa.csv`, `logs/relatorio_resumos.md` |
 | 6 | `auditar_falsos_positivos.py` | Compara radicais trilíngues (PT/EN/ES) entre título e resumo para detectar erros de API | `logs/relatorio_falsos_positivos.md` |
 | 7 | `deduplicar\_corpus.py` | Audita duplicatas ocultas por DOI, URL canônica ou similaridade de título (≥88%) | `logs/relatorio_duplicatas.md` |
