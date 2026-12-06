@@ -1,6 +1,6 @@
 # Relatório de Auditoria de Integridade (Portão de Entrada)
 
-- **Data/Hora da Execução:** `2026-12-05 00:50:57 UTC`
+- **Data/Hora da Execução:** `2026-12-06 01:20:54 UTC`
 - **Status Geral:** **REPROVADO**
 
 ## 1. Inventário de Datasets
