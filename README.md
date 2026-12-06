@@ -23,41 +23,54 @@ Preprint - AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre ra
 ## Estrutura do Repositório
 
 ```text
+├── .github/workflows/                                 # Automação CI/CD e pipelines PRISMA no GitHub Actions
 ├── .zenodo.json                                       # Metadados de indexação automática no Zenodo
 ├── CHANGELOG.md                                       # Histórico de versões do repositório
 ├── CITATION.cff                                       # Metadados padronizados de citação acadêmica
 ├── DATA-LICENSE.md                                    # Licença de uso (CC-BY-4.0) para os dados, figuras e protocolo
 ├── LICENSE                                            # Licença de uso (MIT) para os scripts de automação
-├── README.md                                          # Documentação do protocolo, dicionário de variáveis e instruções
-├── datapackage.json                                   # Dicionário de dados
-├── requirements.txt                                   # Requisitos de instalação para os scripts
+├── README.md                                          # Documentação do protocolo, pipeline, dicionário de variáveis e uso
+├── datapackage.json                                   # Dicionário de dados estruturado (Frictionless Data)
+├── requirements.txt                                   # Dependências Python para execução dos scripts
 ├── dados/
-│   ├── 01_identificacao_bruta.csv                     # Conjunto inicial recuperado nas bases de dados (n = 234)
-│   ├── 01_identificacao_bruta_enriquecido.csv         # Conjunto após recuperação automatizada de DOIs, anos e veículos via APIs (n = 234)
-│   ├── 01_identificacao_completa.csv                  # Base consolidada com resumos e palavras-chave extraídos (n = 234)
-│   ├── 02_triagem_eixos_tematicos.csv                 # Obras aprovadas na triagem inicial e classificadas por eixos (n = 88)
-│   └── 03_corpus_final_extracao.csv                   # Matriz de síntese e dimensões analíticas do corpus final (n = 20)
-├── figuras                                            # Pasta com figuras geradas pelo script
-├── docs/                                              # Pasta com a documentação do projeto
-├── report/                                            # Pasta com os relatórios gerados pelo projeto
-├── protocolo
-│   ├── checklist_prisma_2020.md                       # Documento que apresenta o preenchimento dos 27 itens da diretriz PRISMA 2020
+│   ├── 01_identificacao_bruta.csv                     # [Primário] Conjunto inicial recuperado nas bases de dados (n = 234)
+│   ├── 01_identificacao_bruta_enriquecido.csv         # [Gerado] Conjunto após recuperação automatizada de DOIs, anos e veículos
+│   ├── 01_identificacao_completa.csv                  # [Gerado] Base consolidada com resumos e palavras-chave extraídos
+│   ├── 02_triagem_eixos_tematicos.csv                 # [Primário/Sincronizado] Obras aprovadas na triagem e classificadas por eixos (n = 88)
+│   └── 03_corpus_final_extracao.csv                   # [Primário/Sincronizado] Matriz de síntese e dimensões analíticas do corpus final (n = 20)
+├── docs/                                              # Documentação multilíngue do projeto (EN / ES)
+├── figuras/                                           # Figuras analíticas em alta resolução (300 DPI) geradas via script
+├── logs/                                              # Relatórios diagnósticos e logs de execução do pipeline de dados
+│   ├── relatorio_validacao.md                         # Auditoria de codificação UTF-8 e integridade referencial
+│   ├── relatorio_normalizacao.md                      # Diagnóstico de padronização de caracteres e DOIs
+│   ├── relatorio_links.md                             # Verificação de disponibilidade HTTP e resolução Crossref
+│   ├── relatorio_enriquecimento.md                    # Balanço de metadados recuperados por API (Crossref, OpenAlex, S2, CORE)
+│   ├── relatorio_resumos.md                           # Cobertura de abstracts e palavras-chave extraídos
+│   ├── relatorio_falsos_positivos.md                  # Auditoria lexical Título × Resumo e sugestões para blacklist
+│   ├── relatorio_duplicatas.md                        # Detecção de registros duplicados (DOI, URL e similaridade de título)
+│   └── relatorio_sincronizacao.md                     # Histórico de propagação de metadados para as tabelas 02 e 03
+├── protocolo/
+│   ├── blacklist_enriquecimento.json                  # Lista curada de IDs bloqueados contra falsos positivos de API
+│   ├── checklist_prisma_2020.md                       # Preenchimento dos 27 itens da diretriz PRISMA 2020
 │   ├── strings_busca.md                               # Protocolo de Busca e Estratégia de Recuperação (PRISMA)
-│   ├── v1.0.0 - fluxograma_prisma                     # Fluxograma da execução do protocolo
+│   └── v1.0.0 - fluxograma_prisma                     # Fluxograma da execução do protocolo
+├── report/                                            # Relatórios analíticos, sínteses temáticas e exportações bibliométricas
 └── scripts/
-    │   ├── analise_bibliometrica_bruta.py             # Gera um relatório de análise bibliométrica a partir dos arquivos de dados
-    │   ├── analise_palavras_chave.py                  # Gera um relatório a partir das palavras chaves mapeadas nos trabalhos indexados
-    │   ├── auditar_falsos_positivos.py                # Gera um relatório para identificar trabalhos cujo metadados não correspondem ao original
-    |   ├── enriquecer_metadados.py                    # Recupera DOIs, anos e periódicos ausentes (OpenAlex, Crossref, Semantic Scholar, CORE)
-    │   ├── exportar_matriz_sintese.py                 # Lê a tabela 03_corpus_final_extracao.csv, agrupa os estudos por eixo_principal e salva na pasta report/
-    │   ├── extrair_resumos_palavras_chave.py          # Extrai resumos e palavras-chave via APIs e meta tags acadêmicas (OJS/SciELO)
-    │   ├── gerar_bibtex.py                            # Gera um arquivo bibtex a partir do arquivo 03_corpus_final_extracao.csv 
-    │   ├── gerar_graficos.py                          # Cria as figuras para análise dos dados
-    │   ├── gerar_relatorio_analise_dados_brutos.py    # Gera um relatório a partir do arquivo dados/01_identificacao_bruta.csv
-    │   ├── gerar_relatorio_resumo.py                  # Calcula automaticamente todas as estatísticas descritivas do protocolo PRISMA
-    │   ├── normalizar_csv.py                          # Script para normalização e padronização dos dados
-    │   ├── verificar_links.py                         # Verifica se os links das referências estão disponíveis
-    └── validar_dados.py                               # Script Python para auditoria de codificação e integridade referencial
+    ├── validar_dados.py                               # Portão de entrada/saída: codificação, esquemas e integridade referencial
+    ├── normalizar_csv.py                              # Higienização UTF-8, espaços, formatos e DOIs
+    ├── verificar_links.py                             # Auditoria de disponibilidade de links com fallback Crossref
+    ├── enriquecer_metadados.py                        # Recuperação incremental de anos, veículos e DOIs via APIs acadêmicas
+    ├── extrair_resumos_palavras_chave.py              # Coleta incremental de abstracts e keywords (APIs + scraping OJS/SciELO)
+    ├── auditar_falsos_positivos.py                    # Validação cruzada Título × Resumo para bloquear correspondências errôneas
+    ├── deduplicar_corpus.py                           # Identificação de duplicatas por DOI, URL e similaridade de título
+    ├── sincronizar_metadados_derivados.py             # Propaga metadados enriquecidos para as tabelas 02 e 03 sem alterar análises
+    ├── gerar_graficos.py                              # Gera as figuras PRISMA em 300 DPI na pasta figuras/
+    ├── gerar_bibtex.py                                # Exporta referências BibTeX a partir de 03_corpus_final_extracao.csv
+    ├── analise_bibliometrica_bruta.py                 # Gera relatório de análise bibliométrica dos dados brutos
+    ├── analise_palavras_chave.py                      # Mapeia frequência e coocorrência de palavras-chave
+    ├── exportar_matriz_sintese.py                     # Agrupa estudos por eixo_principal e exporta síntese em report/
+    ├── gerar_relatorio_analise_dados_brutos.py        # Relatório descritivo de 01_identificacao_bruta.csv
+    └── gerar_relatorio_resumo.py                      # Estatísticas descritivas consolidadas do protocolo PRISMA
 ```
 
 ---
