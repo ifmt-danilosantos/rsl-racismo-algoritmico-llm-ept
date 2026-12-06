@@ -84,8 +84,8 @@ Para contribuir com novos registros sem precisar manipular múltiplos arquivos d
 ---
 
 ## Sequência de Execução do Pipeline de Dados
-| Etapa    | Script          | Função no Pipeline        | Log / Artefato Gerado    |
-| :---     | :---            | :---                      | :---                     |
+| Etapa    | Script          | Função no Pipeline                | Log / Artefato Gerado |
+| :---     | :---            | :---                              | :---                  |
 | 1        | validar\_dados.py          | "Portão de entrada: valida UTF-8, colunas, chaves primárias e estrangeiras"              | logs/relatorio\_validacao.md |
 | 2        | normalizar\_csv.py         | "Padroniza codificação, espaços, formatação e estrutura de DOIs"                         | logs/relatorio\_normalizacao.md |
 | 3        | verificar\_links.py        | Testa acessibilidade HTTP das URLs com fallback de resolução via Crossref                | logs/relatorio\_links.md |
@@ -200,6 +200,7 @@ Para auditar os conjuntos de dados, regenerar os gráficos ou exportar as refer�
 ### Pré-requisitos
 * **Python 3.10** ou superior instalado.
 * **Git** para clonagem do repositório.
+* (Opcional) Variáveis de ambiente EMAIL_CONTATO (para acesso ao Polite Pool das APIs Crossref e OpenAlex) e CORE_API_KEY (para consultas na base CORE).
 
 ### Passo a Passo
 
@@ -225,17 +226,29 @@ Para auditar os conjuntos de dados, regenerar os gráficos ou exportar as refer�
    pip install -r requirements.txt
    ```
 
-4. **Execute os scripts de auditoria e geração:**
+4. **Execute o pipeline completo de auditoria, enriquecimento e artefatos:**
    ```bash
-   # 1. Valida codificação UTF-8, esquemas e integridade referencial dos CSVs
+   # Etapa 1 a 3: Validação inicial, normalização e auditoria de links
    python scripts/validar_dados.py
-
-   # 2. Gera e atualiza as figuras na pasta figuras/
+   python scripts/normalizar_csv.py
+   python scripts/verificar_links.py
+    
+   # Etapa 4 a 5: Enriquecimento de metadados e extração de resumos/palavras-chave
+   python scripts/enriquecer_metadados.py
+   python scripts/extrair_resumos_palavras_chave.py
+    
+   # Etapa 6 a 9: Auditoria de falsos positivos, deduplicação, sincronização e revalidação
+   python scripts/auditar_falsos_positivos.py
+   python scripts/deduplicar_corpus.py
+   python scripts/sincronizar_metadados_derivados.py
+   python scripts/validar_dados.py --pos-enriquecimento
+    
+   # Artefatos finais: Figuras (300 DPI) e arquivo BibTeX
    python scripts/gerar_graficos.py
-
-   # 3. Exporta o arquivo BibTeX do corpus final
    python scripts/gerar_bibtex.py
    ```
+   Os relatórios detalhados de cada etapa serão gravados na pasta logs/.
+   
 ---
 
 ## Como Citar este Conjunto de Dados
