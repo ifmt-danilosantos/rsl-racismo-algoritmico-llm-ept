@@ -273,23 +273,89 @@
       "name": "01_identificacao_completa",
       "path": "dados/01_identificacao_completa.csv",
       "title": "01c - Identificação Completa (Com Resumos e Palavras-Chave)",
-      "description": "Base consolidada da etapa de identificação acrescida de resumo e palavras-chave extraídos via APIs abertas e metadados HTML.",
+      "description": "Base consolidada da etapa de identificação preservando os metadados de proveniência (data_coleta, origem_dados) acrescida de resumo consolidado e palavras-chave.",
       "profile": "tabular-data-resource",
       "encoding": "utf-8",
       "format": "csv",
       "mediatype": "text/csv",
       "schema": {
         "fields": [
-          { "name": "id_ref", "type": "string", "constraints": { "required": true, "unique": true } },
-          { "name": "base_busca", "type": "string" },
-          { "name": "string_busca", "type": "string" },
-          { "name": "titulo", "type": "string" },
-          { "name": "autores", "type": "string" },
-          { "name": "ano", "type": "string" },
-          { "name": "veiculo_publicacao", "type": "string" },
-          { "name": "doi_ou_url", "type": "string" },
-          { "name": "resumo", "type": "string", "title": "Resumo Recuperado" },
-          { "name": "palavras_chave", "type": "string", "title": "Palavras-Chave Recuperadas" }
+          {
+            "name": "id_ref",
+            "type": "string",
+            "title": "ID da Referência",
+            "constraints": {
+              "required": true,
+              "unique": true,
+              "pattern": "^REF[0-9]{3,}$"
+            }
+          },
+          {
+            "name": "data_coleta",
+            "type": "string",
+            "title": "Data/Hora da Coleta (UTC)",
+            "description": "Timestamp ISO-8601 da execução da busca para auditabilidade PRISMA."
+          },
+          {
+            "name": "base_busca",
+            "type": "string",
+            "title": "Base de Dados",
+            "constraints": { "required": true }
+          },
+          {
+            "name": "string_busca",
+            "type": "string",
+            "title": "String de Busca Utilizada"
+          },
+          {
+            "name": "titulo",
+            "type": "string",
+            "title": "Título da Obra",
+            "constraints": { "required": true }
+          },
+          {
+            "name": "autores",
+            "type": "string",
+            "title": "Autores"
+          },
+          {
+            "name": "ano",
+            "type": "string",
+            "title": "Ano de Publicação",
+            "constraints": {
+              "pattern": "^([0-9]{4}|XXXX|)$"
+            }
+          },
+          {
+            "name": "veiculo_publicacao",
+            "type": "string",
+            "title": "Periódico, Evento ou Repositório"
+          },
+          {
+            "name": "doi_ou_url",
+            "type": "string",
+            "title": "DOI Canônico ou URL"
+          },
+          {
+            "name": "resumo",
+            "type": "string",
+            "title": "Resumo Consolidado"
+          },
+          {
+            "name": "origem_dados",
+            "type": "string",
+            "title": "Origem da Aquisição dos Dados",
+            "description": "Método pelo qual o registro foi incorporado à base bruta (Manual [qualquer caixa], Online ou Arquivo Fonte).",
+            "constraints": {
+              "required": true,
+              "pattern": "^(?i:manual)$|^Online$|^Arquivo Fonte$"
+            }
+          },
+          {
+            "name": "palavras_chave",
+            "type": "string",
+            "title": "Palavras-Chave Recuperadas"
+          }
         ],
         "primaryKey": "id_ref",
         "foreignKeys": [
