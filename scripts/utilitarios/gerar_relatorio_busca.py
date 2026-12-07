@@ -8,7 +8,7 @@ import pandas as pd
 DIRETORIO_RAIZ = Path(__file__).resolve().parents[2]
 ARQUIVO_BRUTA = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta.csv"
 ARQUIVO_TRIAGEM = DIRETORIO_RAIZ / "dados" / "02_triagem_decisao.csv"
-ARQUIVO_SAIDA = DIRETORIO_RAIZ / "logs" / "resumo_estrategia_busca.md"
+ARQUIVO_SAIDA = DIRETORIO_RAIZ / "report" / "resumo_estrategia_busca.md"
 
 
 def limpar_md(texto: str) -> str:
