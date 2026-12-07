@@ -10,11 +10,11 @@ import requests
 
 DIRETORIO_RAIZ = Path(__file__).resolve().parents[2]
 DATAPACKAGE_PATH = DIRETORIO_RAIZ / "datapackage.json"
-ARQUIVO_SAIDA_PADRAO = DIRETORIO_RAIZ / "dados" / "00_identificacao_bruta.csv"
+ARQUIVO_SAIDA_PADRAO = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta.csv"
 LOG_BUSCAS_PATH = DIRETORIO_RAIZ / "logs" / "historico_buscas_prisma.json"
 
-COLUNAS_00 = [
-    "id_estudo",
+COLUNAS_01 = [
+    "id_ref",
     "data_coleta",
     "base_busca",
     "string_busca",
@@ -26,21 +26,20 @@ COLUNAS_00 = [
     "resumo",
 ]
 
+
 HEADERS = {
     "User-Agent": "RSL-PRISMA-OpenScience/2.0 (mailto:pesquisa-rsl@example.org)"
 }
 
 
 def resolver_caminho_saida() -> Path:
-    """Lê o caminho do recurso de identificação bruta a partir do datapackage.json, se disponível."""
+    """Lê o caminho do recurso 01_identificacao_bruta diretamente do datapackage.json."""
     if DATAPACKAGE_PATH.exists():
         try:
             dp = json.loads(DATAPACKAGE_PATH.read_text(encoding="utf-8"))
             for res in dp.get("resources", []):
-                nome = res.get("name", "")
-                caminho = res.get("path", "")
-                if "identificacao_bruta" in nome or "00_" in caminho:
-                    return DIRETORIO_RAIZ / caminho
+                if res.get("name") == "01_identificacao_bruta":
+                    return DIRETORIO_RAIZ / res["path"]
         except Exception:
             pass
     return ARQUIVO_SAIDA_PADRAO
@@ -367,7 +366,7 @@ def main():
             continue
 
         novas_linhas.append({
-            "id_estudo": f"EST{prox_id:04d}",
+            "id_ref": f"REF{prox_id:03d}",
             "data_coleta": timestamp_coleta,
             "base_busca": item["base_busca"],
             "string_busca": args.string.strip(),
