@@ -12,6 +12,8 @@ import pandas as pd
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
+import argparse
+from cache_negativo import CacheNegativo, gerar_assinatura_registro
 
 # Caminhos dos arquivos
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
@@ -389,6 +391,16 @@ def gerar_relatorio_resumos(
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Extrai resumos e palavras-chave faltantes.")
+    parser.add_argument(
+        "--forcar-reconsulta",
+        action="store_true",
+        help="Ignora o cache negativo e reconsulta todos os registros sem resumo/palavras-chave.",
+    )
+    args = parser.parse_args()
+    
+    cache_neg = CacheNegativo(etapa="extrair_resumos", ativo=not args.forcar_reconsulta)
+
     arq_entrada, arq_saida, arq_triagem, colunas_saida = carregar_config_datapackage()
 
     if not arq_entrada.exists():
@@ -469,6 +481,20 @@ def main():
             else ("Cache existente (`01_identificacao_completa.csv`)" if resumo_cache else "Não encontrado")
         )
 
+        assinatura = gerar_assinatura_registro({
+            "titulo": titulo,
+            "ano": row.get("ano", ""),
+            "doi_ou_url": url_original,
+            "resumo_atual": resumo,
+            "kw_atual": kw,
+        })
+        
+        if cache_neg.deve_pular(id_ref, assinatura):
+            resumos.append(resumo)
+            palavras_chave_lista.append(kw)
+            contagem_fontes["Ignorado (Cache Negativo)"] = contagem_fontes.get("Ignorado (Cache Negativo)", 0) + 1
+            continue
+    
         # 1. Tenta via DOI apenas para o que estiver faltando (resumo e/ou palavras-chave)
         if doi and (not resumo or not kw):
             resumo_oa, kw_oa = consultar_openalex_por_doi(
@@ -515,6 +541,11 @@ def main():
         resumos.append(resumo)
         palavras_chave_lista.append(kw)
 
+        if (resumo and not resumo_antes) or (kw and not kw_antes):
+            cache_neg.limpar_registro(id_ref)
+        else:
+            cache_neg.registrar_falha(id_ref, assinatura, motivo="sem_resumo_ou_kw_nas_fontes")
+
         if resumo:
             contagem_fontes[fonte] = contagem_fontes.get(fonte, 0) + 1
             print(f"[{idx + 1}/{total}] {id_ref} -> OK [{fonte}]")
@@ -543,6 +574,7 @@ def main():
     encontrados = sum(1 for r in resumos if r.strip() != "")
     print(f"\nConcluído! {encontrados}/{total} resumos recuperados em '{arq_saida}'.")
     print(f"\nConcluído! {encontrados}/{total} resumos recuperados em '{arq_saida}'.")
+    cache_neg.salvar()
 
 
 if __name__ == "__main__":
