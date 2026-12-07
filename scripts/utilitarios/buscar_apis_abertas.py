@@ -7,11 +7,15 @@ import time
 import unicodedata
 import pandas as pd
 import requests
+import os
 
 DIRETORIO_RAIZ = Path(__file__).resolve().parents[2]
 DATAPACKAGE_PATH = DIRETORIO_RAIZ / "datapackage.json"
 ARQUIVO_SAIDA_PADRAO = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta.csv"
 LOG_BUSCAS_PATH = DIRETORIO_RAIZ / "logs" / "historico_buscas_prisma.json"
+
+EMAIL_CONTATO = os.getenv("EMAIL_CONTATO", "").strip()
+CONTATO_UA = f"mailto:{EMAIL_CONTATO}; " if EMAIL_CONTATO else ""
 
 COLUNAS_01 = [
     "id_ref",
@@ -28,7 +32,7 @@ COLUNAS_01 = [
 
 
 HEADERS = {
-    "User-Agent": "RSL-PRISMA-OpenScience/2.0 (mailto:pesquisa-rsl@example.org)"
+    "User-Agent": f"RSL-PRISMA-OpenScience/2.0 ({CONTATO_UA})"
 }
 
 
