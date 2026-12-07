@@ -169,11 +169,12 @@
             "name": "origem_dados",
             "type": "string",
             "title": "Origem da Aquisição dos Dados",
-            "description": "Método pelo qual o registro foi incorporado à base bruta.",
+            "description": "Método pelo qual o registro foi incorporado à base bruta (Manual [qualquer caixa], Online ou Arquivo Fonte).",
             "constraints": {
               "required": true,
-              "enum": ["Manual", "Online", "Arquivo Fonte"]
+              "pattern": "^(?i:manual)$|^Online$|^Arquivo Fonte$"
             }
+          }
           }
         ],
         "primaryKey": "id_ref"
