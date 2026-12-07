@@ -88,15 +88,15 @@ jobs:
           exit 1
           }
 
-      - name: 10. Gerar graficos em alta resolucao (300 DPI)
+      - name: 11. Gerar graficos em alta resolucao (300 DPI)
         if: steps.revalidacao_final.outcome == 'success'
         run: python scripts/gerar_graficos.py
 
-      - name: 11. Gerar arquivo BibTeX (corpus_final.bib)
+      - name: 12. Gerar arquivo BibTeX (corpus_final.bib)
         if: steps.revalidacao_final.outcome == 'success'
         run: python scripts/gerar_bibtex.py
 
-      - name: 12. Publicar resumo dos logs no painel do GitHub Actions
+      - name: 13. Publicar resumo dos logs no painel do GitHub Actions
         if: always()
         run: |
           for log_file in \
@@ -114,7 +114,7 @@ jobs:
             fi
           done
 
-      - name: 13. Salvar logs, CSVs atualizados e artefatos no repositorio
+      - name: 14. Salvar logs, CSVs atualizados e artefatos no repositorio
         if: always() && github.event_name != 'pull_request'
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
