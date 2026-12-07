@@ -22,6 +22,7 @@ COLUNAS_01 = [
     "veiculo_publicacao",
     "doi_ou_url",
     "resumo",
+    "origem_dados",
 ]
 
 
@@ -286,6 +287,7 @@ def main():
             "veiculo_publicacao": item["veiculo_publicacao"],
             "doi_ou_url": item["doi_ou_url"],
             "resumo": item["resumo"],
+            "origem_dados": "Arquivo Fonte",
         })
         if chave_doi.startswith("doi:"):
             chaves_existentes.add(chave_doi)
