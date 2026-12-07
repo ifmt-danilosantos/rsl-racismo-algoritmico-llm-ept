@@ -1,17 +1,21 @@
+import argparse
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 import json
 import os
 from pathlib import Path
 import re
+import sys
 import time
 import unicodedata
 from urllib.parse import quote_plus
+
 import pandas as pd
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
-import argparse
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cache_negativo import CacheNegativo, gerar_assinatura_registro
 
 # Caminhos do repositório
@@ -497,7 +501,6 @@ def carregar_base_enriquecimento(
             valores_enr = df_enr_idx.loc[ids_comuns, col]
             mask_valido = valores_enr.apply(_eh_valor_valido)
             ids_para_herdar = valores_enr[mask_valido].index
-            # Só herda se o bruto estiver vazio
             for id_h in ids_para_herdar:
                 if not _eh_valor_valido(df_base_idx.at[id_h, col]):
                     df_base_idx.at[id_h, col] = valores_enr.at[id_h].strip()
@@ -513,7 +516,7 @@ def main():
         help="Ignora o cache negativo e reconsulta todos os registros incompletos.",
     )
     args = parser.parse_args()
-    
+
     cache_neg = CacheNegativo(etapa="enriquecer_metadados", ativo=not args.forcar_reconsulta)
 
     arq_entrada, arq_saida, arq_triagem, colunas_saida = carregar_config_datapackage()
@@ -527,6 +530,7 @@ def main():
     alteracoes = []
     nao_encontrados = []
     total_consultados = 0
+    ignorados_cache = 0
     blacklist = carregar_blacklist()
 
     print("Iniciando auditoria via DOI, OpenAlex, Crossref, Semantic Scholar e CORE...\n")
@@ -535,18 +539,6 @@ def main():
 
         if id_ref in blacklist:
             print(f"[{id_ref}] Ignorado (Blacklist): {blacklist[id_ref]}")
-            continue
-
-        assinatura = gerar_assinatura_registro({
-            "titulo": row["titulo"],
-            "autores": row.get("autores", ""),
-            "ano": row.get("ano", ""),
-            "veiculo_publicacao": row.get("veiculo_publicacao", ""),
-            "doi_ou_url": row.get("doi_ou_url", ""),
-        })
-
-        if cache_neg.deve_pular(id_ref, assinatura):
-            contagem_fontes["Ignorado (Cache Negativo)"] = contagem_fontes.get("Ignorado (Cache Negativo)", 0) + 1
             continue
 
         titulo = str(row["titulo"]).strip()
@@ -563,6 +555,18 @@ def main():
         if not (precisa_veiculo or precisa_link or precisa_ano):
             continue
         if "codificação corrompida" in titulo.lower() or len(titulo) < 10:
+            continue
+
+        assinatura = gerar_assinatura_registro({
+            "titulo": titulo,
+            "autores": autores,
+            "ano": ano_atual,
+            "veiculo_publicacao": veiculo_atual,
+            "doi_ou_url": link_atual,
+        })
+
+        if cache_neg.deve_pular(id_ref, assinatura):
+            ignorados_cache += 1
             continue
 
         total_consultados += 1
@@ -625,8 +629,6 @@ def main():
             cache_neg.limpar_registro(id_ref)
         else:
             cache_neg.registrar_falha(id_ref, assinatura, motivo="sem_novos_metadados")
-    
-        if not enriquecido:
             query_scholar = quote_plus(f'"{titulo}" {sobrenome}'.strip())
             url_scholar = f"https://scholar.google.com/scholar?q={query_scholar}"
             nao_encontrados.append({
@@ -650,6 +652,7 @@ def main():
         f.write(f"- **Data/Hora da Execução:** `{agora}`\n")
         f.write(f"- **Limiar de similaridade:** `{LIMIAR_SIMILARIDADE*100:.0f}%`\n")
         f.write(f"- **Registros incompletos consultados:** `{total_consultados}`\n")
+        f.write(f"- **Registros pulados (Cache Negativo):** `{ignorados_cache}`\n")
         f.write(f"- **Registros enriquecidos nesta execução:** `{len(alteracoes)}`\n")
         f.write(f"- **Registros pendentes (consulta manual):** `{len(nao_encontrados)}`\n\n")
         f.write("## 1. Registros Enriquecidos Automaticamente\n\n")
