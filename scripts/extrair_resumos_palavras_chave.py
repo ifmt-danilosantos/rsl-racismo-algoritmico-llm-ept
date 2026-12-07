@@ -403,13 +403,14 @@ def main():
     if arq_saida.exists():
         df_existente = pd.read_csv(arq_saida, sep=",", encoding="utf-8", dtype=str).fillna("")
         for _, row in df_existente.iterrows():
-            r_exist = row.get("resumo", "").strip()
-            k_exist = row.get("palavras_chave", "").strip()
-            if (r_exist and r_exist != "N/A") or (k_exist and k_exist != "N/A"):
-                cache[row["id_ref"].strip()] = (
-                    r_exist if r_exist != "N/A" else "",
-                    k_exist if k_exist != "N/A" else "",
-                )
+            r_exist = limpar_texto(row.get("resumo", ""))
+            k_exist = limpar_texto(row.get("palavras_chave", ""))
+            if r_exist.upper() == "N/A":
+                r_exist = ""
+            if k_exist.upper() == "N/A":
+                k_exist = ""
+            if r_exist or k_exist:
+                cache[row["id_ref"].strip()] = (r_exist, k_exist)
 
     resumos = []
     palavras_chave_lista = []
