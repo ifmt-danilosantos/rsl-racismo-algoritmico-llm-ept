@@ -11,6 +11,8 @@ import pandas as pd
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
+import argparse
+from cache_negativo import CacheNegativo, gerar_assinatura_registro
 
 # Caminhos do repositório
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
@@ -504,6 +506,16 @@ def carregar_base_enriquecimento(
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Enriquece metadados bibliográficos via APIs.")
+    parser.add_argument(
+        "--forcar-reconsulta",
+        action="store_true",
+        help="Ignora o cache negativo e reconsulta todos os registros incompletos.",
+    )
+    args = parser.parse_args()
+    
+    cache_neg = CacheNegativo(etapa="enriquecer_metadados", ativo=not args.forcar_reconsulta)
+
     arq_entrada, arq_saida, arq_triagem, colunas_saida = carregar_config_datapackage()
 
     if not arq_entrada.exists():
@@ -523,6 +535,18 @@ def main():
 
         if id_ref in blacklist:
             print(f"[{id_ref}] Ignorado (Blacklist): {blacklist[id_ref]}")
+            continue
+
+        assinatura = gerar_assinatura_registro({
+            "titulo": row["titulo"],
+            "autores": row.get("autores", ""),
+            "ano": row.get("ano", ""),
+            "veiculo_publicacao": row.get("veiculo_publicacao", ""),
+            "doi_ou_url": row.get("doi_ou_url", ""),
+        })
+
+        if cache_neg.deve_pular(id_ref, assinatura):
+            contagem_fontes["Ignorado (Cache Negativo)"] = contagem_fontes.get("Ignorado (Cache Negativo)", 0) + 1
             continue
 
         titulo = str(row["titulo"]).strip()
@@ -597,6 +621,11 @@ def main():
                 })
                 print(f"   -> Atualizado ({match['fonte_api']}): {campos_atualizados}")
 
+        if enriquecido:
+            cache_neg.limpar_registro(id_ref)
+        else:
+            cache_neg.registrar_falha(id_ref, assinatura, motivo="sem_novos_metadados")
+    
         if not enriquecido:
             query_scholar = quote_plus(f'"{titulo}" {sobrenome}'.strip())
             url_scholar = f"https://scholar.google.com/scholar?q={query_scholar}"
@@ -649,6 +678,7 @@ def main():
 
     print(f"Concluído! {len(alteracoes)}/{total_consultados} registros enriquecidos.")
     print(f"[LOG] Relatório salvo em: {ARQUIVO_LOG}")
+    cache_neg.salvar()
 
 
 if __name__ == "__main__":
