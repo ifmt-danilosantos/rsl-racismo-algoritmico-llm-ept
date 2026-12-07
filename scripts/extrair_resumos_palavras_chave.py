@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import sys
 import time
+import unicodedata
 import urllib.parse
 
 from bs4 import BeautifulSoup
@@ -117,6 +118,50 @@ def limpar_texto(texto: str) -> str:
     return texto
 
 
+def _norm_basico(texto: str) -> str:
+    if not texto:
+        return ""
+    nfkd = unicodedata.normalize("NFKD", str(texto).lower())
+    sem_acento = "".join(c for c in nfkd if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9\s]", " ", sem_acento).strip()
+
+
+def extrair_marcadores_seriados(titulo: str) -> set[str]:
+    """Detecta indicadores de partes, volumes, edições ou anos embutidos no título."""
+    t = _norm_basico(titulo)
+    padroes = [
+        r"\b(?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+)\b",
+        r"\b([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao)\b",
+        r"\b(20\d{2})\b",
+    ]
+    marcadores = set()
+    for padrao in padroes:
+        for m in re.finditer(padrao, t):
+            marcadores.add(m.group(0).strip())
+    return marcadores
+
+
+def extrair_sobrenomes(autores_str: str) -> set[str]:
+    """Extrai o conjunto de sobrenomes normalizados a partir de string separada por ';' ou ','."""
+    if not autores_str:
+        return set()
+    sobrenomes = set()
+    lista = re.split(r";|\band\b", str(autores_str), flags=re.IGNORECASE)
+    for autor in lista:
+        autor = autor.strip()
+        if not autor:
+            continue
+        if "," in autor:
+            sobrenome = autor.split(",")[0].strip()
+        else:
+            partes = autor.split()
+            sobrenome = partes[-1] if partes else ""
+        norm = _norm_basico(sobrenome)
+        if len(norm) >= 3:
+            sobrenomes.add(norm)
+    return sobrenomes
+
+
 def extrair_doi(doi_ou_url: str) -> str:
     """Extrai o padrão 10.xxxx/... de URLs ou strings de DOI."""
     if not isinstance(doi_ou_url, str):
@@ -127,11 +172,54 @@ def extrair_doi(doi_ou_url: str) -> str:
 
 def similaridade_titulos(t1: str, t2: str) -> float:
     """Verifica se o título retornado pela busca corresponde ao original."""
-    s1 = re.sub(r"[^\w\s]", "", t1.lower()).strip()
-    s2 = re.sub(r"[^\w\s]", "", t2.lower()).strip()
+    s1 = _norm_basico(t1)
+    s2 = _norm_basico(t2)
     if not s1 or not s2:
         return 0.0
     return SequenceMatcher(None, s1, s2).ratio()
+
+
+def validar_match_bibliografico(
+    titulo_local: str,
+    titulo_api: str,
+    sim_titulo: float,
+    ano_local: str = "",
+    ano_api: int | str | None = None,
+    autores_local: str = "",
+    autores_api: list[str] | str = "",
+    limiar_base: float = 0.80,
+) -> bool:
+    """
+    Valida se uma obra retornada pela API realmente corresponde ao registro local,
+    bloqueando colisões de séries ('Parte I' vs 'Parte II'), anos distintos e homônimos.
+    """
+    if not titulo_api:
+        return False
+
+    if extrair_marcadores_seriados(titulo_local) != extrair_marcadores_seriados(titulo_api):
+        return False
+
+    ano_loc_str = re.sub(r"\D", "", str(ano_local or ""))
+    ano_api_str = re.sub(r"\D", "", str(ano_api or ""))
+    if len(ano_loc_str) == 4 and len(ano_api_str) == 4:
+        if abs(int(ano_loc_str) - int(ano_api_str)) > 1:
+            return False
+
+    sobrenomes_loc = extrair_sobrenomes(autores_local)
+    if isinstance(autores_api, list):
+        autores_api_fmt = "; ".join(str(a) for a in autores_api if a)
+    else:
+        autores_api_fmt = str(autores_api or "")
+    sobrenomes_api = extrair_sobrenomes(autores_api_fmt)
+
+    if sobrenomes_loc and sobrenomes_api:
+        if not sobrenomes_loc.intersection(sobrenomes_api):
+            return False
+        limiar_efetivo = limiar_base
+    else:
+        limiar_efetivo = max(limiar_base, 0.92)
+
+    return sim_titulo >= limiar_efetivo
 
 
 def carregar_blacklist() -> dict[str, str]:
@@ -222,14 +310,19 @@ def consultar_crossref_por_doi(
 
 
 def consultar_openalex_por_titulo(
-    sessao: requests.Session, titulo: str, precisa_resumo: bool, precisa_kw: bool
+    sessao: requests.Session,
+    titulo: str,
+    precisa_resumo: bool,
+    precisa_kw: bool,
+    ano_local: str = "",
+    autores_local: str = "",
 ) -> tuple[str, str]:
-    """Busca fallback na OpenAlex pelo título da obra apenas para os campos faltantes."""
+    """Busca fallback na OpenAlex pelo título da obra com validação de ano, autoria e séries."""
     if not isinstance(titulo, str) or len(titulo.strip()) < 10:
         return "", ""
     titulo_limpo = re.sub(r"[^\w\s]", " ", titulo).strip()
     url = "https://api.openalex.org/works"
-    params = {"search": titulo_limpo, "per-page": 3}
+    params = {"search": titulo_limpo, "per-page": 5}
     if EMAIL_CONTATO:
         params["mailto"] = EMAIL_CONTATO
     try:
@@ -237,7 +330,23 @@ def consultar_openalex_por_titulo(
         if resp.status_code == 200:
             for obra in resp.json().get("results", []):
                 titulo_api = obra.get("title") or ""
-                if similaridade_titulos(titulo, titulo_api) >= 0.78:
+                sim = similaridade_titulos(titulo, titulo_api)
+                ano_api = obra.get("publication_year")
+                autores_api = [
+                    a.get("author", {}).get("display_name", "")
+                    for a in obra.get("authorships", [])
+                    if a.get("author", {}).get("display_name")
+                ]
+
+                if validar_match_bibliografico(
+                    titulo_local=titulo,
+                    titulo_api=titulo_api,
+                    sim_titulo=sim,
+                    ano_local=ano_local,
+                    ano_api=ano_api,
+                    autores_local=autores_local,
+                    autores_api=autores_api,
+                ):
                     resumo = reconstruir_abstract_openalex(obra.get("abstract_inverted_index")) if precisa_resumo else ""
                     kw = extrair_keywords_openalex(obra) if precisa_kw else ""
                     return resumo, kw
@@ -449,6 +558,8 @@ def main():
     for idx, row in df.iterrows():
         id_ref = row["id_ref"]
         titulo = row["titulo"]
+        autores_local = row.get("autores", "").strip()
+        ano_local = row.get("ano", "").strip()
         url_original = row["doi_ou_url"].strip()
         doi = extrair_doi(url_original)
 
@@ -490,7 +601,7 @@ def main():
 
         assinatura = gerar_assinatura_registro({
             "titulo": titulo,
-            "ano": row.get("ano", ""),
+            "ano": ano_local,
             "doi_ou_url": url_original,
             "resumo_atual": resumo_antes,
             "kw_atual": kw_antes,
@@ -530,10 +641,15 @@ def main():
                 if not kw and kw_cr:
                     kw = kw_cr
 
-        # 2. Fallback pelo título na OpenAlex apenas para o que estiver faltando
+        # 2. Fallback pelo título na OpenAlex com validação cruzada de ano, autores e séries
         if (not resumo or not kw) and "corrompida" not in titulo.lower():
             resumo_t, kw_t = consultar_openalex_por_titulo(
-                sessao, titulo, precisa_resumo=(not resumo), precisa_kw=(not kw)
+                sessao,
+                titulo,
+                precisa_resumo=(not resumo),
+                precisa_kw=(not kw),
+                ano_local=ano_local,
+                autores_local=autores_local,
             )
             if not resumo and resumo_t:
                 resumo = resumo_t
