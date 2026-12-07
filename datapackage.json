@@ -5,7 +5,7 @@
   "description": "Conjunto de dados estruturado segundo os princípios FAIR e o protocolo PRISMA 2020, organizado no ciclo de vida 00–04 (Critérios do Protocolo, Identificação Bruta/Enriquecida/Completa, Decisões de Triagem, Elegibilidade Temática e Extração do Corpus Final).",
   "version": "2.0.0",
   "profile": "tabular-data-package",
-  "homepage": "https://github.com/<seu-usuario>/<seu-repositorio>",
+  "homepage": "https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept",
   "licenses": [
     {
       "name": "CC-BY-4.0",
@@ -89,8 +89,8 @@
     {
       "name": "01_identificacao_bruta",
       "path": "dados/01_identificacao_bruta.csv",
-      "title": "01a - Identificação Bruta (Exportação das Bases)",
-      "description": "Metadados bibliográficos originais recuperados nas bases de dados científicas, sem colunas de julgamento humano.",
+      "title": "01a - Identificação Bruta (Exportação das Bases e APIs)",
+      "description": "Metadados bibliográficos originais recuperados nas bases de dados científicas e APIs abertas, sem colunas de julgamento humano.",
       "profile": "tabular-data-resource",
       "encoding": "utf-8",
       "format": "csv",
@@ -106,6 +106,12 @@
               "unique": true,
               "pattern": "^REF[0-9]{3,}$"
             }
+          },
+          {
+            "name": "data_coleta",
+            "type": "string",
+            "title": "Data/Hora da Coleta (UTC)",
+            "description": "Timestamp ISO-8601 da execução da busca para auditabilidade PRISMA."
           },
           {
             "name": "base_busca",
@@ -132,7 +138,10 @@
           {
             "name": "ano",
             "type": "string",
-            "title": "Ano de Publicação"
+            "title": "Ano de Publicação",
+            "constraints": {
+              "pattern": "^([0-9]{4}|XXXX|)$"
+            }
           },
           {
             "name": "veiculo_publicacao",
@@ -143,6 +152,12 @@
             "name": "doi_ou_url",
             "type": "string",
             "title": "DOI Canônico ou URL"
+          },
+          {
+            "name": "resumo",
+            "type": "string",
+            "title": "Resumo Recuperado na Origem",
+            "description": "Abstract extraído diretamente da base ou API durante a identificação."
           }
         ],
         "primaryKey": "id_ref"
