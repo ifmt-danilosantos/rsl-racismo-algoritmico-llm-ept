@@ -1,3 +1,4 @@
+import argparse
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 import html
@@ -5,15 +6,16 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import time
 import urllib.parse
+
 from bs4 import BeautifulSoup
 import pandas as pd
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
-import argparse
-import sys
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cache_negativo import CacheNegativo, gerar_assinatura_registro
 
@@ -400,7 +402,7 @@ def main():
         help="Ignora o cache negativo e reconsulta todos os registros sem resumo/palavras-chave.",
     )
     args = parser.parse_args()
-    
+
     cache_neg = CacheNegativo(etapa="extrair_resumos", ativo=not args.forcar_reconsulta)
 
     arq_entrada, arq_saida, arq_triagem, colunas_saida = carregar_config_datapackage()
@@ -466,27 +468,6 @@ def main():
         resumo = resumo_entrada or resumo_cache
         kw = kw_cache
 
-        assinatura = gerar_assinatura_registro({
-            "titulo": titulo,
-            "ano": row.get("ano", ""),
-            "doi_ou_url": url_original,
-            "resumo_atual": resumo,
-            "kw_atual": kw,
-        })
-        
-        if cache_neg.deve_pular(id_ref, assinatura):
-            resumos.append(resumo)
-            palavras_chave_lista.append(kw)
-            contagem_fontes["Ignorado (Cache Negativo)"] = contagem_fontes.get("Ignorado (Cache Negativo)", 0) + 1
-            if not resumo:
-                sem_resumo.append({
-                    "id_ref": id_ref,
-                    "status": mapa_triagem.get(id_ref, "N/A"),
-                    "titulo": titulo,
-                    "link": url_original,
-                })
-            continue
-
         if resumo and kw:
             resumos.append(resumo)
             palavras_chave_lista.append(kw)
@@ -503,7 +484,31 @@ def main():
             if resumo_entrada
             else ("Cache existente (`01_identificacao_completa.csv`)" if resumo_cache else "Não encontrado")
         )
-    
+
+        resumo_antes = resumo
+        kw_antes = kw
+
+        assinatura = gerar_assinatura_registro({
+            "titulo": titulo,
+            "ano": row.get("ano", ""),
+            "doi_ou_url": url_original,
+            "resumo_atual": resumo_antes,
+            "kw_atual": kw_antes,
+        })
+
+        if cache_neg.deve_pular(id_ref, assinatura):
+            resumos.append(resumo)
+            palavras_chave_lista.append(kw)
+            contagem_fontes["Ignorado (Cache Negativo)"] = contagem_fontes.get("Ignorado (Cache Negativo)", 0) + 1
+            if not resumo:
+                sem_resumo.append({
+                    "id_ref": id_ref,
+                    "status": mapa_triagem.get(id_ref, "N/A"),
+                    "titulo": titulo,
+                    "link": url_original,
+                })
+            continue
+
         # 1. Tenta via DOI apenas para o que estiver faltando (resumo e/ou palavras-chave)
         if doi and (not resumo or not kw):
             resumo_oa, kw_oa = consultar_openalex_por_doi(
