@@ -24,6 +24,7 @@ ARQUIVO_LOG = DIRETORIO_RAIZ / "logs" / "relatorio_resumos.md"
 
 COLUNAS_COMPLETA_PADRAO = [
     "id_ref",
+    "data_coleta",
     "base_busca",
     "string_busca",
     "titulo",
@@ -32,6 +33,7 @@ COLUNAS_COMPLETA_PADRAO = [
     "veiculo_publicacao",
     "doi_ou_url",
     "resumo",
+    "origem_dados",
     "palavras_chave",
 ]
 
