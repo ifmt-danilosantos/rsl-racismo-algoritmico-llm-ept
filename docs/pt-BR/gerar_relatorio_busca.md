@@ -1,4 +1,4 @@
-# 4. Documentação: `docs/pt\-BR/gerar_relatorio_busca.md`
+# 4. Documentação: `docs/pt-BR/gerar_relatorio_busca.md`
 
 **Utilitário de Relatório da Estratégia de Busca (`gerar_relatorio_busca.py`)**
 
