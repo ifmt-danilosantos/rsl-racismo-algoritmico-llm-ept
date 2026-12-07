@@ -8,6 +8,7 @@ import pandas as pd
 # Caminhos do repositório
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
 ARQUIVO_ENTRADA = DIRETORIO_RAIZ / "dados" / "01_identificacao_completa.csv"
+ARQUIVO_TRIAGEM = DIRETORIO_RAIZ / "dados" / "02_triagem_decisao.csv"
 ARQUIVO_BLACKLIST = DIRETORIO_RAIZ / "protocolo" / "blacklist_enriquecimento.json"
 ARQUIVO_RELATORIO = DIRETORIO_RAIZ / "logs" / "relatorio_falsos_positivos.md"
 
@@ -64,6 +65,24 @@ def carregar_blacklist() -> dict[str, str]:
         return bloqueados
     except Exception:
         return {}
+
+
+def carregar_mapa_triagem() -> dict[str, str]:
+    """Mapeia id_ref -> status_triagem a partir de 02_triagem_decisao.csv."""
+    if not ARQUIVO_TRIAGEM.exists():
+        return {}
+    try:
+        df_tri = pd.read_csv(ARQUIVO_TRIAGEM, dtype=str).fillna("")
+        if "id_ref" in df_tri.columns and "status_triagem" in df_tri.columns:
+            return dict(
+                zip(
+                    df_tri["id_ref"].str.strip(),
+                    df_tri["status_triagem"].str.strip(),
+                )
+            )
+    except Exception:
+        pass
+    return {}
 
 
 def normalizar(texto: str) -> str:
@@ -137,16 +156,17 @@ def main():
         raise FileNotFoundError(f"Arquivo não encontrado: {ARQUIVO_ENTRADA}")
 
     df = pd.read_csv(ARQUIVO_ENTRADA, dtype=str).fillna("")
+    mapa_triagem = carregar_mapa_triagem()
     blacklist_atual = carregar_blacklist()
     suspeitos = []
     total_com_resumo = 0
 
     for _, row in df.iterrows():
-        id_ref = row["id_ref"]
+        id_ref = row["id_ref"].strip()
         titulo = row["titulo"]
         resumo = row.get("resumo", "")
         link = row.get("doi_ou_url", "")
-        status = row.get("status_triagem", "")
+        status = mapa_triagem.get(id_ref) or row.get("status_triagem", "").strip() or "Pendente"
 
         if not resumo or resumo.strip().upper() == "N/A":
             continue
@@ -179,7 +199,7 @@ def main():
     with open(ARQUIVO_RELATORIO, "w", encoding="utf-8") as f:
         f.write("# Relatório de Auditoria de Falsos Positivos (Título × Resumo)\n\n")
         f.write(f"- **Data/Hora da Execução:** `{agora}`\n")
-        f.write("- **Base Auditada:** `dados/01_identificacao_completa.csv`\n")
+        f.write("- **Bases Auditadas:** `dados/01_identificacao_completa.csv` × `dados/02_triagem_decisao.csv`\n")
         f.write(f"- **Total de obras na base:** `{len(df)}`\n")
         f.write(f"- **Obras com resumo avaliado:** `{total_com_resumo}`\n")
         f.write(f"- **Limiar de compatibilidade aplicado:** `{LIMIAR_COMPATIBILIDADE*100:.0f}%`\n")

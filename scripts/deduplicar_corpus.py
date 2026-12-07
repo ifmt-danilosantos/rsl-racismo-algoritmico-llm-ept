@@ -1,8 +1,3 @@
-# Este script audita dados/01_identificacao_completa.csv em busca de obras duplicadas sob id_ref distintos — requisito obrigatório da etapa de Identificação no protocolo PRISMA 2020
-# utilizando três critérios em cascata:
-# 1. DOI idêntico (extraído e normalizado em minúsculas).
-# 2. URL canônica idêntica (ignorando http/https, www. e barra final).
-# 3. Similaridade de título ($\ge 0.88$ via SequenceMatcher após normalização de acentos e pontuação, validando também se o ano não é conflitante).
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -13,9 +8,28 @@ import pandas as pd
 # Caminhos do repositório
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
 ARQUIVO_ENTRADA = DIRETORIO_RAIZ / "dados" / "01_identificacao_completa.csv"
+ARQUIVO_TRIAGEM = DIRETORIO_RAIZ / "dados" / "02_triagem_decisao.csv"
 ARQUIVO_RELATORIO = DIRETORIO_RAIZ / "logs" / "relatorio_duplicatas.md"
 
 LIMIAR_SIMILARIDADE_TITULO = 0.88
+
+
+def carregar_mapa_triagem() -> dict[str, str]:
+    """Mapeia id_ref -> status_triagem a partir de 02_triagem_decisao.csv."""
+    if not ARQUIVO_TRIAGEM.exists():
+        return {}
+    try:
+        df_tri = pd.read_csv(ARQUIVO_TRIAGEM, dtype=str).fillna("")
+        if "id_ref" in df_tri.columns and "status_triagem" in df_tri.columns:
+            return dict(
+                zip(
+                    df_tri["id_ref"].str.strip(),
+                    df_tri["status_triagem"].str.strip(),
+                )
+            )
+    except Exception:
+        pass
+    return {}
 
 
 def normalizar_texto(texto: str) -> str:
@@ -61,9 +75,15 @@ def main():
         raise FileNotFoundError(f"Arquivo não encontrado: {ARQUIVO_ENTRADA}")
 
     df = pd.read_csv(ARQUIVO_ENTRADA, dtype=str).fillna("")
-    registros = df.to_dict(orient="records")
-    total = len(registros)
+    mapa_triagem = carregar_mapa_triagem()
 
+    registros = df.to_dict(orient="records")
+    for reg in registros:
+        id_ref = reg["id_ref"].strip()
+        reg["id_ref"] = id_ref
+        reg["status_triagem"] = mapa_triagem.get(id_ref) or reg.get("status_triagem", "").strip() or "Pendente"
+
+    total = len(registros)
     pares_duplicados = []
     pares_vistos = set()
 
@@ -89,9 +109,9 @@ def main():
                     pares_vistos.add(chave)
                     pares_duplicados.append({
                         "id_principal": base["id_ref"],
-                        "status_principal": base.get("status_triagem", ""),
+                        "status_principal": base["status_triagem"],
                         "id_duplicado": dup["id_ref"],
-                        "status_duplicado": dup.get("status_triagem", ""),
+                        "status_duplicado": dup["status_triagem"],
                         "criterio": f"DOI idêntico (`{doi}`)",
                         "score": 1.0,
                         "titulo_1": limpar_md(base.get("titulo", "")),
@@ -108,9 +128,9 @@ def main():
                     pares_vistos.add(chave)
                     pares_duplicados.append({
                         "id_principal": base["id_ref"],
-                        "status_principal": base.get("status_triagem", ""),
+                        "status_principal": base["status_triagem"],
                         "id_duplicado": dup["id_ref"],
-                        "status_duplicado": dup.get("status_triagem", ""),
+                        "status_duplicado": dup["status_triagem"],
                         "criterio": "URL idêntica",
                         "score": 1.0,
                         "titulo_1": limpar_md(base.get("titulo", "")),
@@ -125,7 +145,6 @@ def main():
             if chave in pares_vistos:
                 continue
 
-            # Ignora títulos marcados como corrompidos
             if "corrompida" in r1.get("titulo", "").lower() or "corrompida" in r2.get("titulo", "").lower():
                 continue
 
@@ -133,23 +152,21 @@ def main():
             if sim >= LIMIAR_SIMILARIDADE_TITULO:
                 ano1 = r1.get("ano", "").strip()
                 ano2 = r2.get("ano", "").strip()
-                # Se ambos têm ano válido e diferem por mais de 1 ano, reduz risco de falso positivo (ex: Parte I e II)
                 if ano1.isdigit() and ano2.isdigit() and abs(int(ano1) - int(ano2)) > 1:
                     continue
 
                 pares_vistos.add(chave)
                 pares_duplicados.append({
                     "id_principal": r1["id_ref"],
-                    "status_principal": r1.get("status_triagem", ""),
+                    "status_principal": r1["status_triagem"],
                     "id_duplicado": r2["id_ref"],
-                    "status_duplicado": r2.get("status_triagem", ""),
+                    "status_duplicado": r2["status_triagem"],
                     "criterio": f"Similaridade de título ({sim*100:.1f}%)",
                     "score": sim,
                     "titulo_1": limpar_md(r1.get("titulo", "")),
                     "titulo_2": limpar_md(r2.get("titulo", "")),
                 })
 
-    # Separa conflitos críticos (quando ambos estão como Aprovado)
     conflitos_aprovados = [
         p for p in pares_duplicados
         if p["status_principal"] == "Aprovado" and p["status_duplicado"] == "Aprovado"
@@ -162,7 +179,7 @@ def main():
         "# Relatório de Auditoria de Duplicatas (Protocolo PRISMA)",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
-        "- **Base Auditada:** `dados/01_identificacao_completa.csv`",
+        "- **Bases Auditadas:** `dados/01_identificacao_completa.csv` × `dados/02_triagem_decisao.csv`",
         f"- **Total de Registros Analisados:** `{total}`",
         f"- **Pares Potencialmente Duplicados Detectados:** `{len(pares_duplicados)}`",
         f"- **Conflitos Críticos (Ambos 'Aprovado'):** `{len(conflitos_aprovados)}`",
