@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 import pandas as pd
+import argparse
 
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
 ARQUIVO_CRITERIOS = DIRETORIO_RAIZ / "dados" / "00_criterios_inclusao_exclusao.csv"
@@ -35,6 +36,14 @@ def limpar_md(texto: str, limite: int = 75) -> str:
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Sincroniza metadados e chaves estrangeiras (00–04).")
+    parser.add_argument(
+        "--remover-avaliados",
+        action="store_true",
+        help="Remove de 02, 03 e 04 registros órfãos que já tenham status diferente de 'Pendente'.",
+    )
+    args = parser.parse_args()
+    
     if not ARQUIVO_MESTRE.exists():
         raise FileNotFoundError(f"Arquivo mestre não encontrado: {ARQUIVO_MESTRE}")
 
@@ -82,6 +91,31 @@ def main():
     if novas_linhas_02:
         df_02 = pd.concat([df_02, pd.DataFrame(novas_linhas_02)], ignore_index=True)
 
+    # Remove IDs órfãos que não existem mais na base mestre (com proteção para já avaliados)
+    ids_mestre = set(indice_mestre.keys())
+    orfaos_02 = df_02[~df_02["id_ref"].str.strip().isin(ids_mestre)].copy()
+    ids_removidos = []
+    orfaos_protegidos = []
+
+    for _, row_o in orfaos_02.iterrows():
+        id_o = row_o["id_ref"].strip()
+        st_o = str(row_o.get("status_triagem", "")).strip()
+        if st_o in {"", "Pendente"} or args.remover_avaliados:
+            ids_removidos.append(id_o)
+            alt_02 += 1
+            alteracoes_totais.append({
+                "arquivo": ARQUIVO_TRIAGEM.name,
+                "id_ref": id_o,
+                "campo": "registro_orfao",
+                "antes": st_o or "Pendente",
+                "depois": "*(removido)*",
+            })
+        else:
+            orfaos_protegidos.append((id_o, st_o))
+
+    if ids_removidos:
+        df_02 = df_02[~df_02["id_ref"].str.strip().isin(ids_removidos)].copy()
+
     # Atualiza título e rótulo do critério na 02 a partir da 01 e da 00
     for idx, row in df_02.iterrows():
         id_ref = row["id_ref"].strip()
@@ -106,6 +140,19 @@ def main():
             resumo_arquivos.append((caminho_csv.name, 0, 0, "Arquivo não encontrado"))
             continue
 
+        if ids_removidos:
+            mask_orfaos_dest = df_dest["id_ref"].str.strip().isin(ids_removidos)
+            for id_rem in df_dest.loc[mask_orfaos_dest, "id_ref"].str.strip():
+                celulas_atualizadas += 1
+                alteracoes_totais.append({
+                    "arquivo": caminho_csv.name,
+                    "id_ref": id_rem,
+                    "campo": "registro_orfao",
+                    "antes": "*(presente)*",
+                    "depois": "*(removido em cascata)*",
+                })
+            df_dest = df_dest[~mask_orfaos_dest].copy()
+            
         df_dest = pd.read_csv(caminho_csv, dtype=str).fillna("")
         if "id_ref" not in df_dest.columns:
             resumo_arquivos.append((caminho_csv.name, len(df_dest), 0, "Sem coluna id_ref"))
