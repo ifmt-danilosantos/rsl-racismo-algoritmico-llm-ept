@@ -1,10 +1,12 @@
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 import re
 import pandas as pd
 
 # Caminhos dos arquivos relativos à raiz do repositório
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
+DATAPACKAGE_PATH = DIRETORIO_RAIZ / "datapackage.json"
 PASTA_DADOS = DIRETORIO_RAIZ / "dados"
 PASTA_LOGS = DIRETORIO_RAIZ / "logs"
 
@@ -17,6 +19,23 @@ ARQUIVOS_CSV = [
     "03_elegibilidade_eixos_tematicos.csv",
     "04_corpus_final_extracao.csv",
 ]
+
+
+def carregar_schemas_datapackage() -> dict[str, list[str]]:
+    """Lê a ordem esperada das colunas de cada recurso a partir do datapackage.json."""
+    if not DATAPACKAGE_PATH.exists():
+        return {}
+    try:
+        dp = json.loads(DATAPACKAGE_PATH.read_text(encoding="utf-8"))
+        schemas = {}
+        for res in dp.get("resources", []):
+            nome_arq = Path(res.get("path", "")).name
+            campos = [f.get("name", "").strip() for f in res.get("schema", {}).get("fields", [])]
+            if nome_arq and campos:
+                schemas[nome_arq] = campos
+        return schemas
+    except Exception:
+        return {}
 
 
 def ler_csv_robusto(caminho: Path) -> tuple[pd.DataFrame, str]:
@@ -32,10 +51,11 @@ def ler_csv_robusto(caminho: Path) -> tuple[pd.DataFrame, str]:
 
 
 def limpar_texto(valor) -> str:
-    """Remove quebras de linha, espaços nas pontas e múltiplos espaços internos."""
+    """Remove tags HTML simples, quebras de linha, espaços nas pontas e múltiplos espaços internos."""
     if pd.isna(valor):
         return ""
     texto = str(valor)
+    texto = re.sub(r"<[^>]+>", " ", texto)
     texto = re.sub(r"[\r\n\t]+", " ", texto)
     texto = re.sub(r"\s{2,}", " ", texto)
     return texto.strip()
@@ -70,6 +90,33 @@ def padronizar_tipo_criterio(valor: str) -> str:
         return "Inclusão"
     if v in {"exclusao", "exclusão", "excluir", "ce"}:
         return "Exclusão"
+    return valor.strip()
+
+
+def padronizar_ano(valor: str) -> str:
+    """Corrige anos lidos como float ('2024.0') e padroniza valores ausentes."""
+    if not valor:
+        return ""
+    v = valor.strip().upper()
+    if v in {"XXXX", "S.D.", "S/D", "N/A"}:
+        return "XXXX"
+    match = re.match(r"^(\d{4})(?:\.0+)?$", v)
+    if match:
+        return match.group(1)
+    return valor.strip()
+
+
+def padronizar_origem_dados(valor: str) -> str:
+    """Padroniza variações de escrita de origem_dados para 'Manual', 'Online' ou 'Arquivo Fonte'."""
+    if not valor:
+        return ""
+    v = valor.strip().lower()
+    if v == "manual":
+        return "Manual"
+    if v == "online":
+        return "Online"
+    if v in {"arquivo fonte", "arquivofonte", "arquivo_fonte", "bib", "ris"}:
+        return "Arquivo Fonte"
     return valor.strip()
 
 
@@ -116,7 +163,7 @@ def padronizar_sim_nao(valor: str) -> str:
     return valor.strip()
 
 
-def normalizar_arquivo(nome_arquivo: str) -> dict:
+def normalizar_arquivo(nome_arquivo: str, schemas_dp: dict[str, list[str]]) -> dict:
     caminho = PASTA_DADOS / nome_arquivo
     if not caminho.exists():
         print(f"[AVISO] Arquivo não encontrado: {caminho}")
@@ -144,13 +191,25 @@ def normalizar_arquivo(nome_arquivo: str) -> dict:
     df = df[~(df == "").all(axis=1)].copy()
     linhas_vazias_removidas = antes_limpeza - len(df)
 
-    # 4. Padroniza chaves primárias/estrangeiras
+    # 4. Garante colunas declaradas no datapackage.json (preenchendo com "" se ausentes)
+    if nome_arquivo in schemas_dp:
+        colunas_esperadas = schemas_dp[nome_arquivo]
+        for col_esp in colunas_esperadas:
+            if col_esp not in df.columns:
+                df[col_esp] = ""
+        # Mantém a ordem oficial do schema e preserva eventuais colunas extras ao final
+        extras = [c for c in df.columns if c not in colunas_esperadas]
+        df = df[colunas_esperadas + extras]
+
+    # 5. Padroniza chaves primárias/estrangeiras e ano
     if "id_ref" in df.columns:
         df["id_ref"] = df["id_ref"].apply(padronizar_id_ref)
     if "codigo_criterio" in df.columns:
         df["codigo_criterio"] = df["codigo_criterio"].apply(padronizar_codigo_criterio)
+    if "ano" in df.columns:
+        df["ano"] = df["ano"].apply(padronizar_ano)
 
-    # 5. Regras específicas por família (00 a 04)
+    # 6. Regras específicas por família (00 a 04)
     dois_corrigidos = 0
     if nome_arquivo == "00_criterios_inclusao_exclusao.csv":
         if "tipo" in df.columns:
@@ -168,6 +227,9 @@ def normalizar_arquivo(nome_arquivo: str) -> dict:
             df["doi_ou_url"] = df["doi_ou_url"].apply(padronizar_doi_url)
             dois_corrigidos = int((dois_antes != df["doi_ou_url"]).sum())
 
+        if nome_arquivo == "01_identificacao_bruta.csv" and "origem_dados" in df.columns:
+            df["origem_dados"] = df["origem_dados"].apply(padronizar_origem_dados)
+
     elif nome_arquivo == "02_triagem_decisao.csv":
         if "status_triagem" in df.columns:
             df["status_triagem"] = df["status_triagem"].apply(padronizar_status_triagem)
@@ -181,11 +243,11 @@ def normalizar_arquivo(nome_arquivo: str) -> dict:
             if col_bin in df.columns:
                 df[col_bin] = df[col_bin].apply(padronizar_sim_nao)
 
-    # 6. Ordena pelo id_ref mantendo estabilidade
+    # 7. Ordena pelo id_ref mantendo estabilidade
     if "id_ref" in df.columns:
         df = df.sort_values(by="id_ref", kind="mergesort").reset_index(drop=True)
 
-    # 7. Salva estritamente em UTF-8 com separador vírgula
+    # 8. Salva estritamente em UTF-8 com separador vírgula
     df.to_csv(caminho, index=False, encoding="utf-8", sep=",")
     print(f"  -> OK! {len(df)} registros normalizados (encoding origem: {enc_origem}).")
 
@@ -226,7 +288,8 @@ def gerar_log_normalizacao(resultados: list[dict]) -> None:
 
 def main():
     print("=== Iniciando normalização dos arquivos CSV ===\n")
-    resultados = [normalizar_arquivo(arquivo) for arquivo in ARQUIVOS_CSV]
+    schemas_dp = carregar_schemas_datapackage()
+    resultados = [normalizar_arquivo(arquivo, schemas_dp) for arquivo in ARQUIVOS_CSV]
     gerar_log_normalizacao(resultados)
     print("=== Normalização concluída com sucesso! ===")
 
