@@ -139,6 +139,14 @@ def main():
         if not caminho_csv.exists():
             resumo_arquivos.append((caminho_csv.name, 0, 0, "Arquivo não encontrado"))
             continue
+            
+        df_dest = pd.read_csv(caminho_csv, dtype=str).fillna("")
+        if "id_ref" not in df_dest.columns:
+            resumo_arquivos.append((caminho_csv.name, len(df_dest), 0, "Sem coluna id_ref"))
+            continue
+
+        colunas_alvo = [c for c in COLUNAS_BIBLIOGRAFICAS if c in df_dest.columns]
+        celulas_atualizadas = 0
 
         if ids_removidos:
             mask_orfaos_dest = df_dest["id_ref"].str.strip().isin(ids_removidos)
@@ -152,14 +160,6 @@ def main():
                     "depois": "*(removido em cascata)*",
                 })
             df_dest = df_dest[~mask_orfaos_dest].copy()
-            
-        df_dest = pd.read_csv(caminho_csv, dtype=str).fillna("")
-        if "id_ref" not in df_dest.columns:
-            resumo_arquivos.append((caminho_csv.name, len(df_dest), 0, "Sem coluna id_ref"))
-            continue
-
-        colunas_alvo = [c for c in COLUNAS_BIBLIOGRAFICAS if c in df_dest.columns]
-        celulas_atualizadas = 0
 
         for idx, row in df_dest.iterrows():
             id_ref = row["id_ref"].strip()
@@ -236,9 +236,27 @@ def main():
     else:
         linhas.append("_Todos os metadados e registros de triagem já estavam sincronizados._\n")
 
+    if orfaos_protegidos:
+        linhas.extend([
+            "## ⚠️ Órfãos Protegidos (Já Avaliados na Triagem)",
+            "",
+            "Os IDs abaixo não existem mais em `01_identificacao_completa.csv`, mas foram mantidos por já possuírem decisão humana em `02_triagem_decisao.csv`. Execute com `--remover-avaliados` para removê-los em cascata:",
+            "",
+            "| ID | Status Atual em `02` |",
+            "| :--- | :---: |",
+        ])
+        for id_p, st_p in orfaos_protegidos:
+            linhas.append(f"| `{id_p}` | {st_p} |")
+        linhas.append("")
+        
     ARQUIVO_RELATORIO.write_text("\n".join(linhas), encoding="utf-8")
     print(f"Sincronização concluída: {len(alteracoes_totais)} atualização(ões) propagada(s).")
     print(f"[LOG] Relatório salvo em: {ARQUIVO_RELATORIO}")
+    if orfaos_protegidos:
+        print(
+            f"[AVISO] {len(orfaos_protegidos)} ID(s) órfão(s) já avaliado(s) foram preservados por segurança. "
+            "Use '--remover-avaliados' se desejar excluí-los."
+        )
 
 
 if __name__ == "__main__":
