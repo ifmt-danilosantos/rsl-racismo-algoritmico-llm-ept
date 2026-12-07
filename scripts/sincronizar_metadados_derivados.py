@@ -1,18 +1,17 @@
-# Esse script conecta a tabela mestre enriquecida com as tabelas derivadas para garantir integridade entre os dados
 from datetime import datetime, timezone
 from pathlib import Path
 import pandas as pd
 
-# Caminhos do repositório
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
+ARQUIVO_CRITERIOS = DIRETORIO_RAIZ / "dados" / "00_criterios_inclusao_exclusao.csv"
 ARQUIVO_MESTRE = DIRETORIO_RAIZ / "dados" / "01_identificacao_completa.csv"
+ARQUIVO_TRIAGEM = DIRETORIO_RAIZ / "dados" / "02_triagem_decisao.csv"
 ARQUIVOS_DERIVADOS = [
-    DIRETORIO_RAIZ / "dados" / "02_triagem_eixos_tematicos.csv",
-    DIRETORIO_RAIZ / "dados" / "03_corpus_final_extracao.csv",
+    DIRETORIO_RAIZ / "dados" / "03_elegibilidade_eixos_tematicos.csv",
+    DIRETORIO_RAIZ / "dados" / "04_corpus_final_extracao.csv",
 ]
 ARQUIVO_RELATORIO = DIRETORIO_RAIZ / "logs" / "relatorio_sincronizacao.md"
 
-# Apenas campos bibliográficos elegíveis para propagação automática
 COLUNAS_BIBLIOGRAFICAS = [
     "titulo",
     "autores",
@@ -42,9 +41,66 @@ def main():
     df_mestre = pd.read_csv(ARQUIVO_MESTRE, dtype=str).fillna("")
     indice_mestre = df_mestre.set_index("id_ref").to_dict(orient="index")
 
+    mapa_criterios = {}
+    if ARQUIVO_CRITERIOS.exists():
+        df_crit = pd.read_csv(ARQUIVO_CRITERIOS, dtype=str).fillna("")
+        mapa_criterios = dict(zip(df_crit["codigo_criterio"].str.strip(), df_crit["rotulo"].str.strip()))
+
     alteracoes_totais = []
     resumo_arquivos = []
 
+    # 1. Sincronizar e inicializar novos registros em 02_triagem_decisao.csv
+    if ARQUIVO_TRIAGEM.exists():
+        df_02 = pd.read_csv(ARQUIVO_TRIAGEM, dtype=str).fillna("")
+    else:
+        df_02 = pd.DataFrame(columns=["id_ref", "titulo", "status_triagem", "codigo_criterio", "motivo_triagem", "observacao"])
+
+    ids_02_existentes = set(df_02["id_ref"].str.strip()) if not df_02.empty else set()
+    novas_linhas_02 = []
+    alt_02 = 0
+
+    for _, row_m in df_mestre.iterrows():
+        id_ref = row_m["id_ref"].strip()
+        if id_ref not in ids_02_existentes:
+            novas_linhas_02.append({
+                "id_ref": id_ref,
+                "titulo": row_m.get("titulo", "").strip(),
+                "status_triagem": "Pendente",
+                "codigo_criterio": "N/A",
+                "motivo_triagem": "N/A",
+                "observacao": "",
+            })
+            alt_02 += 1
+            alteracoes_totais.append({
+                "arquivo": ARQUIVO_TRIAGEM.name,
+                "id_ref": id_ref,
+                "campo": "novo_registro",
+                "antes": "*(ausente)*",
+                "depois": "Pendente",
+            })
+
+    if novas_linhas_02:
+        df_02 = pd.concat([df_02, pd.DataFrame(novas_linhas_02)], ignore_index=True)
+
+    # Atualiza título e rótulo do critério na 02 a partir da 01 e da 00
+    for idx, row in df_02.iterrows():
+        id_ref = row["id_ref"].strip()
+        if id_ref in indice_mestre:
+            tit_m = str(indice_mestre[id_ref].get("titulo", "")).strip()
+            if eh_valor_valido(tit_m) and tit_m != str(row.get("titulo", "")).strip():
+                df_02.at[idx, "titulo"] = tit_m
+                alt_02 += 1
+
+        cod = str(row.get("codigo_criterio", "")).strip()
+        if cod in mapa_criterios and mapa_criterios[cod] != str(row.get("motivo_triagem", "")).strip():
+            df_02.at[idx, "motivo_triagem"] = mapa_criterios[cod]
+            alt_02 += 1
+
+    if alt_02 > 0 or not ARQUIVO_TRIAGEM.exists():
+        df_02.to_csv(ARQUIVO_TRIAGEM, index=False, encoding="utf-8")
+    resumo_arquivos.append((ARQUIVO_TRIAGEM.name, len(df_02), alt_02, "Sincronizado"))
+
+    # 2. Propagar metadados bibliográficos para 03_elegibilidade e 04_corpus_final
     for caminho_csv in ARQUIVOS_DERIVADOS:
         if not caminho_csv.exists():
             resumo_arquivos.append((caminho_csv.name, 0, 0, "Arquivo não encontrado"))
@@ -72,7 +128,6 @@ def main():
                 if not eh_valor_valido(val_novo):
                     continue
 
-                # Atualiza se o destino estiver vazio/placeholder ou se ano/DOI/veículo foi corrigido no mestre
                 deve_atualizar = False
                 if not eh_valor_valido(val_atual):
                     deve_atualizar = True
@@ -99,15 +154,15 @@ def main():
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
     linhas = [
-        "# Relatório de Sincronização de Metadados Derivados",
+        "# Relatório de Sincronização de Metadados e Triagem (00–04)",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
-        "- **Fonte Mestre:** `dados/01_identificacao_completa.csv`",
-        f"- **Total de Células Propagadas:** `{len(alteracoes_totais)}`",
+        "- **Fonte Mestre:** `dados/01_identificacao_completa.csv` e `dados/00_criterios_inclusao_exclusao.csv`",
+        f"- **Total de Atualizações Propagadas:** `{len(alteracoes_totais)}`",
         "",
         "## 1. Resumo por Tabela Derivada",
         "",
-        "| Arquivo Derivado | Registros | Células Atualizadas | Status |",
+        "| Arquivo Derivado | Registros | Atualizações | Status |",
         "| :--- | :---: | :---: | :---: |",
     ]
 
@@ -122,7 +177,7 @@ def main():
 
     if alteracoes_totais:
         linhas.extend([
-            "| Arquivo | ID | Campo | Valor Anterior | Novo Valor (Mestre) |",
+            "| Arquivo | ID | Campo | Valor Anterior | Novo Valor |",
             "| :--- | :--- | :--- | :--- | :--- |",
         ])
         for item in alteracoes_totais:
@@ -132,10 +187,10 @@ def main():
             )
         linhas.append("")
     else:
-        linhas.append("_Todos os metadados bibliográficos das tabelas derivadas já estavam sincronizados._\n")
+        linhas.append("_Todos os metadados e registros de triagem já estavam sincronizados._\n")
 
     ARQUIVO_RELATORIO.write_text("\n".join(linhas), encoding="utf-8")
-    print(f"Sincronização concluída: {len(alteracoes_totais)} célula(s) propagada(s).")
+    print(f"Sincronização concluída: {len(alteracoes_totais)} atualização(ões) propagada(s).")
     print(f"[LOG] Relatório salvo em: {ARQUIVO_RELATORIO}")
 
 
