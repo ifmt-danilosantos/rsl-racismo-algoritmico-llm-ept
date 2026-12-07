@@ -112,6 +112,50 @@ def normalizar(texto: str) -> str:
     return re.sub(r"[^a-z0-9\s]", "", sem_acento).strip()
 
 
+def _norm_basico(texto: str) -> str:
+    if not texto or pd.isna(texto):
+        return ""
+    nfkd = unicodedata.normalize("NFKD", str(texto).lower())
+    sem_acento = "".join(c for c in nfkd if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9\s]", " ", sem_acento).strip()
+
+
+def extrair_marcadores_seriados(titulo: str) -> set[str]:
+    """Detecta indicadores de partes, volumes, edições ou anos embutidos no título."""
+    t = _norm_basico(titulo)
+    padroes = [
+        r"\b(?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+)\b",
+        r"\b([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao)\b",
+        r"\b(20\d{2})\b",
+    ]
+    marcadores = set()
+    for padrao in padroes:
+        for m in re.finditer(padrao, t):
+            marcadores.add(m.group(0).strip())
+    return marcadores
+
+
+def extrair_sobrenomes(autores_str: str) -> set[str]:
+    """Extrai o conjunto de sobrenomes normalizados a partir de string separada por ';' ou ','."""
+    if not autores_str or pd.isna(autores_str):
+        return set()
+    sobrenomes = set()
+    lista = re.split(r";|\band\b", str(autores_str), flags=re.IGNORECASE)
+    for autor in lista:
+        autor = autor.strip()
+        if not autor:
+            continue
+        if "," in autor:
+            sobrenome = autor.split(",")[0].strip()
+        else:
+            partes = autor.split()
+            sobrenome = partes[-1] if partes else ""
+        norm = _norm_basico(sobrenome)
+        if len(norm) >= 3:
+            sobrenomes.add(norm)
+    return sobrenomes
+
+
 def extrair_primeiro_sobrenome(autores: str) -> str:
     if not autores or pd.isna(autores):
         return ""
@@ -171,19 +215,63 @@ def calcular_similaridade(t1: str, t2: str) -> float:
 
     ratio = SequenceMatcher(None, s1, s2).ratio()
 
-    menor, maior = (s1, s2) if len(s1) < len(s2) else (s2, s1)
-    if len(menor) >= 25 and maior.startswith(menor):
-        ratio = max(ratio, 0.90)
-
-    palavras_1 = {p for p in s1.split() if len(p) > 2}
-    palavras_2 = {p for p in s2.split() if len(p) > 2}
-    if len(palavras_1) >= 4 and len(palavras_2) >= 4:
-        intersecao = len(palavras_1.intersection(palavras_2))
-        containment = intersecao / min(len(palavras_1), len(palavras_2))
-        if containment >= 0.85:
-            ratio = max(ratio, containment * 0.92)
+    # Só aplica containment de palavras se não houver marcadores seriados divergentes
+    if extrair_marcadores_seriados(t1) == extrair_marcadores_seriados(t2):
+        palavras_1 = {p for p in s1.split() if len(p) > 2}
+        palavras_2 = {p for p in s2.split() if len(p) > 2}
+        if len(palavras_1) >= 4 and len(palavras_2) >= 4:
+            intersecao = len(palavras_1.intersection(palavras_2))
+            containment = intersecao / min(len(palavras_1), len(palavras_2))
+            if containment >= 0.85:
+                ratio = max(ratio, containment * 0.90)
 
     return ratio
+
+
+def validar_match_bibliografico(
+    titulo_local: str,
+    titulo_api: str,
+    sim_titulo: float,
+    ano_local: str = "",
+    ano_api: int | str | None = None,
+    autores_local: str = "",
+    autores_api: list[str] | str = "",
+    limiar_base: float = LIMIAR_SIMILARIDADE,
+) -> bool:
+    """
+    Valida se uma obra retornada pela API realmente corresponde ao registro local,
+    bloqueando colisões de séries ('Parte I' vs 'Parte II'), anos distintos e homônimos.
+    """
+    if not titulo_api:
+        return False
+
+    # 1. Bloqueio de obras seriadas ou edições anuais divergentes
+    if extrair_marcadores_seriados(titulo_local) != extrair_marcadores_seriados(titulo_api):
+        return False
+
+    # 2. Validação de ano (tolerância de ±1 ano para Online First vs. publicação final)
+    ano_loc_str = re.sub(r"\D", "", str(ano_local or ""))
+    ano_api_str = re.sub(r"\D", "", str(ano_api or ""))
+    if len(ano_loc_str) == 4 and len(ano_api_str) == 4:
+        if abs(int(ano_loc_str) - int(ano_api_str)) > 1:
+            return False
+
+    # 3. Validação de autoria (sobrenomes)
+    sobrenomes_loc = extrair_sobrenomes(autores_local)
+    if isinstance(autores_api, list):
+        autores_api_fmt = "; ".join(str(a) for a in autores_api if a)
+    else:
+        autores_api_fmt = str(autores_api or "")
+    sobrenomes_api = extrair_sobrenomes(autores_api_fmt)
+
+    if sobrenomes_loc and sobrenomes_api:
+        if not sobrenomes_loc.intersection(sobrenomes_api):
+            return False
+        limiar_efetivo = limiar_base
+    else:
+        limiar_efetivo = max(limiar_base, 0.92)
+
+    return sim_titulo >= limiar_efetivo
 
 
 def consultar_por_doi(sessao: requests.Session, doi: str) -> dict | None:
@@ -212,7 +300,13 @@ def consultar_por_doi(sessao: requests.Session, doi: str) -> dict | None:
         return None
 
 
-def consultar_openalex(sessao: requests.Session, titulo: str, sobrenome_autor: str = "") -> dict | None:
+def consultar_openalex(
+    sessao: requests.Session,
+    titulo: str,
+    sobrenome_autor: str = "",
+    ano_local: str = "",
+    autores_local: str = "",
+) -> dict | None:
     url = "https://api.openalex.org/works"
     queries = []
     if sobrenome_autor:
@@ -239,12 +333,29 @@ def consultar_openalex(sessao: requests.Session, titulo: str, sobrenome_autor: s
             for item in resultados:
                 titulo_api = item.get("title") or ""
                 sim = calcular_similaridade(titulo, titulo_api)
-                if sim >= LIMIAR_SIMILARIDADE and sim > maior_sim:
+                ano_api = item.get("publication_year")
+                autores_api = [
+                    a.get("author", {}).get("display_name", "")
+                    for a in item.get("authorships", [])
+                    if a.get("author", {}).get("display_name")
+                ]
+
+                if (
+                    validar_match_bibliografico(
+                        titulo_local=titulo,
+                        titulo_api=titulo_api,
+                        sim_titulo=sim,
+                        ano_local=ano_local,
+                        ano_api=ano_api,
+                        autores_local=autores_local,
+                        autores_api=autores_api,
+                    )
+                    and sim > maior_sim
+                ):
                     local = item.get("primary_location") or {}
                     fonte = local.get("source") or {}
                     veiculo = fonte.get("display_name") or ""
                     doi = item.get("doi") or local.get("landing_page_url") or ""
-                    ano = item.get("publication_year")
 
                     maior_sim = sim
                     melhor_match = {
@@ -252,7 +363,7 @@ def consultar_openalex(sessao: requests.Session, titulo: str, sobrenome_autor: s
                         "similaridade": sim,
                         "veiculo": veiculo,
                         "doi_ou_url": doi,
-                        "ano": ano,
+                        "ano": ano_api,
                     }
             if melhor_match:
                 return melhor_match
@@ -262,7 +373,13 @@ def consultar_openalex(sessao: requests.Session, titulo: str, sobrenome_autor: s
     return None
 
 
-def consultar_crossref(sessao: requests.Session, titulo: str, sobrenome_autor: str = "") -> dict | None:
+def consultar_crossref(
+    sessao: requests.Session,
+    titulo: str,
+    sobrenome_autor: str = "",
+    ano_local: str = "",
+    autores_local: str = "",
+) -> dict | None:
     url = "https://api.crossref.org/works"
     tentativas = []
     if sobrenome_autor:
@@ -294,16 +411,34 @@ def consultar_crossref(sessao: requests.Session, titulo: str, sobrenome_autor: s
                     continue
                 titulo_api = titulos_api[0]
                 sim = calcular_similaridade(titulo, titulo_api)
-                if sim >= LIMIAR_SIMILARIDADE and sim > maior_sim:
+
+                ano_api = None
+                issued = item.get("issued", {}).get("date-parts", [])
+                if issued and issued[0]:
+                    ano_api = issued[0][0]
+
+                autores_api = [
+                    f"{a.get('family', '')}, {a.get('given', '')}".strip(", ")
+                    for a in item.get("author", [])
+                    if a.get("family")
+                ]
+
+                if (
+                    validar_match_bibliografico(
+                        titulo_local=titulo,
+                        titulo_api=titulo_api,
+                        sim_titulo=sim,
+                        ano_local=ano_local,
+                        ano_api=ano_api,
+                        autores_local=autores_local,
+                        autores_api=autores_api,
+                    )
+                    and sim > maior_sim
+                ):
                     containers = item.get("container-title") or []
                     veiculo = containers[0] if containers else ""
                     doi_raw = item.get("DOI") or ""
                     doi = f"https://doi.org/{doi_raw}" if doi_raw else ""
-
-                    ano = None
-                    issued = item.get("issued", {}).get("date-parts", [])
-                    if issued and issued[0]:
-                        ano = issued[0][0]
 
                     maior_sim = sim
                     melhor_match = {
@@ -311,7 +446,7 @@ def consultar_crossref(sessao: requests.Session, titulo: str, sobrenome_autor: s
                         "similaridade": sim,
                         "veiculo": veiculo,
                         "doi_ou_url": doi,
-                        "ano": ano,
+                        "ano": ano_api,
                     }
             if melhor_match:
                 return melhor_match
@@ -321,13 +456,18 @@ def consultar_crossref(sessao: requests.Session, titulo: str, sobrenome_autor: s
     return None
 
 
-def consultar_semantic_scholar(sessao: requests.Session, titulo: str) -> dict | None:
+def consultar_semantic_scholar(
+    sessao: requests.Session,
+    titulo: str,
+    ano_local: str = "",
+    autores_local: str = "",
+) -> dict | None:
     """Consulta a API pública do Semantic Scholar (útil para anais e PDFs sem DOI)."""
     url = "https://api.semanticscholar.org/graph/v1/paper/search"
     params = {
         "query": titulo,
         "limit": 5,
-        "fields": "title,year,venue,externalIds,url,openAccessPdf",
+        "fields": "title,year,venue,authors,externalIds,url,openAccessPdf",
     }
     try:
         time.sleep(1.1)
@@ -342,7 +482,21 @@ def consultar_semantic_scholar(sessao: requests.Session, titulo: str) -> dict | 
         for item in resultados:
             titulo_api = item.get("title") or ""
             sim = calcular_similaridade(titulo, titulo_api)
-            if sim >= LIMIAR_SIMILARIDADE and sim > maior_sim:
+            ano_api = item.get("year")
+            autores_api = [a.get("name", "") for a in item.get("authors", []) if a.get("name")]
+
+            if (
+                validar_match_bibliografico(
+                    titulo_local=titulo,
+                    titulo_api=titulo_api,
+                    sim_titulo=sim,
+                    ano_local=ano_local,
+                    ano_api=ano_api,
+                    autores_local=autores_local,
+                    autores_api=autores_api,
+                )
+                and sim > maior_sim
+            ):
                 veiculo = item.get("venue") or ""
                 ext_ids = item.get("externalIds") or {}
                 doi_raw = ext_ids.get("DOI")
@@ -355,22 +509,26 @@ def consultar_semantic_scholar(sessao: requests.Session, titulo: str) -> dict | 
                 else:
                     link = item.get("url") or ""
 
-                ano = item.get("year")
-
                 maior_sim = sim
                 melhor_match = {
                     "fonte_api": "Semantic Scholar",
                     "similaridade": sim,
                     "veiculo": veiculo,
                     "doi_ou_url": link,
-                    "ano": ano,
+                    "ano": ano_api,
                 }
         return melhor_match
     except requests.RequestException:
         return None
 
 
-def consultar_core(sessao: requests.Session, titulo: str, sobrenome_autor: str = "") -> dict | None:
+def consultar_core(
+    sessao: requests.Session,
+    titulo: str,
+    sobrenome_autor: str = "",
+    ano_local: str = "",
+    autores_local: str = "",
+) -> dict | None:
     """Consulta a API v3 do CORE (repositórios institucionais, teses e anais)."""
     if not CORE_API_KEY:
         return None
@@ -398,7 +556,24 @@ def consultar_core(sessao: requests.Session, titulo: str, sobrenome_autor: str =
             for item in resultados:
                 titulo_api = item.get("title") or ""
                 sim = calcular_similaridade(titulo, titulo_api)
-                if sim >= LIMIAR_SIMILARIDADE and sim > maior_sim:
+                ano_api = item.get("yearPublished")
+                autores_api = [
+                    a.get("name", "") if isinstance(a, dict) else str(a)
+                    for a in item.get("authors", [])
+                ]
+
+                if (
+                    validar_match_bibliografico(
+                        titulo_local=titulo,
+                        titulo_api=titulo_api,
+                        sim_titulo=sim,
+                        ano_local=ano_local,
+                        ano_api=ano_api,
+                        autores_local=autores_local,
+                        autores_api=autores_api,
+                    )
+                    and sim > maior_sim
+                ):
                     journals = item.get("journals") or []
                     repos = item.get("dataProviders") or []
                     if journals and journals[0].get("title"):
@@ -412,7 +587,7 @@ def consultar_core(sessao: requests.Session, titulo: str, sobrenome_autor: str =
                     links_arr = item.get("links") or []
                     url_repo = next(
                         (l.get("url") for l in links_arr if l.get("type") == "display"),
-                        ""
+                        "",
                     )
 
                     if doi_raw:
@@ -422,15 +597,13 @@ def consultar_core(sessao: requests.Session, titulo: str, sobrenome_autor: str =
                     else:
                         link = url_repo
 
-                    ano = item.get("yearPublished")
-
                     maior_sim = sim
                     melhor_match = {
                         "fonte_api": label_fonte,
                         "similaridade": sim,
                         "veiculo": veiculo,
                         "doi_ou_url": link,
-                        "ano": ano,
+                        "ano": ano_api,
                     }
             if melhor_match:
                 return melhor_match
@@ -583,22 +756,34 @@ def main():
         # 2. OpenAlex
         if not match or (precisa_veiculo and not match.get("veiculo")) or (precisa_link and not match.get("doi_ou_url")):
             apis_consultadas.append("OpenAlex")
-            match = mesclar_match(match, consultar_openalex(sessao, titulo, sobrenome))
+            match = mesclar_match(
+                match,
+                consultar_openalex(sessao, titulo, sobrenome, ano_local=ano_atual, autores_local=autores),
+            )
 
         # 3. Crossref
         if not match or (precisa_veiculo and not match.get("veiculo")) or (precisa_link and not match.get("doi_ou_url")):
             apis_consultadas.append("Crossref")
-            match = mesclar_match(match, consultar_crossref(sessao, titulo, sobrenome))
+            match = mesclar_match(
+                match,
+                consultar_crossref(sessao, titulo, sobrenome, ano_local=ano_atual, autores_local=autores),
+            )
 
         # 4. Semantic Scholar
         if not match or (precisa_veiculo and not match.get("veiculo")) or (precisa_link and not match.get("doi_ou_url")):
             apis_consultadas.append("Semantic Scholar")
-            match = mesclar_match(match, consultar_semantic_scholar(sessao, titulo))
+            match = mesclar_match(
+                match,
+                consultar_semantic_scholar(sessao, titulo, ano_local=ano_atual, autores_local=autores),
+            )
 
         # 5. CORE API
         if CORE_API_KEY and (not match or (precisa_veiculo and not match.get("veiculo")) or (precisa_link and not match.get("doi_ou_url"))):
             apis_consultadas.append("CORE")
-            match = mesclar_match(match, consultar_core(sessao, titulo, sobrenome))
+            match = mesclar_match(
+                match,
+                consultar_core(sessao, titulo, sobrenome, ano_local=ano_atual, autores_local=autores),
+            )
 
         enriquecido = False
         if match:
