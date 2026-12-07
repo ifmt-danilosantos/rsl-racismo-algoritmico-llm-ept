@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import sys
 import pandas as pd
+import json
 
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
 ARQUIVO_LOG = DIRETORIO_RAIZ / "logs" / "relatorio_validacao.md"
@@ -74,7 +75,6 @@ def gravar_relatorio(
     ARQUIVO_LOG.write_text("\n".join(linhas), encoding="utf-8")
     print(f"[LOG] Relatório salvo em: {ARQUIVO_LOG}")
 
-import json
 
 def validar_datapackage(base_dir: Path, erros: list[str], avisos: list[str]) -> None:
     """Garante que datapackage.json está sincronizado com os arquivos e colunas reais de dados/."""
