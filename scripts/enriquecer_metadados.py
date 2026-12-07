@@ -17,6 +17,7 @@ from urllib3.util.retry import Retry
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cache_negativo import CacheNegativo, gerar_assinatura_registro
+from scripts/normalizacao_campos import limpar_texto_bibliografico, normalizar_doi_ou_url
 
 # Caminhos do repositório
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
