@@ -20,6 +20,11 @@ ARQUIVOS_CSV = [
     "04_corpus_final_extracao.csv",
 ]
 
+MARCADORES_AUSENTES = {
+    "", "n/a", "na", "nan", "none", "null", "nil", "-", "—",
+    "não informado", "nao informado", "sem resumo", "não disponível", "nao disponivel"
+}
+
 
 def carregar_schemas_datapackage() -> dict[str, list[str]]:
     """Lê a ordem esperada das colunas de cada recurso a partir do datapackage.json."""
@@ -37,6 +42,16 @@ def carregar_schemas_datapackage() -> dict[str, list[str]]:
     except Exception:
         return {}
 
+
+def normalizar_ausente(valor: str) -> str:
+    """Converte marcadores textuais de ausência (ex: 'N/A', 'nan') em string vazia ''."""
+    if valor is None or pd.isna(valor):
+        return ""
+    texto = str(valor).strip()
+    if texto.lower() in MARCADORES_AUSENTES:
+        return ""
+    return texto
+    
 
 def ler_csv_robusto(caminho: Path) -> tuple[pd.DataFrame, str]:
     """Lê o CSV lidando com variações de encoding e separador (',' ou ';')."""
@@ -209,14 +224,27 @@ def normalizar_arquivo(nome_arquivo: str, schemas_dp: dict[str, list[str]]) -> d
     if "ano" in df.columns:
         df["ano"] = df["ano"].apply(padronizar_ano)
 
-    # 6. Regras específicas por família (00 a 04)
+    # 6. Convertendo qualquer marcador de ausência ("N/A", "n/a", "nan", "None", "null", "-", "não informado") em ""
+    COLUNAS_TEXTUAIS_01 = [
+        "string_busca",
+        "autores",
+        "veiculo_publicacao",
+        "doi_ou_url",
+        "resumo",
+        "palavras_chave",
+        ]
+
+    for col in COLUNAS_TEXTUAIS_01:
+        if col in df.columns:
+            df[col] = df[col].apply(normalizar_ausente)
+
+    # 7. Regras específicas por família (00 a 04)
     dois_corrigidos = 0
     if nome_arquivo == "00_criterios_inclusao_exclusao.csv":
         if "tipo" in df.columns:
             df["tipo"] = df["tipo"].apply(padronizar_tipo_criterio)
         if "codigo_criterio" in df.columns:
             df = df.sort_values(by="codigo_criterio", kind="mergesort").reset_index(drop=True)
-
     elif nome_arquivo in {
         "01_identificacao_bruta.csv",
         "01_identificacao_bruta_enriquecido.csv",
@@ -243,11 +271,11 @@ def normalizar_arquivo(nome_arquivo: str, schemas_dp: dict[str, list[str]]) -> d
             if col_bin in df.columns:
                 df[col_bin] = df[col_bin].apply(padronizar_sim_nao)
 
-    # 7. Ordena pelo id_ref mantendo estabilidade
+    # 8. Ordena pelo id_ref mantendo estabilidade
     if "id_ref" in df.columns:
         df = df.sort_values(by="id_ref", kind="mergesort").reset_index(drop=True)
 
-    # 8. Salva estritamente em UTF-8 com separador vírgula
+    # 9. Salva estritamente em UTF-8 com separador vírgula
     df.to_csv(caminho, index=False, encoding="utf-8", sep=",")
     print(f"  -> OK! {len(df)} registros normalizados (encoding origem: {enc_origem}).")
 
