@@ -337,10 +337,10 @@ def main():
         df_atual = pd.read_csv(arquivo_saida, dtype=str).fillna("")
     else:
         arquivo_saida.parent.mkdir(parents=True, exist_ok=True)
-        df_atual = pd.DataFrame(columns=COLUNAS_00)
+        df_atual = pd.DataFrame(columns=COLUNAS_01)
 
     # Garante presença de todas as colunas v2.0.0 mesmo em arquivos legados
-    for col in COLUNAS_00:
+    for col in COLUNAS_01:
         if col not in df_atual.columns:
             df_atual[col] = ""
 
@@ -384,7 +384,7 @@ def main():
 
     if not args.dry_run:
         if novas_linhas:
-            df_final = pd.concat([df_atual[COLUNAS_00], pd.DataFrame(novas_linhas)], ignore_index=True)
+            df_final = pd.concat([df_atual[COLUNAS_01], pd.DataFrame(novas_linhas)], ignore_index=True)
             df_final.to_csv(arquivo_saida, index=False, encoding="utf-8")
 
         registrar_log_prisma({
