@@ -13,6 +13,8 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 import argparse
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cache_negativo import CacheNegativo, gerar_assinatura_registro
 
 # Caminhos dos arquivos
@@ -464,6 +466,27 @@ def main():
         resumo = resumo_entrada or resumo_cache
         kw = kw_cache
 
+        assinatura = gerar_assinatura_registro({
+            "titulo": titulo,
+            "ano": row.get("ano", ""),
+            "doi_ou_url": url_original,
+            "resumo_atual": resumo,
+            "kw_atual": kw,
+        })
+        
+        if cache_neg.deve_pular(id_ref, assinatura):
+            resumos.append(resumo)
+            palavras_chave_lista.append(kw)
+            contagem_fontes["Ignorado (Cache Negativo)"] = contagem_fontes.get("Ignorado (Cache Negativo)", 0) + 1
+            if not resumo:
+                sem_resumo.append({
+                    "id_ref": id_ref,
+                    "status": mapa_triagem.get(id_ref, "N/A"),
+                    "titulo": titulo,
+                    "link": url_original,
+                })
+            continue
+
         if resumo and kw:
             resumos.append(resumo)
             palavras_chave_lista.append(kw)
@@ -480,20 +503,6 @@ def main():
             if resumo_entrada
             else ("Cache existente (`01_identificacao_completa.csv`)" if resumo_cache else "Não encontrado")
         )
-
-        assinatura = gerar_assinatura_registro({
-            "titulo": titulo,
-            "ano": row.get("ano", ""),
-            "doi_ou_url": url_original,
-            "resumo_atual": resumo,
-            "kw_atual": kw,
-        })
-        
-        if cache_neg.deve_pular(id_ref, assinatura):
-            resumos.append(resumo)
-            palavras_chave_lista.append(kw)
-            contagem_fontes["Ignorado (Cache Negativo)"] = contagem_fontes.get("Ignorado (Cache Negativo)", 0) + 1
-            continue
     
         # 1. Tenta via DOI apenas para o que estiver faltando (resumo e/ou palavras-chave)
         if doi and (not resumo or not kw):
@@ -572,7 +581,6 @@ def main():
 
     gerar_relatorio_resumos(total, contagem_fontes, sem_resumo)
     encontrados = sum(1 for r in resumos if r.strip() != "")
-    print(f"\nConcluído! {encontrados}/{total} resumos recuperados em '{arq_saida}'.")
     print(f"\nConcluído! {encontrados}/{total} resumos recuperados em '{arq_saida}'.")
     cache_neg.salvar()
 
