@@ -81,6 +81,13 @@ jobs:
         if: steps.auditoria_inicial.outcome == 'success'
         run: python scripts/validar_dados.py --pos-enriquecimento
 
+      - name: 10. Validar Pacote de Dados FAIR (Frictionless)
+        run: |
+          frictionless validate datapackage.json --json > logs/relatorio_frictionless.json || { 
+          echo "Falha na validação Frictionless:" frictionless validate datapackage.json 
+          exit 1
+          }
+
       - name: 10. Gerar graficos em alta resolucao (300 DPI)
         if: steps.revalidacao_final.outcome == 'success'
         run: python scripts/gerar_graficos.py
