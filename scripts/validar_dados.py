@@ -1,9 +1,10 @@
 import argparse
 from datetime import datetime, timezone
+import json
 from pathlib import Path
+import re
 import sys
 import pandas as pd
-import json
 
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
 ARQUIVO_LOG = DIRETORIO_RAIZ / "logs" / "relatorio_validacao.md"
@@ -13,6 +14,7 @@ def gravar_relatorio(
     etapa: str,
     resumo_arquivos: list[tuple[str, int, int, str]],
     metricas_prisma: dict[str, int],
+    contagem_origens: dict[str, int],
     erros: list[str],
     avisos: list[str],
 ) -> None:
@@ -51,9 +53,20 @@ def gravar_relatorio(
             f"| 5. Corpus final incluído (`04`) | {metricas_prisma.get('total_04', 0)} |",
         ])
 
+    if contagem_origens:
+        linhas.extend([
+            "",
+            "## 3. Distribuição por Origem dos Dados Brutos (`01_identificacao_bruta`)",
+            "",
+            "| Origem da Aquisição | Registros |",
+            "| :--- | :---: |",
+        ])
+        for origem, qtd in contagem_origens.items():
+            linhas.append(f"| `{origem}` | {qtd} |")
+
     linhas.extend([
         "",
-        "## 3. Diagnóstico de Erros e Avisos",
+        "## 4. Diagnóstico de Erros e Avisos",
         "",
     ])
 
@@ -105,7 +118,7 @@ def validar_datapackage(base_dir: Path, erros: list[str], avisos: list[str]) -> 
             continue
 
         campos_dp = [f.get("name", "").strip() for f in res.get("schema", {}).get("fields", [])]
-        df_head = pd.read_csv(arq_csv, nrows=0, encoding="utf-8")
+        df_head = pd.read_csv(arq_csv, nrows=0, sep=",", encoding="utf-8")
         colunas_csv = [c.strip() for c in df_head.columns]
 
         if campos_dp != colunas_csv:
@@ -116,11 +129,47 @@ def validar_datapackage(base_dir: Path, erros: list[str], avisos: list[str]) -> 
                 f"faltando no datapackage={faltando_no_dp}, sobrando no datapackage={sobrando_no_dp}."
             )
 
-    # Verifica se há algum CSV em dados/ que ficou de fora do datapackage.json
     for csv_real in sorted(base_dir.glob("*.csv")):
         rel_real = f"dados/{csv_real.name}"
         if rel_real not in caminhos_declarados:
             avisos.append(f"[AVISO] CSV `{rel_real}` existe em `dados/`, mas não está catalogado no `datapackage.json`.")
+
+
+def validar_regras_identificacao_bruta(df_01: pd.DataFrame, erros: list[str]) -> dict[str, int]:
+    """Valida restrições de domínio e obrigatoriedade de 01_identificacao_bruta.csv."""
+    contagem_origens = {"Manual": 0, "Online": 0, "Arquivo Fonte": 0}
+
+    for idx, row in df_01.iterrows():
+        linha_num = idx + 2  # +1 índice 0-based, +1 cabeçalho
+        id_ref = row.get("id_ref", "").strip()
+
+        if not re.match(r"^REF[0-9]{3,}$", id_ref):
+            erros.append(f"[ERRO] Linha {linha_num} de `01_identificacao_bruta.csv`: `id_ref` inválido (`{id_ref}`).")
+
+        if not row.get("base_busca", "").strip():
+            erros.append(f"[ERRO] Registro `{id_ref}` (linha {linha_num}): campo obrigatório `base_busca` vazio.")
+
+        if not row.get("titulo", "").strip():
+            erros.append(f"[ERRO] Registro `{id_ref}` (linha {linha_num}): campo obrigatório `titulo` vazio.")
+
+        ano = row.get("ano", "").strip()
+        if ano and not re.match(r"^([0-9]{4}|XXXX)$", ano):
+            erros.append(f"[ERRO] Registro `{id_ref}` (linha {linha_num}): formato de `ano` inválido (`{ano}`).")
+
+        origem = row.get("origem_dados", "").strip()
+        if origem.lower() == "manual":
+            contagem_origens["Manual"] += 1
+        elif origem.lower() == "online":
+            contagem_origens["Online"] += 1
+        elif  origem.lower() == "arquivo fonte":
+            contagem_origens["Arquivo Fonte"] += 1
+        else:
+            erros.append(
+                f"[ERRO] Registro `{id_ref}` (linha {linha_num}): `origem_dados` inválido (`{origem}`). "
+                "Valores aceitos: Manual (qualquer caixa), Online ou Arquivo Fonte."
+            )
+
+    return contagem_origens
 
 
 def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool = False) -> None:
@@ -145,14 +194,17 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
     dfs: dict[str, pd.DataFrame] = {}
     resumo_arquivos: list[tuple[str, int, int, str]] = []
 
-    # 1. Carregar e validar arquivos obrigatórios (00 a 04)
+    # 1. Validar contrato datapackage.json logo na entrada
+    validar_datapackage(base_dir, erros, avisos)
+
+    # 2. Carregar e validar arquivos obrigatórios (00 a 04) com separador padrão ','
     for nome, caminho in arquivos_obrigatorios.items():
         if not caminho.exists():
             erros.append(f"[ERRO] Arquivo obrigatório ausente: `{caminho.name}`")
             resumo_arquivos.append((caminho.name, 0, 0, "Ausente (Erro)"))
             continue
         try:
-            df = pd.read_csv(caminho, sep=None, engine="python", encoding="utf-8", dtype=str).fillna("")
+            df = pd.read_csv(caminho, sep=",", encoding="utf-8", dtype=str).fillna("")
             df.columns = [c.strip() for c in df.columns]
             for col_chave in ("id_ref", "codigo_criterio"):
                 if col_chave in df.columns:
@@ -161,10 +213,10 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
             resumo_arquivos.append((caminho.name, len(df), len(df.columns), "OK"))
             print(f"[OK] {caminho.name}: {len(df)} registros carregados ({len(df.columns)} colunas).")
         except Exception as e:
-            erros.append(f"[ERRO] Falha ao ler `{caminho.name}` (verifique UTF-8): {e}")
+            erros.append(f"[ERRO] Falha ao ler `{caminho.name}` (verifique UTF-8 e vírgulas): {e}")
             resumo_arquivos.append((caminho.name, 0, 0, "Erro de leitura"))
 
-    # 2. Carregar e validar arquivos derivados da família 01
+    # 3. Carregar e validar arquivos derivados da família 01
     for nome, caminho in arquivos_derivados.items():
         if not caminho.exists():
             if pos_enriquecimento:
@@ -176,7 +228,7 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
             continue
 
         try:
-            df_der = pd.read_csv(caminho, sep=None, engine="python", encoding="utf-8", dtype=str).fillna("")
+            df_der = pd.read_csv(caminho, sep=",", encoding="utf-8", dtype=str).fillna("")
             df_der.columns = [c.strip() for c in df_der.columns]
             if "id_ref" in df_der.columns:
                 df_der["id_ref"] = df_der["id_ref"].str.strip()
@@ -188,7 +240,7 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
             resumo_arquivos.append((caminho.name, 0, 0, "Erro de leitura"))
 
     if len(set(arquivos_obrigatorios.keys()) - set(dfs.keys())) > 0:
-        gravar_relatorio(etapa_nome, resumo_arquivos, {}, erros, avisos)
+        gravar_relatorio(etapa_nome, resumo_arquivos, {}, {}, erros, avisos)
         for err in erros:
             print(err)
         sys.exit(1)
@@ -199,7 +251,10 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
     df_03 = dfs["elegibilidade"]
     df_04 = dfs["corpus"]
 
-    # 3. Validar chaves primárias
+    # 4. Validar regras de domínio e origem_dados em 01_identificacao_bruta.csv
+    contagem_origens = validar_regras_identificacao_bruta(df_01, erros)
+
+    # 5. Validar chaves primárias
     if "codigo_criterio" not in df_00.columns or df_00["codigo_criterio"].duplicated().any():
         erros.append("[ERRO] Coluna `codigo_criterio` ausente ou com duplicatas em `00_criterios_inclusao_exclusao.csv`.")
 
@@ -216,14 +271,13 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
             dups = df[df["id_ref"].duplicated()]["id_ref"].tolist()
             erros.append(f"[ERRO] Chaves `id_ref` duplicadas em `{nome}`: {dups}")
 
-    # 4. Validar integridade referencial 00 -> 02 e 01 -> 02 -> 03 -> 04
+    # 6. Validar integridade referencial 00 -> 02 e 01 -> 02 -> 03 -> 04
     codigos_validos = set(df_00["codigo_criterio"]) if "codigo_criterio" in df_00.columns else set()
     ids_01 = set(df_01["id_ref"])
     ids_02 = set(df_02["id_ref"])
     ids_03 = set(df_03["id_ref"])
     ids_04 = set(df_04["id_ref"])
 
-    # 4a. Órfãos ou pendentes em 02_triagem_decisao
     orfaos_02 = ids_02 - ids_01
     if orfaos_02:
         erros.append(f"[ERRO] Registros em `02_triagem_decisao` ausentes em `01_identificacao`: {sorted(orfaos_02)}")
@@ -235,7 +289,6 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
         else:
             avisos.append(f"[AVISO] {len(faltantes_02)} registro(s) novo(s) em `01` serão adicionados como 'Pendente' em `02_triagem_decisao.csv`.")
 
-    # 4b. Critérios aplicados em 02 devem existir na tabela 00
     if "codigo_criterio" in df_02.columns:
         for _, row in df_02.iterrows():
             cod = row["codigo_criterio"].strip()
@@ -245,7 +298,6 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
                     f"[ERRO] Critério inválido `{cod}` no registro `{row['id_ref']}` de `02_triagem_decisao.csv`."
                 )
 
-    # 4c. Consistência entre Aprovados na tabela 02 e registros na tabela 03_elegibilidade
     if "status_triagem" in df_02.columns:
         aprovados_02 = set(df_02[df_02["status_triagem"].str.strip() == "Aprovado"]["id_ref"])
         divergencia_02_03 = aprovados_02.symmetric_difference(ids_03)
@@ -255,12 +307,11 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
                 f"e registros em `03_elegibilidade` ({len(ids_03)}): {sorted(divergencia_02_03)}"
             )
 
-    # 4d. Órfãos em 04_corpus_final_extracao
     orfaos_04 = ids_04 - ids_03
     if orfaos_04:
         erros.append(f"[ERRO] Registros em `04_corpus_final` ausentes em `03_elegibilidade`: {sorted(orfaos_04)}")
 
-    # 5. Sincronismo da família 01
+    # 7. Sincronismo da família 01
     for nome_der, arq_der in [("enriquecido", "01_identificacao_bruta_enriquecido.csv"), ("completa", "01_identificacao_completa.csv")]:
         if nome_der in dfs and "id_ref" in dfs[nome_der].columns:
             diff_der = ids_01.symmetric_difference(set(dfs[nome_der]["id_ref"]))
@@ -270,7 +321,7 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
                 else:
                     avisos.append(f"[AVISO] {len(diff_der)} ID(s) aguardando sincronização em `{arq_der}`.")
 
-    # 6. Métricas PRISMA
+    # 8. Métricas PRISMA
     status_02 = df_02["status_triagem"].str.strip() if "status_triagem" in df_02.columns else pd.Series(dtype=str)
     excluidos = int(status_02.isin(["Excluído", "Duplicado"]).sum()) if not status_02.empty else 0
     pendentes = int((status_02 == "Pendente").sum()) if not status_02.empty else 0
@@ -284,10 +335,7 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
         "total_04": len(df_04),
     }
 
-    if pos_enriquecimento:
-        validar_datapackage(base_dir, erros, avisos)
-
-    gravar_relatorio(etapa_nome, resumo_arquivos, metricas_prisma, erros, avisos)
+    gravar_relatorio(etapa_nome, resumo_arquivos, metricas_prisma, contagem_origens, erros, avisos)
 
     if erros:
         print("\n--- FALHAS ENCONTRADAS ---")
