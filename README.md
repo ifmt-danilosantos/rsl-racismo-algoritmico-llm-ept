@@ -33,12 +33,22 @@ Preprint - AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre ra
 ├── datapackage.json                                   # Dicionário de dados estruturado (Frictionless Data)
 ├── requirements.txt                                   # Dependências Python para execução dos scripts
 ├── dados/
+|   ├── importacao_pendente/                           # Pasta auxiliar para o processo das buscas por referências
+|   ├── 00_criterios_inclusao_exclusao.csv             # Arquivo com os critérios de inclusão e exclusão para a revisão
 │   ├── 01_identificacao_bruta.csv                     # [Primário] Conjunto inicial recuperado nas bases de dados (n = 234)
 │   ├── 01_identificacao_bruta_enriquecido.csv         # [Gerado] Conjunto após recuperação automatizada de DOIs, anos e veículos
 │   ├── 01_identificacao_completa.csv                  # [Gerado] Base consolidada com resumos e palavras-chave extraídos
 │   ├── 02_triagem_eixos_tematicos.csv                 # [Primário/Sincronizado] Obras aprovadas na triagem e classificadas por eixos (n = 88)
 │   └── 03_corpus_final_extracao.csv                   # [Primário/Sincronizado] Matriz de síntese e dimensões analíticas do corpus final (n = 20)
 ├── docs/                                              # Documentação multilíngue do projeto (EN / ES)
+|   ├── README.en.md                                   # Documentação principal em inglês
+│   ├── README.es.md                                   # Documentação principal em espanhol
+│   └── pt-BR/                                         # Documentação em português
+│        ├── README.md                                 # Indice da documentação em portuguÊs
+│        ├── buscar_apis_abertas.md                    # Documentação para o script utilitário buscar_apis_abertas.py
+│        ├── gerar_relatorio_busca.md                  # Documentação para o script utilitário gerar_relatorio_busca.py
+│        ├── importar_bibliografia.md                  # Documentação para o script utilitário mesclar_planilhas_busca.py
+│        └── mesclar_planilhas_busca.md
 ├── figuras/                                           # Figuras analíticas em alta resolução (300 DPI) geradas via script
 ├── logs/                                              # Relatórios diagnósticos e logs de execução do pipeline de dados
 │   ├── relatorio_validacao.md                         # Auditoria de codificação UTF-8 e integridade referencial
@@ -56,21 +66,42 @@ Preprint - AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre ra
 │   └── v1.0.0 - fluxograma_prisma                     # Fluxograma da execução do protocolo
 ├── report/                                            # Relatórios analíticos, sínteses temáticas e exportações bibliométricas
 └── scripts/
-    ├── validar_dados.py                               # Portão de entrada/saída: codificação, esquemas e integridade referencial
-    ├── normalizar_csv.py                              # Higienização UTF-8, espaços, formatos e DOIs
-    ├── verificar_links.py                             # Auditoria de disponibilidade de links com fallback Crossref
-    ├── enriquecer_metadados.py                        # Recuperação incremental de anos, veículos e DOIs via APIs acadêmicas
-    ├── extrair_resumos_palavras_chave.py              # Coleta incremental de abstracts e keywords (APIs + scraping OJS/SciELO)
-    ├── auditar_falsos_positivos.py                    # Validação cruzada Título × Resumo para bloquear correspondências errôneas
-    ├── deduplicar_corpus.py                           # Identificação de duplicatas por DOI, URL e similaridade de título
-    ├── sincronizar_metadados_derivados.py             # Propaga metadados enriquecidos para as tabelas 02 e 03 sem alterar análises
-    ├── gerar_graficos.py                              # Gera as figuras PRISMA em 300 DPI na pasta figuras/
-    ├── gerar_bibtex.py                                # Exporta referências BibTeX a partir de 03_corpus_final_extracao.csv
-    ├── analise_bibliometrica_bruta.py                 # Gera relatório de análise bibliométrica dos dados brutos
-    ├── analise_palavras_chave.py                      # Mapeia frequência e coocorrência de palavras-chave
-    ├── exportar_matriz_sintese.py                     # Agrupa estudos por eixo_principal e exporta síntese em report/
-    ├── gerar_relatorio_analise_dados_brutos.py        # Relatório descritivo de 01_identificacao_bruta.csv
-    └── gerar_relatorio_resumo.py                      # Estatísticas descritivas consolidadas do protocolo PRISMA
+|    ├── validar_dados.py                               # Portão de entrada/saída: codificação, esquemas e integridade referencial
+|    ├── normalizar_csv.py                              # Higienização UTF-8, espaços, formatos e DOIs
+|    ├── verificar_links.py                             # Auditoria de disponibilidade de links com fallback Crossref
+|    ├── enriquecer_metadados.py                        # Recuperação incremental de anos, veículos e DOIs via APIs acadêmicas
+|    ├── extrair_resumos_palavras_chave.py              # Coleta incremental de abstracts e keywords (APIs + scraping OJS/SciELO)
+|    ├── auditar_falsos_positivos.py                    # Validação cruzada Título × Resumo para bloquear correspondências errôneas
+|    ├── deduplicar_corpus.py                           # Identificação de duplicatas por DOI, URL e similaridade de título
+|    ├── sincronizar_metadados_derivados.py             # Propaga metadados enriquecidos para as tabelas 02 e 03 sem alterar análises
+|    ├── gerar_graficos.py                              # Gera as figuras PRISMA em 300 DPI na pasta figuras/
+|    ├── gerar_bibtex.py                                # Exporta referências BibTeX a partir de 03_corpus_final_extracao.csv
+|    ├── analise_bibliometrica_bruta.py                 # Gera relatório de análise bibliométrica dos dados brutos
+|    ├── analise_palavras_chave.py                      # Mapeia frequência e coocorrência de palavras-chave
+|    ├── exportar_matriz_sintese.py                     # Agrupa estudos por eixo_principal e exporta síntese em report/
+|    ├── gerar_relatorio_analise_dados_brutos.py        # Relatório descritivo de 01_identificacao_bruta.csv
+|    └── gerar_relatorio_resumo.py                      # Estatísticas descritivas consolidadas do protocolo PRISMA
+│    └── utilitarios/
+│        ├── buscar_apis_abertas.py                     # Utilitário para buscar por obras em bases com apis públicas
+│        ├── gerar_relatorio_busca.py                   # Utilitário para gerar um relatório com os dados da busca realizaada
+│        ├── importar_bibliografia.py                   # Utilitário para importar para a tabela de dados brutos a partir de arquivos de referência
+│        └── mesclar_planilhas_busca.py                 # Utilitários para consolidar diferentes planilhas de busca
+└── .github/                                            # Pasta com as configurações para o git
+        ├── ISSUE_TEMPLATE/
+        │   ├── reportar_erro.md
+        │   └── sugerir_estudo.md
+        └── workflows/
+            ├── auditar-falsos-positivos.yml
+            ├── enriquecer-metadados.yml
+            ├── exportar-matriz-sintese.yml
+            ├── extrair-resumos.yml
+            ├── gerar-analise-bibliometrica.yml
+            ├── gerar-analise-palavras-chave.yml
+            ├── gerar-bibtex.yml
+            ├── gerar-graficos.yml
+            ├── gerar-relatorio-identificacao.yml
+            ├── prisma-pipeline.yaml
+            └── validar-dados.yml
 ```
 
 ---
