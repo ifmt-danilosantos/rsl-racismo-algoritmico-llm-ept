@@ -49,6 +49,11 @@ HEADERS = {
 LIMIAR_SIMILARIDADE = 0.80
 
 
+def _eh_valor_valido(val: str) -> bool:
+    v = str(val).strip().lower()
+    return v not in {"", "n/a", "nan", "none", "null", "xxxx"}
+
+
 def carregar_config_datapackage() -> tuple[Path, Path, Path, list[str]]:
     """Lê caminhos e colunas esperadas de 01_identificacao_bruta_enriquecido a partir do datapackage.json."""
     arq_entrada = ARQUIVO_ENTRADA_PADRAO
@@ -476,15 +481,24 @@ def carregar_base_enriquecimento(
     df_base_idx = df_base.set_index("id_ref")
     df_enr_idx = df_enr[~df_enr["id_ref"].duplicated()].set_index("id_ref")
 
-    campos_enriqueciveis = ["veiculo_publicacao", "doi_ou_url", "ano"]
+    for col in df_base_idx.columns:
+        if col != "id_ref":
+            df_base_idx[col] = df_base_idx[col].apply(
+                lambda x: "" if str(x).strip().lower() in {"n/a", "nan", "none", "null"} else str(x).strip()
+            )
+
+    campos_enriqueciveis = ["veiculo_publicacao", "doi_ou_url", "ano", "resumo"]
     ids_comuns = df_base_idx.index.intersection(df_enr_idx.index)
 
     for col in campos_enriqueciveis:
         if col in df_base_idx.columns and col in df_enr_idx.columns:
             valores_enr = df_enr_idx.loc[ids_comuns, col]
-            mask_valido = valores_enr.str.strip() != ""
+            mask_valido = valores_enr.apply(_eh_valor_valido)
             ids_para_herdar = valores_enr[mask_valido].index
-            df_base_idx.loc[ids_para_herdar, col] = valores_enr.loc[ids_para_herdar]
+            # Só herda se o bruto estiver vazio
+            for id_h in ids_para_herdar:
+                if not _eh_valor_valido(df_base_idx.at[id_h, col]):
+                    df_base_idx.at[id_h, col] = valores_enr.at[id_h].strip()
 
     return df_base_idx.reset_index()[colunas_saida]
 
