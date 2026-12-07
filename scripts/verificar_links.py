@@ -1,3 +1,4 @@
+import json
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
@@ -10,7 +11,9 @@ from urllib3.util.retry import Retry
 
 # Caminhos dos arquivos relativos à raiz do repositório
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
-ARQUIVO_BRUTO = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta.csv"
+DATAPACKAGE_PATH = DIRETORIO_RAIZ / "datapackage.json"
+ARQUIVO_BRUTO_PADRAO = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta.csv"
+ARQUIVO_TRIAGEM_PADRAO = DIRETORIO_RAIZ / "dados" / "02_triagem_decisao.csv"
 PASTA_LOGS = DIRETORIO_RAIZ / "logs"
 RELATORIO_LOG_MD = PASTA_LOGS / "relatorio_links.md"
 
@@ -26,6 +29,27 @@ HEADERS = {
 
 TIMEOUT_SEGUNDOS = 12
 MAX_WORKERS = 8  # Equilíbrio entre velocidade e prevenção de rate-limit (HTTP 429)
+
+
+def resolver_caminhos_datapackage() -> tuple[Path, Path]:
+    """Lê os caminhos de 01_identificacao_bruta e 02_triagem_decisao do datapackage.json."""
+    arq_bruto = ARQUIVO_BRUTO_PADRAO
+    arq_triagem = ARQUIVO_TRIAGEM_PADRAO
+
+    if DATAPACKAGE_PATH.exists():
+        try:
+            dp = json.loads(DATAPACKAGE_PATH.read_text(encoding="utf-8"))
+            for res in dp.get("resources", []):
+                nome = res.get("name", "")
+                caminho = res.get("path", "")
+                if nome == "01_identificacao_bruta" and caminho:
+                    arq_bruto = DIRETORIO_RAIZ / caminho
+                elif nome == "02_triagem_decisao" and caminho:
+                    arq_triagem = DIRETORIO_RAIZ / caminho
+        except Exception:
+            pass
+
+    return arq_bruto, arq_triagem
 
 
 def criar_sessao_http() -> requests.Session:
@@ -62,11 +86,13 @@ def testar_url(sessao: requests.Session, registro: dict) -> dict:
     """Testa a disponibilidade de um DOI ou URL individual."""
     id_ref = registro.get("id_ref", "")
     titulo = registro.get("titulo", "")
-    status_triagem = registro.get("status_triagem", "")
+    status_triagem = registro.get("status_triagem", "N/A") or "N/A"
+    origem_dados = registro.get("origem_dados", "N/A") or "N/A"
     url = str(registro.get("doi_ou_url", "")).strip()
 
     resultado = {
         "id_ref": id_ref,
+        "origem_dados": origem_dados,
         "status_triagem": status_triagem,
         "titulo": titulo[:65] + ("..." if len(titulo) > 65 else ""),
         "url": url,
@@ -138,7 +164,7 @@ def gerar_relatorio_markdown(df_res: pd.DataFrame) -> None:
         "# Relatório de Auditoria de Links e DOIs",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
-        f"- **Arquivo Auditado:** `dados/01_identificacao_bruta.csv`",
+        "- **Arquivos Auditados:** `dados/01_identificacao_bruta.csv` + `dados/02_triagem_decisao.csv`",
         f"- **Status Geral:** **{status_geral}**",
         "",
         "## 1. Resumo Quantitativo",
@@ -159,14 +185,14 @@ def gerar_relatorio_markdown(df_res: pd.DataFrame) -> None:
         linhas.extend([
             "## 2. Registros com Pendências de Acesso",
             "",
-            "| ID | Triagem | Situação | HTTP | URL |",
-            "| :--- | :---: | :--- | :---: | :--- |",
+            "| ID | Origem | Triagem | Situação | HTTP | URL |",
+            "| :--- | :---: | :---: | :--- | :---: | :--- |",
         ])
         for _, row in problemas.iterrows():
             url_fmt = row["url"] if row["url"] else "—"
             linhas.append(
-                f"| `{row['id_ref']}` | {row['status_triagem']} | {row['situacao']} | "
-                f"`{row['codigo_http']}` | {url_fmt} |"
+                f"| `{row['id_ref']}` | {row['origem_dados']} | {row['status_triagem']} | "
+                f"{row['situacao']} | `{row['codigo_http']}` | {url_fmt} |"
             )
         linhas.append("")
     else:
@@ -182,12 +208,23 @@ def gerar_relatorio_markdown(df_res: pd.DataFrame) -> None:
 
 
 def main():
-    if not ARQUIVO_BRUTO.exists():
-        print(f"[ERRO] Arquivo não encontrado: {ARQUIVO_BRUTO}")
+    arq_bruto, arq_triagem = resolver_caminhos_datapackage()
+
+    if not arq_bruto.exists():
+        print(f"[ERRO] Arquivo não encontrado: {arq_bruto}")
         return
 
-    print(f"Lendo registros de: {ARQUIVO_BRUTO.name}...")
-    df = pd.read_csv(ARQUIVO_BRUTO, encoding="utf-8", dtype=str).fillna("")
+    print(f"Lendo registros de: {arq_bruto.name}...")
+    df = pd.read_csv(arq_bruto, sep=",", encoding="utf-8", dtype=str).fillna("")
+    df["id_ref"] = df["id_ref"].str.strip()
+
+    # Enriquece com status_triagem de 02_triagem_decisao.csv para priorização no relatório
+    if arq_triagem.exists():
+        df_triagem = pd.read_csv(arq_triagem, sep=",", encoding="utf-8", dtype=str).fillna("")
+        if {"id_ref", "status_triagem"}.issubset(df_triagem.columns):
+            df_triagem["id_ref"] = df_triagem["id_ref"].str.strip()
+            df = df.merge(df_triagem[["id_ref", "status_triagem"]], on="id_ref", how="left")
+            df["status_triagem"] = df["status_triagem"].fillna("N/A")
 
     registros = df.to_dict(orient="records")
     total = len(registros)
