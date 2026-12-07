@@ -2,12 +2,13 @@
 
 ### 4. Documentação: `docs/pt-BR/gerar_relatorio_busca.md`
 
-```markdown
 # Utilitário de Relatório da Estratégia de Busca (`gerar_relatorio_busca.py`)
 
 **Localização:** `scripts/utilitarios/gerar_relatorio_busca.py`  
 **Entrada:** `dados/01_identificacao_bruta.csv` (e `dados/02_triagem_decisao.csv`, quando disponível)  
 **Saída:** `logs/resumo_estrategia_busca.md`
+
+---
 
 ## 1. Finalidade
 
