@@ -1,13 +1,13 @@
 # Relatório de Auditoria de Integridade (Portão de Entrada)
 
-- **Data/Hora da Execução:** `2026-12-07 02:23:48 UTC`
+- **Data/Hora da Execução:** `2026-12-07 02:30:03 UTC`
 - **Status Geral:** **REPROVADO**
 
 ## 1. Inventário de Datasets (Arquitetura 00–04)
 
 | Arquivo | Registros | Colunas | Situação |
 | :--- | :---: | :---: | :--- |
-| `00_criterios_inclusao_exclusao.csv` | 7 | 5 | OK |
+| `00_criterios_inclusao_exclusao.csv` | 8 | 5 | OK |
 | `01_identificacao_bruta.csv` | 234 | 8 | OK |
 | `02_triagem_decisao.csv` | 234 | 6 | OK |
 | `03_elegibilidade_eixos_tematicos.csv` | 186 | 10 | OK |
@@ -19,7 +19,7 @@
 
 | Etapa do Fluxo | Quantidade |
 | :--- | :---: |
-| 0. Critérios protocolados (`00`) | 7 |
+| 0. Critérios protocolados (`00`) | 8 |
 | 1. Identificação bruta (`01`) | 234 |
 | 2. Excluídos/Duplicados na triagem (`02`) | 209 |
 | 3. Pendentes na triagem (`02`) | 0 |
