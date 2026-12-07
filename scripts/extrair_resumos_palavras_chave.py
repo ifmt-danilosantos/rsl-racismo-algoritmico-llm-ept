@@ -15,17 +15,36 @@ from urllib3.util.retry import Retry
 
 # Caminhos dos arquivos
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
-ARQUIVO_ENTRADA = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta_enriquecido.csv"
-ARQUIVO_SAIDA = DIRETORIO_RAIZ / "dados" / "01_identificacao_completa.csv"
+DATAPACKAGE_PATH = DIRETORIO_RAIZ / "datapackage.json"
+ARQUIVO_BRUTO_PADRAO = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta.csv"
+ARQUIVO_ENTRADA_PADRAO = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta_enriquecido.csv"
+ARQUIVO_SAIDA_PADRAO = DIRETORIO_RAIZ / "dados" / "01_identificacao_completa.csv"
+ARQUIVO_TRIAGEM_PADRAO = DIRETORIO_RAIZ / "dados" / "02_triagem_decisao.csv"
 ARQUIVO_BLACKLIST = DIRETORIO_RAIZ / "protocolo" / "blacklist_enriquecimento.json"
 ARQUIVO_LOG = DIRETORIO_RAIZ / "logs" / "relatorio_resumos.md"
+
+COLUNAS_COMPLETA_PADRAO = [
+    "id_ref",
+    "base_busca",
+    "string_busca",
+    "titulo",
+    "autores",
+    "ano",
+    "veiculo_publicacao",
+    "doi_ou_url",
+    "resumo",
+    "palavras_chave",
+]
 
 EMAIL_CONTATO = os.getenv("EMAIL_CONTATO", "").strip()
 CONTATO_UA = f"mailto:{EMAIL_CONTATO}; " if EMAIL_CONTATO else ""
 
 # Cabeçalho educado para as APIs (Polite Pool do OpenAlex e CrossRef)
 HEADERS = {
-    "User-Agent": f"RSL-PRISMA-Abstracts/1.2 ({CONTATO_UA}https://github.com)"
+    "User-Agent": (
+        f"RSL-PRISMA-Abstracts/2.0 ({CONTATO_UA}"
+        "https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept)"
+    )
 }
 
 # Cabeçalho simulando navegador comum para repositórios institucionais (OJS, DSpace, SciELO)
@@ -37,6 +56,37 @@ HEADERS_WEB = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
 }
+
+
+def carregar_config_datapackage() -> tuple[Path, Path, Path, Path, list[str]]:
+    """Lê caminhos e colunas de 01_identificacao_completa a partir do datapackage.json."""
+    arq_bruto = ARQUIVO_BRUTO_PADRAO
+    arq_entrada = ARQUIVO_ENTRADA_PADRAO
+    arq_saida = ARQUIVO_SAIDA_PADRAO
+    arq_triagem = ARQUIVO_TRIAGEM_PADRAO
+    colunas_saida = COLUNAS_COMPLETA_PADRAO
+
+    if DATAPACKAGE_PATH.exists():
+        try:
+            dp = json.loads(DATAPACKAGE_PATH.read_text(encoding="utf-8"))
+            for res in dp.get("resources", []):
+                nome = res.get("name", "")
+                caminho = res.get("path", "")
+                if nome == "01_identificacao_bruta" and caminho:
+                    arq_bruto = DIRETORIO_RAIZ / caminho
+                elif nome == "01_identificacao_bruta_enriquecido" and caminho:
+                    arq_entrada = DIRETORIO_RAIZ / caminho
+                elif nome == "01_identificacao_completa" and caminho:
+                    arq_saida = DIRETORIO_RAIZ / caminho
+                    campos = [f.get("name", "").strip() for f in res.get("schema", {}).get("fields", [])]
+                    if campos:
+                        colunas_saida = campos
+                elif nome == "02_triagem_decisao" and caminho:
+                    arq_triagem = DIRETORIO_RAIZ / caminho
+        except Exception:
+            pass
+
+    return arq_bruto, arq_entrada, arq_saida, arq_triagem, colunas_saida
 
 
 def criar_sessao_http() -> requests.Session:
@@ -89,6 +139,33 @@ def carregar_blacklist() -> dict[str, str]:
     with open(ARQUIVO_BLACKLIST, "r", encoding="utf-8") as f:
         dados = json.load(f)
     return dados.get("ids_bloqueados", {})
+
+
+def carregar_resumos_brutos(arq_bruto: Path) -> dict[str, str]:
+    """Carrega resumos já obtidos diretamente na coleta/importação de 01_identificacao_bruta.csv."""
+    if not arq_bruto.exists():
+        return {}
+    df_bruto = pd.read_csv(arq_bruto, sep=",", encoding="utf-8", dtype=str).fillna("")
+    if not {"id_ref", "resumo"}.issubset(df_bruto.columns):
+        return {}
+    mapa = {}
+    for _, row in df_bruto.iterrows():
+        id_ref = row["id_ref"].strip()
+        resumo_limpo = limpar_texto(row["resumo"])
+        if id_ref and resumo_limpo and resumo_limpo.upper() != "N/A":
+            mapa[id_ref] = resumo_limpo
+    return mapa
+
+
+def carregar_mapa_triagem(arq_triagem: Path) -> dict[str, str]:
+    """Carrega o status de triagem de 02_triagem_decisao.csv para exibição no relatório."""
+    if not arq_triagem.exists():
+        return {}
+    df_tri = pd.read_csv(arq_triagem, sep=",", encoding="utf-8", dtype=str).fillna("")
+    if {"id_ref", "status_triagem"}.issubset(df_tri.columns):
+        df_tri["id_ref"] = df_tri["id_ref"].str.strip()
+        return dict(zip(df_tri["id_ref"], df_tri["status_triagem"].str.strip()))
+    return {}
 
 
 def reconstruir_abstract_openalex(inverted_index: dict) -> str:
@@ -284,7 +361,7 @@ def gerar_relatorio_resumos(
         "# Relatório de Extração de Resumos e Palavras-Chave",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
-        f"- **Arquivo Gerado:** `dados/01_identificacao_completa.csv`",
+        "- **Arquivo Gerado:** `dados/01_identificacao_completa.csv`",
         f"- **Cobertura de Resumos:** `{com_resumo}/{total}` ({(com_resumo/total*100) if total else 0:.1f}%)",
         "",
         "## 1. Distribuição por Origem da Recuperação",
@@ -322,20 +399,26 @@ def gerar_relatorio_resumos(
 
 
 def main():
-    if not ARQUIVO_ENTRADA.exists():
-        raise FileNotFoundError(f"Arquivo não encontrado: {ARQUIVO_ENTRADA}")
+    arq_bruto, arq_entrada, arq_saida, arq_triagem, colunas_saida = carregar_config_datapackage()
 
-    df = pd.read_csv(ARQUIVO_ENTRADA, dtype=str).fillna("")
+    if not arq_entrada.exists():
+        raise FileNotFoundError(f"Arquivo não encontrado: {arq_entrada}")
+
+    df = pd.read_csv(arq_entrada, sep=",", encoding="utf-8", dtype=str).fillna("")
+    df["id_ref"] = df["id_ref"].str.strip()
     sessao = criar_sessao_http()
 
+    resumos_brutos = carregar_resumos_brutos(arq_bruto)
+    mapa_triagem = carregar_mapa_triagem(arq_triagem)
+
     cache = {}
-    if ARQUIVO_SAIDA.exists():
-        df_existente = pd.read_csv(ARQUIVO_SAIDA, dtype=str).fillna("")
+    if arq_saida.exists():
+        df_existente = pd.read_csv(arq_saida, sep=",", encoding="utf-8", dtype=str).fillna("")
         for _, row in df_existente.iterrows():
             r_exist = row.get("resumo", "").strip()
             k_exist = row.get("palavras_chave", "").strip()
             if (r_exist and r_exist != "N/A") or (k_exist and k_exist != "N/A"):
-                cache[row["id_ref"]] = (
+                cache[row["id_ref"].strip()] = (
                     r_exist if r_exist != "N/A" else "",
                     k_exist if k_exist != "N/A" else "",
                 )
@@ -346,6 +429,7 @@ def main():
     blacklist = carregar_blacklist()
     contagem_fontes = {
         "Cache existente (`01_identificacao_completa.csv`)": 0,
+        "Coleta original (`01_identificacao_bruta.csv`)": 0,
         "OpenAlex (DOI)": 0,
         "CrossRef (DOI)": 0,
         "OpenAlex (Título)": 0,
@@ -371,14 +455,28 @@ def main():
             continue
 
         resumo_cache, kw_cache = cache.get(id_ref, ("", ""))
-        if resumo_cache and kw_cache:
-            resumos.append(resumo_cache)
-            palavras_chave_lista.append(kw_cache)
-            contagem_fontes["Cache existente (`01_identificacao_completa.csv`)"] += 1
+        resumo_origem = resumos_brutos.get(id_ref, "")
+
+        # Prioriza o cache já consolidado e depois o resumo coletado na base bruta
+        resumo = resumo_cache or resumo_origem
+        kw = kw_cache
+
+        if resumo and kw:
+            resumos.append(resumo)
+            palavras_chave_lista.append(kw)
+            fonte_log = (
+                "Cache existente (`01_identificacao_completa.csv`)"
+                if resumo_cache
+                else "Coleta original (`01_identificacao_bruta.csv`)"
+            )
+            contagem_fontes[fonte_log] += 1
             continue
 
-        resumo, kw = resumo_cache, kw_cache
-        fonte = "Cache existente (`01_identificacao_completa.csv`)" if resumo else "Não encontrado"
+        fonte = (
+            "Cache existente (`01_identificacao_completa.csv`)"
+            if resumo_cache
+            else ("Coleta original (`01_identificacao_bruta.csv`)" if resumo_origem else "Não encontrado")
+        )
 
         # 1. Tenta via DOI (OpenAlex + CrossRef)
         if doi and (not resumo or not kw):
@@ -425,7 +523,7 @@ def main():
             contagem_fontes["Não encontrado"] += 1
             sem_resumo.append({
                 "id_ref": id_ref,
-                "status": row.get("status_triagem", ""),
+                "status": mapa_triagem.get(id_ref, "N/A"),
                 "titulo": titulo,
                 "link": url_original,
             })
@@ -435,11 +533,16 @@ def main():
 
     df["resumo"] = resumos
     df["palavras_chave"] = palavras_chave_lista
-    df.to_csv(ARQUIVO_SAIDA, index=False, encoding="utf-8")
+
+    for col in colunas_saida:
+        if col not in df.columns:
+            df[col] = ""
+
+    df[colunas_saida].to_csv(arq_saida, index=False, encoding="utf-8")
 
     gerar_relatorio_resumos(total, contagem_fontes, sem_resumo)
     encontrados = sum(1 for r in resumos if r != "N/A")
-    print(f"\nConcluído! {encontrados}/{total} resumos recuperados em '{ARQUIVO_SAIDA}'.")
+    print(f"\nConcluído! {encontrados}/{total} resumos recuperados em '{arq_saida}'.")
 
 
 if __name__ == "__main__":
