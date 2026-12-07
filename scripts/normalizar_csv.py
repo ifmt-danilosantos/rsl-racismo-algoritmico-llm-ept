@@ -1,6 +1,6 @@
-import re
 from datetime import datetime, timezone
 from pathlib import Path
+import re
 import pandas as pd
 
 # Caminhos dos arquivos relativos à raiz do repositório
@@ -9,11 +9,13 @@ PASTA_DADOS = DIRETORIO_RAIZ / "dados"
 PASTA_LOGS = DIRETORIO_RAIZ / "logs"
 
 ARQUIVOS_CSV = [
+    "00_criterios_inclusao_exclusao.csv",
     "01_identificacao_bruta.csv",
     "01_identificacao_bruta_enriquecido.csv",
     "01_identificacao_completa.csv",
-    "02_triagem_eixos_tematicos.csv",
-    "03_corpus_final_extracao.csv",
+    "02_triagem_decisao.csv",
+    "03_elegibilidade_eixos_tematicos.csv",
+    "04_corpus_final_extracao.csv",
 ]
 
 
@@ -49,33 +51,56 @@ def padronizar_id_ref(id_val: str) -> str:
     return id_val.upper()
 
 
+def padronizar_codigo_criterio(cod: str) -> str:
+    """Padroniza códigos de critério (ex: 'ci-1', 'CE 2') para 'CI01', 'CE02' ou 'N/A'."""
+    if not cod or cod.upper() == "N/A":
+        return "N/A" if cod.upper() == "N/A" else ""
+    match = re.match(r"^(CI|CE)\s*[-_]?\s*(\d+)$", cod.strip(), flags=re.IGNORECASE)
+    if match:
+        return f"{match.group(1).upper()}{int(match.group(2)):02d}"
+    return cod.strip().upper()
+
+
+def padronizar_tipo_criterio(valor: str) -> str:
+    """Padroniza o tipo de critério na tabela 00 para 'Inclusão' ou 'Exclusão'."""
+    if not valor:
+        return ""
+    v = valor.strip().lower()
+    if v in {"inclusao", "inclusão", "incluir", "ci"}:
+        return "Inclusão"
+    if v in {"exclusao", "exclusão", "excluir", "ce"}:
+        return "Exclusão"
+    return valor.strip()
+
+
 def padronizar_doi_url(valor: str) -> str:
     """Garante que DOIs puros ou com prefixo 'doi:' sejam convertidos para https://doi.org/..."""
     if not valor or valor.upper() == "N/A":
         return "N/A" if valor.upper() == "N/A" else ""
 
     val_limpo = valor.strip()
-    # Remove prefixo 'doi:' ou 'DOI:' caso exista
     val_limpo = re.sub(r"^doi:\s*", "", val_limpo, flags=re.IGNORECASE).replace(" ", "")
 
-    # Se começar com o prefixo padrão de DOI (10.xxxx/...), adiciona o resolver com barra
     if re.match(r"^10\.\d{4,9}/[-._;()/:A-Za-z0-9]+$", val_limpo):
         return f"https://doi.org/{val_limpo}"
 
-    # Padroniza http://doi.org/, http://dx.doi.org/ e https://dx.doi.org/ para https://doi.org/
     val_limpo = re.sub(r"^https?://(dx\.)?doi\.org/", "https://doi.org/", val_limpo, flags=re.IGNORECASE)
     return val_limpo
 
 
 def padronizar_status_triagem(valor: str) -> str:
-    """Padroniza variações de escrita em status_triagem para 'Aprovado' ou 'Excluído'."""
+    """Padroniza variações de escrita em status_triagem para 'Aprovado', 'Excluído', 'Duplicado' ou 'Pendente'."""
     if not valor:
-        return ""
+        return "Pendente"
     v = valor.strip().lower()
     if v in {"aprovado", "aprovada", "sim", "incluido", "incluído"}:
         return "Aprovado"
     if v in {"excluido", "excluído", "excluida", "excluída", "nao", "não"}:
         return "Excluído"
+    if v in {"duplicado", "duplicada"}:
+        return "Duplicado"
+    if v in {"pendente", "aguardando", "em analise", "em análise"}:
+        return "Pendente"
     return valor.strip()
 
 
@@ -114,18 +139,26 @@ def normalizar_arquivo(nome_arquivo: str) -> dict:
     for col in df.columns:
         df[col] = df[col].apply(limpar_texto)
 
-    # 3. Remove linhas 100% vazias (artefato comum de exportação de planilhas)
+    # 3. Remove linhas 100% vazias
     antes_limpeza = len(df)
     df = df[~(df == "").all(axis=1)].copy()
     linhas_vazias_removidas = antes_limpeza - len(df)
 
-    # 4. Padroniza a chave primária/estrangeira id_ref
+    # 4. Padroniza chaves primárias/estrangeiras
     if "id_ref" in df.columns:
         df["id_ref"] = df["id_ref"].apply(padronizar_id_ref)
+    if "codigo_criterio" in df.columns:
+        df["codigo_criterio"] = df["codigo_criterio"].apply(padronizar_codigo_criterio)
 
-    # 5. Regras específicas por tabela
+    # 5. Regras específicas por família (00 a 04)
     dois_corrigidos = 0
-    if nome_arquivo in {
+    if nome_arquivo == "00_criterios_inclusao_exclusao.csv":
+        if "tipo" in df.columns:
+            df["tipo"] = df["tipo"].apply(padronizar_tipo_criterio)
+        if "codigo_criterio" in df.columns:
+            df = df.sort_values(by="codigo_criterio", kind="mergesort").reset_index(drop=True)
+
+    elif nome_arquivo in {
         "01_identificacao_bruta.csv",
         "01_identificacao_bruta_enriquecido.csv",
         "01_identificacao_completa.csv",
@@ -135,13 +168,13 @@ def normalizar_arquivo(nome_arquivo: str) -> dict:
             df["doi_ou_url"] = df["doi_ou_url"].apply(padronizar_doi_url)
             dois_corrigidos = int((dois_antes != df["doi_ou_url"]).sum())
 
+    elif nome_arquivo == "02_triagem_decisao.csv":
         if "status_triagem" in df.columns:
             df["status_triagem"] = df["status_triagem"].apply(padronizar_status_triagem)
+        if "motivo_triagem" in df.columns:
+            df["motivo_triagem"] = df["motivo_triagem"].replace("", "N/A")
 
-        if "motivo_exclusao" in df.columns:
-            df["motivo_exclusao"] = df["motivo_exclusao"].replace("", "N/A")
-
-    elif nome_arquivo == "02_triagem_eixos_tematicos.csv":
+    elif nome_arquivo == "03_elegibilidade_eixos_tematicos.csv":
         if "motivo_exclusao_qualitativa" in df.columns:
             df["motivo_exclusao_qualitativa"] = df["motivo_exclusao_qualitativa"].replace("", "N/A")
         for col_bin in ["aprovado_interseccional", "aprovado_resolutividade"]:
@@ -172,10 +205,10 @@ def gerar_log_normalizacao(resultados: list[dict]) -> None:
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
     linhas = [
-        "# Relatório de Normalização dos Arquivos CSV",
+        "# Relatório de Normalização dos Arquivos CSV (Arquitetura 00–04)",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
-        "- **Padrão de Saída:** `UTF-8` | Separador `,` | Chaves `REFXXX`",
+        "- **Padrão de Saída:** `UTF-8` | Separador `,` | Chaves `REFXXX` e `CIXX`/`CEXX`",
         "",
         "| Arquivo | Status | Encoding Origem | Registros | Linhas Vazias Removidas | DOIs Padronizados |",
         "| :--- | :---: | :---: | :---: | :---: | :---: |",
