@@ -177,21 +177,85 @@
       "name": "01_identificacao_bruta_enriquecido",
       "path": "dados/01_identificacao_bruta_enriquecido.csv",
       "title": "01b - Identificação Enriquecida (APIs Bibliográficas)",
-      "description": "Camada derivada gerada automaticamente com preenchimento incremental de ano, veículo e DOI via Crossref, OpenAlex, Semantic Scholar e CORE.",
+      "description": "Camada derivada que espelha a estrutura da identificação bruta com preenchimento incremental de ano, veículo, DOI e preservação dos resumos originais.",
       "profile": "tabular-data-resource",
       "encoding": "utf-8",
       "format": "csv",
       "mediatype": "text/csv",
       "schema": {
         "fields": [
-          { "name": "id_ref", "type": "string", "constraints": { "required": true, "unique": true } },
-          { "name": "base_busca", "type": "string" },
-          { "name": "string_busca", "type": "string" },
-          { "name": "titulo", "type": "string" },
-          { "name": "autores", "type": "string" },
-          { "name": "ano", "type": "string" },
-          { "name": "veiculo_publicacao", "type": "string" },
-          { "name": "doi_ou_url", "type": "string" }
+          {
+            "name": "id_ref",
+            "type": "string",
+            "title": "ID da Referência",
+            "constraints": {
+              "required": true,
+              "unique": true,
+              "pattern": "^REF[0-9]{3,}$"
+            }
+          },
+          {
+            "name": "data_coleta",
+            "type": "string",
+            "title": "Data/Hora da Coleta (UTC)",
+            "description": "Timestamp ISO-8601 da execução da busca para auditabilidade PRISMA."
+          },
+          {
+            "name": "base_busca",
+            "type": "string",
+            "title": "Base de Dados",
+            "constraints": { "required": true }
+          },
+          {
+            "name": "string_busca",
+            "type": "string",
+            "title": "String de Busca Utilizada"
+          },
+          {
+            "name": "titulo",
+            "type": "string",
+            "title": "Título da Obra",
+            "constraints": { "required": true }
+          },
+          {
+            "name": "autores",
+            "type": "string",
+            "title": "Autores"
+          },
+          {
+            "name": "ano",
+            "type": "string",
+            "title": "Ano de Publicação",
+            "constraints": {
+              "pattern": "^([0-9]{4}|XXXX|)$"
+            }
+          },
+          {
+            "name": "veiculo_publicacao",
+            "type": "string",
+            "title": "Periódico, Evento ou Repositório"
+          },
+          {
+            "name": "doi_ou_url",
+            "type": "string",
+            "title": "DOI Canônico ou URL"
+          },
+          {
+            "name": "resumo",
+            "type": "string",
+            "title": "Resumo Recuperado na Origem",
+            "description": "Abstract preservado da identificação bruta ou enriquecido nas etapas subsequentes."
+          },
+          {
+            "name": "origem_dados",
+            "type": "string",
+            "title": "Origem da Aquisição dos Dados",
+            "description": "Método pelo qual o registro foi incorporado à base bruta (Manual [qualquer caixa], Online ou Arquivo Fonte).",
+            "constraints": {
+              "required": true,
+              "pattern": "^(?i:manual)$|^Online$|^Arquivo Fonte$"
+            }
+          }
         ],
         "primaryKey": "id_ref",
         "foreignKeys": [
