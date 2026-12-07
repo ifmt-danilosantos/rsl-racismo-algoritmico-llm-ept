@@ -1,6 +1,6 @@
 # Relatório de Auditoria de Integridade (Portão de Entrada)
 
-- **Data/Hora da Execução:** `2026-12-07 18:24:34 UTC`
+- **Data/Hora da Execução:** `2026-12-07 18:52:30 UTC`
 - **Status Geral:** **REPROVADO**
 
 ## 1. Inventário de Datasets (Arquitetura 00–04)
@@ -8,7 +8,7 @@
 | Arquivo | Registros | Colunas | Situação |
 | :--- | :---: | :---: | :--- |
 | `00_criterios_inclusao_exclusao.csv` | 8 | 5 | OK |
-| `01_identificacao_bruta.csv` | 234 | 10 | OK |
+| `01_identificacao_bruta.csv` | 234 | 11 | OK |
 | `02_triagem_decisao.csv` | 234 | 6 | OK |
 | `03_elegibilidade_eixos_tematicos.csv` | 186 | 10 | OK |
 | `04_corpus_final_extracao.csv` | 66 | 9 | OK |
