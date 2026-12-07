@@ -14,20 +14,64 @@ from urllib3.util.retry import Retry
 
 # Caminhos do repositório
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
-ARQUIVO_ENTRADA = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta.csv"
-ARQUIVO_SAIDA = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta_enriquecido.csv"
+DATAPACKAGE_PATH = DIRETORIO_RAIZ / "datapackage.json"
+ARQUIVO_ENTRADA_PADRAO = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta.csv"
+ARQUIVO_SAIDA_PADRAO = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta_enriquecido.csv"
+ARQUIVO_TRIAGEM_PADRAO = DIRETORIO_RAIZ / "dados" / "02_triagem_decisao.csv"
 ARQUIVO_LOG = DIRETORIO_RAIZ / "logs" / "relatorio_enriquecimento.md"
 ARQUIVO_BLACKLIST = DIRETORIO_RAIZ / "protocolo" / "blacklist_enriquecimento.json"
+
+COLUNAS_ENRIQUECIDO_PADRAO = [
+    "id_ref",
+    "base_busca",
+    "string_busca",
+    "titulo",
+    "autores",
+    "ano",
+    "veiculo_publicacao",
+    "doi_ou_url",
+]
 
 EMAIL_CONTATO = os.getenv("EMAIL_CONTATO", "").strip()
 CORE_API_KEY = os.getenv("CORE_API_KEY", "").strip()
 
 CONTATO_UA = f"mailto:{EMAIL_CONTATO}; " if EMAIL_CONTATO else ""
 HEADERS = {
-    "User-Agent": f"RSL-PRISMA-Enricher/1.4 ({CONTATO_UA}https://github.com)"
+    "User-Agent": (
+        f"RSL-PRISMA-Enricher/2.0 ({CONTATO_UA}"
+        "https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept)"
+    )
 }
 
 LIMIAR_SIMILARIDADE = 0.80
+
+
+def carregar_config_datapackage() -> tuple[Path, Path, Path, list[str]]:
+    """Lê caminhos e colunas esperadas de 01_identificacao_bruta_enriquecido a partir do datapackage.json."""
+    arq_entrada = ARQUIVO_ENTRADA_PADRAO
+    arq_saida = ARQUIVO_SAIDA_PADRAO
+    arq_triagem = ARQUIVO_TRIAGEM_PADRAO
+    colunas_saida = COLUNAS_ENRIQUECIDO_PADRAO
+
+    if DATAPACKAGE_PATH.exists():
+        try:
+            dp = json.loads(DATAPACKAGE_PATH.read_text(encoding="utf-8"))
+            for res in dp.get("resources", []):
+                nome = res.get("name", "")
+                caminho = res.get("path", "")
+                if nome == "01_identificacao_bruta" and caminho:
+                    arq_entrada = DIRETORIO_RAIZ / caminho
+                elif nome == "01_identificacao_bruta_enriquecido" and caminho:
+                    arq_saida = DIRETORIO_RAIZ / caminho
+                    campos = [f.get("name", "").strip() for f in res.get("schema", {}).get("fields", [])]
+                    if campos:
+                        colunas_saida = campos
+                elif nome == "02_triagem_decisao" and caminho:
+                    arq_triagem = DIRETORIO_RAIZ / caminho
+        except Exception:
+            pass
+
+    return arq_entrada, arq_saida, arq_triagem, colunas_saida
 
 
 def criar_sessao_http() -> requests.Session:
@@ -95,6 +139,17 @@ def carregar_blacklist() -> dict[str, str]:
     return dados.get("ids_bloqueados", {})
 
 
+def carregar_mapa_triagem(arq_triagem: Path) -> dict[str, str]:
+    """Carrega o status de triagem de 02_triagem_decisao.csv para exibição nos logs."""
+    if not arq_triagem.exists():
+        return {}
+    df_tri = pd.read_csv(arq_triagem, sep=",", encoding="utf-8", dtype=str).fillna("")
+    if {"id_ref", "status_triagem"}.issubset(df_tri.columns):
+        df_tri["id_ref"] = df_tri["id_ref"].str.strip()
+        return dict(zip(df_tri["id_ref"], df_tri["status_triagem"].str.strip()))
+    return {}
+
+
 def calcular_similaridade(t1: str, t2: str) -> float:
     s1, s2 = normalizar(t1), normalizar(t2)
     if not s1 or not s2:
@@ -102,12 +157,10 @@ def calcular_similaridade(t1: str, t2: str) -> float:
 
     ratio = SequenceMatcher(None, s1, s2).ratio()
 
-    # Trata títulos truncados ou sem subtítulo
     menor, maior = (s1, s2) if len(s1) < len(s2) else (s2, s1)
     if len(menor) >= 25 and maior.startswith(menor):
         ratio = max(ratio, 0.90)
 
-    # Trata títulos bilíngues retornados pela API (ex: "Título PT / Title EN")
     palavras_1 = {p for p in s1.split() if len(p) > 2}
     palavras_2 = {p for p in s2.split() if len(p) > 2}
     if len(palavras_1) >= 4 and len(palavras_2) >= 4:
@@ -396,38 +449,51 @@ def mesclar_match(atual: dict | None, novo: dict | None) -> dict | None:
     return atual
 
 
-def carregar_base_enriquecimento() -> pd.DataFrame:
-    """Carrega a base bruta e reaproveita todos os metadados já salvos no arquivo enriquecido."""
-    df_bruto = pd.read_csv(ARQUIVO_ENTRADA, dtype=str).fillna("")
-    if not ARQUIVO_SAIDA.exists():
-        return df_bruto.copy()
+def carregar_base_enriquecimento(
+    arq_entrada: Path, arq_saida: Path, colunas_saida: list[str]
+) -> pd.DataFrame:
+    """Carrega a base bruta projetada no schema 01b e reaproveita metadados já enriquecidos."""
+    df_bruto = pd.read_csv(arq_entrada, sep=",", encoding="utf-8", dtype=str).fillna("")
+    df_bruto["id_ref"] = df_bruto["id_ref"].str.strip()
 
-    df_enr = pd.read_csv(ARQUIVO_SAIDA, dtype=str).fillna("")
+    for col in colunas_saida:
+        if col not in df_bruto.columns:
+            df_bruto[col] = ""
+
+    df_base = df_bruto[colunas_saida].copy()
+
+    if not arq_saida.exists():
+        return df_base
+
+    df_enr = pd.read_csv(arq_saida, sep=",", encoding="utf-8", dtype=str).fillna("")
     if "id_ref" not in df_enr.columns:
-        return df_bruto.copy()
+        return df_base
 
-    df_bruto_idx = df_bruto.set_index("id_ref")
+    df_enr["id_ref"] = df_enr["id_ref"].str.strip()
+    df_base_idx = df_base.set_index("id_ref")
     df_enr_idx = df_enr[~df_enr["id_ref"].duplicated()].set_index("id_ref")
 
-    # Mantém a estrutura e os IDs oficiais do arquivo bruto, mas herda os campos já enriquecidos
     campos_enriqueciveis = ["veiculo_publicacao", "doi_ou_url", "ano"]
-    ids_comuns = df_bruto_idx.index.intersection(df_enr_idx.index)
+    ids_comuns = df_base_idx.index.intersection(df_enr_idx.index)
 
     for col in campos_enriqueciveis:
-        if col in df_bruto_idx.columns and col in df_enr_idx.columns:
+        if col in df_base_idx.columns and col in df_enr_idx.columns:
             valores_enr = df_enr_idx.loc[ids_comuns, col]
             mask_valido = valores_enr.str.strip() != ""
             ids_para_herdar = valores_enr[mask_valido].index
-            df_bruto_idx.loc[ids_para_herdar, col] = valores_enr.loc[ids_para_herdar]
+            df_base_idx.loc[ids_para_herdar, col] = valores_enr.loc[ids_para_herdar]
 
-    return df_bruto_idx.reset_index()[df_bruto.columns]
+    return df_base_idx.reset_index()[colunas_saida]
 
 
 def main():
-    if not ARQUIVO_ENTRADA.exists():
-        raise FileNotFoundError(f"Arquivo não encontrado: {ARQUIVO_ENTRADA}")
+    arq_entrada, arq_saida, arq_triagem, colunas_saida = carregar_config_datapackage()
 
-    df_out = carregar_base_enriquecimento()
+    if not arq_entrada.exists():
+        raise FileNotFoundError(f"Arquivo não encontrado: {arq_entrada}")
+
+    df_out = carregar_base_enriquecimento(arq_entrada, arq_saida, colunas_saida)
+    mapa_triagem = carregar_mapa_triagem(arq_triagem)
     sessao = criar_sessao_http()
     alteracoes = []
     nao_encontrados = []
@@ -507,7 +573,7 @@ def main():
                 enriquecido = True
                 alteracoes.append({
                     "id_ref": id_ref,
-                    "status": row["status_triagem"],
+                    "status": mapa_triagem.get(id_ref, "N/A"),
                     "fonte": match["fonte_api"],
                     "sim": f"{match['similaridade']*100:.1f}%",
                     "detalhes": " ; ".join(campos_atualizados),
@@ -527,8 +593,8 @@ def main():
             })
         time.sleep(0.2)
 
-    df_out.to_csv(ARQUIVO_SAIDA, index=False, encoding="utf-8")
-    print(f"\nBase enriquecida sincronizada em: {ARQUIVO_SAIDA}")
+    df_out[colunas_saida].to_csv(arq_saida, index=False, encoding="utf-8")
+    print(f"\nBase enriquecida sincronizada em: {arq_saida}")
 
     ARQUIVO_LOG.parent.mkdir(parents=True, exist_ok=True)
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
