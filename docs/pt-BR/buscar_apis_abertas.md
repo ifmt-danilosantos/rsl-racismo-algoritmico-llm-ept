@@ -65,6 +65,13 @@ python scripts/utilitarios/buscar_apis_abertas.py \
   --limite 80
 ```
 
+Teste rápido antes de rodar em produção
+python scripts/coleta/buscar_apis_abertas.py \
+  --string '("algorithmic racism" OR "racismo algorítmico") AND ("large language models" OR "LLM")' \
+  --limite 20 \
+  --dry-run```
+```
+
 ## 5. Comportamento, Boas Práticas e Integração com o Pipeline
 
 **1. Dependências:** Utiliza pandas e requests (já presentes no `requirements.txt` do repositório).
