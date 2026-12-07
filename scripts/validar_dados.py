@@ -74,6 +74,54 @@ def gravar_relatorio(
     ARQUIVO_LOG.write_text("\n".join(linhas), encoding="utf-8")
     print(f"[LOG] Relatório salvo em: {ARQUIVO_LOG}")
 
+import json
+
+def validar_datapackage(base_dir: Path, erros: list[str], avisos: list[str]) -> None:
+    """Garante que datapackage.json está sincronizado com os arquivos e colunas reais de dados/."""
+    caminho_dp = DIRETORIO_RAIZ / "datapackage.json"
+    if not caminho_dp.exists():
+        avisos.append("[AVISO] Arquivo `datapackage.json` não encontrado na raiz para validação FAIR.")
+        return
+
+    try:
+        dp = json.loads(caminho_dp.read_text(encoding="utf-8"))
+    except Exception as e:
+        erros.append(f"[ERRO] `datapackage.json` possui sintaxe JSON inválida: {e}")
+        return
+
+    recursos = dp.get("resources", [])
+    if not recursos:
+        erros.append("[ERRO] `datapackage.json` não possui recursos definidos em `resources`.")
+        return
+
+    caminhos_declarados = set()
+    for res in recursos:
+        rel_path = res.get("path", "")
+        caminhos_declarados.add(rel_path)
+        arq_csv = DIRETORIO_RAIZ / rel_path
+
+        if not arq_csv.exists():
+            erros.append(f"[ERRO] Recurso declarado em `datapackage.json` não existe: `{rel_path}`")
+            continue
+
+        campos_dp = [f.get("name", "").strip() for f in res.get("schema", {}).get("fields", [])]
+        df_head = pd.read_csv(arq_csv, nrows=0, encoding="utf-8")
+        colunas_csv = [c.strip() for c in df_head.columns]
+
+        if campos_dp != colunas_csv:
+            faltando_no_dp = [c for c in colunas_csv if c not in campos_dp]
+            sobrando_no_dp = [c for c in campos_dp if c not in colunas_csv]
+            erros.append(
+                f"[ERRO] Esquema FAIR dessincronizado em `{rel_path}`: "
+                f"faltando no datapackage={faltando_no_dp}, sobrando no datapackage={sobrando_no_dp}."
+            )
+
+    # Verifica se há algum CSV em dados/ que ficou de fora do datapackage.json
+    for csv_real in sorted(base_dir.glob("*.csv")):
+        rel_real = f"dados/{csv_real.name}"
+        if rel_real not in caminhos_declarados:
+            avisos.append(f"[AVISO] CSV `{rel_real}` existe em `dados/`, mas não está catalogado no `datapackage.json`.")
+
 
 def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool = False) -> None:
     base_dir = DIRETORIO_RAIZ / diretorio_dados
@@ -235,6 +283,9 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
         "total_03": len(df_03),
         "total_04": len(df_04),
     }
+
+    if pos_enriquecimento:
+        validar_datapackage(base_dir, erros, avisos)
 
     gravar_relatorio(etapa_nome, resumo_arquivos, metricas_prisma, erros, avisos)
 
