@@ -437,8 +437,8 @@ def main():
         doi = extrair_doi(url_original)
 
         if id_ref in blacklist:
-            resumos.append("N/A")
-            palavras_chave_lista.append("N/A")
+            resumos.append("")
+            palavras_chave_lista.append("")
             contagem_fontes["Ignorado (Blacklist)"] += 1
             print(f"[{idx + 1}/{total}] {id_ref} -> Ignorado (Blacklist)")
             continue
@@ -512,8 +512,8 @@ def main():
             if not kw and kw_web:
                 kw = kw_web
 
-        resumos.append(resumo if resumo else "N/A")
-        palavras_chave_lista.append(kw if kw else "N/A")
+        resumos.append(resumo)
+        palavras_chave_lista.append(kw)
 
         if resumo:
             contagem_fontes[fonte] = contagem_fontes.get(fonte, 0) + 1
@@ -540,7 +540,8 @@ def main():
     df[colunas_saida].to_csv(arq_saida, index=False, encoding="utf-8")
 
     gerar_relatorio_resumos(total, contagem_fontes, sem_resumo)
-    encontrados = sum(1 for r in resumos if r != "N/A")
+    encontrados = sum(1 for r in resumos if r.strip() != "")
+    print(f"\nConcluído! {encontrados}/{total} resumos recuperados em '{arq_saida}'.")
     print(f"\nConcluído! {encontrados}/{total} resumos recuperados em '{arq_saida}'.")
 
 
