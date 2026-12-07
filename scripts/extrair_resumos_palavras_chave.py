@@ -19,6 +19,7 @@ from urllib3.util.retry import Retry
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cache_negativo import CacheNegativo, gerar_assinatura_registro
+from scripts/normalizacao_campos import limpar_texto_bibliografico, normalizar_doi_ou_url
 
 # Caminhos dos arquivos
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
@@ -560,7 +561,7 @@ def main():
         titulo = row["titulo"]
         autores_local = row.get("autores", "").strip()
         ano_local = row.get("ano", "").strip()
-        url_original = row["doi_ou_url"].strip()
+        url_original = normalizar_doi_ou_url(row["doi_ou_url"].strip())
         doi = extrair_doi(url_original)
 
         if id_ref in blacklist:
@@ -668,7 +669,8 @@ def main():
             if not kw and kw_web:
                 kw = kw_web
 
-        resumos.append(resumo)
+        resumo_limpo = limpar_texto_bibliografico(resumo)
+        resumos.append(resumo_limpo)
         palavras_chave_lista.append(kw)
 
         if (resumo and not resumo_antes) or (kw and not kw_antes):
