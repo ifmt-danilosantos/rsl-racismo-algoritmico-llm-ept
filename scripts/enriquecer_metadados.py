@@ -789,11 +789,15 @@ def main():
         if match:
             campos_atualizados = []
             if precisa_veiculo and match.get("veiculo"):
-                df_out.at[idx, "veiculo_publicacao"] = match["veiculo"]
-                campos_atualizados.append(f"Veículo: {veiculo_atual or 'Vazio'} → {match['veiculo']}")
+                veiculo_limpo = limpar_texto_bibliografico(match["veiculo"])
+                if veiculo_limpo:
+                    df_out.at[idx, "veiculo_publicacao"] = veiculo_limpo
+                    campos_atualizados.append(f"Veículo: {veiculo_atual or 'Vazio'} → {veiculo_limpo}")
             if precisa_link and match.get("doi_ou_url"):
-                df_out.at[idx, "doi_ou_url"] = match["doi_ou_url"]
-                campos_atualizados.append(f"Link: {match['doi_ou_url']}")
+                link_limpo = normalizar_doi_ou_url(match["doi_ou_url"])
+                if link_limpo:
+                    df_out.at[idx, "doi_ou_url"] = link_limpo
+                    campos_atualizados.append(f"Link: {link_limpo}")
             if precisa_ano and match.get("ano"):
                 ano_int = str(int(float(match["ano"])))
                 df_out.at[idx, "ano"] = ano_int
