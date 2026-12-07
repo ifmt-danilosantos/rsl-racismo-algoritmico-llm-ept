@@ -23,6 +23,7 @@ ARQUIVO_BLACKLIST = DIRETORIO_RAIZ / "protocolo" / "blacklist_enriquecimento.jso
 
 COLUNAS_ENRIQUECIDO_PADRAO = [
     "id_ref",
+    "data_coleta",
     "base_busca",
     "string_busca",
     "titulo",
@@ -30,6 +31,8 @@ COLUNAS_ENRIQUECIDO_PADRAO = [
     "ano",
     "veiculo_publicacao",
     "doi_ou_url",
+    "resumo",
+    "origem_dados",
 ]
 
 EMAIL_CONTATO = os.getenv("EMAIL_CONTATO", "").strip()
