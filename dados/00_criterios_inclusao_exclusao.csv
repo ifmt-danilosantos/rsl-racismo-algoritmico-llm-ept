@@ -1,0 +1,8 @@
+codigo_criterio,tipo,rotulo,descricao,etapa_aplicacao
+CI01,Inclusão,Aprovado na triagem,"Atende ao recorte temporal, idioma, tipo de documento e articula temática relevante para a RSL.",Triagem
+CE01,Exclusão,Fora do escopo,"Estudo não aborda Educação Profissional e Tecnológica (EPT), inteligência artificial/LLMs ou educação.",Triagem
+CE02,Exclusão,Sem recorte étnico-racial/viés,"Não discute racismo algorítmico, vieses raciais, relações étnico-raciais ou ações afirmativas.",Triagem
+CE03,Exclusão,Fora do recorte temporal,Obra publicada fora da janela temporal estabelecida no protocolo (2016–2026).,Triagem
+CE04,Exclusão,Tipo de documento inválido,"Não constitui produção científica elegível (ex.: notícia, edital, resumo simples, expediente ou link quebrado).",Triagem
+CE05,Exclusão,Duplicado/Erro de arquivo,Registro duplicado na base de identificação ou metadado corrompido.,Triagem
+CE06,Exclusão,Duplicata,Critério de exclusão migrado da triagem inicial: Duplicata.,Triagem
