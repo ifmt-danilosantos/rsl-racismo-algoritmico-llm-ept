@@ -23,204 +23,243 @@ Preprint - AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre ra
 ## Estrutura do Repositório
 
 ```text
-├── .github/workflows/                                 # Automação CI/CD e pipelines PRISMA no GitHub Actions
+├── .github/                                           # Configurações de governança e CI/CD no GitHub
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── reportar_erro.md
+│   │   └── sugerir_estudo.md
+│   └── workflows/
+│       ├── auditar-falsos-positivos.yml
+│       ├── enriquecer-metadados.yml
+│       ├── exportar-matriz-sintese.yml
+│       ├── extrair-resumos.yml
+│       ├── gerar-analise-bibliometrica.yml
+│       ├── gerar-analise-palavras-chave.yml
+│       ├── gerar-bibtex.yml
+│       ├── gerar-graficos.yml
+│       ├── gerar-relatorio-identificacao.yml
+│       ├── prisma-pipeline.yaml                       # Pipeline principal integrado (15 etapas PRISMA + FAIR)
+│       └── validar-dados.yml
 ├── .zenodo.json                                       # Metadados de indexação automática no Zenodo
-├── CHANGELOG.md                                       # Histórico de versões do repositório
+├── CHANGELOG.md                                       # Histórico semântico de versões do repositório
 ├── CITATION.cff                                       # Metadados padronizados de citação acadêmica
 ├── DATA-LICENSE.md                                    # Licença de uso (CC-BY-4.0) para os dados, figuras e protocolo
 ├── LICENSE                                            # Licença de uso (MIT) para os scripts de automação
-├── README.md                                          # Documentação do protocolo, pipeline, dicionário de variáveis e uso
-├── datapackage.json                                   # Dicionário de dados estruturado (Frictionless Data)
+├── README.md                                          # Documentação principal do protocolo, pipeline e dicionário de dados
+├── datapackage.json                                   # Esquema tabular e metadados FAIR (Frictionless Data v2.0)
 ├── requirements.txt                                   # Dependências Python para execução dos scripts
-├── dados/
-|   ├── importacao_pendente/                           # Pasta auxiliar para o processo das buscas por referências
-|   ├── 00_criterios_inclusao_exclusao.csv             # Arquivo com os critérios de inclusão e exclusão para a revisão
-│   ├── 01_identificacao_bruta.csv                     # [Primário] Conjunto inicial recuperado nas bases de dados (n = 234)
-│   ├── 01_identificacao_bruta_enriquecido.csv         # [Gerado] Conjunto após recuperação automatizada de DOIs, anos e veículos
+├── dados/                                             # Ciclo de vida estruturado 00–04 do protocolo PRISMA
+│   ├── importacao_pendente/                           # Área auxiliar de staging para importação de buscas
+│   ├── 00_criterios_inclusao_exclusao.csv             # [Primário] Critérios formais de inclusão e exclusão (CI/CE)
+│   ├── 01_identificacao_bruta.csv                     # [Primário] Metadados originais recuperados nas bases de dados
+│   ├── 01_identificacao_unica.csv                     # [Gerado] Registros canônicos únicos pós-deduplicação PRISMA
+│   ├── 01_deduplicacao_log.csv                        # [Gerado] Log auditável par a par das duplicatas removidas
+│   ├── 01_identificacao_bruta_enriquecido.csv         # [Gerado] Base enriquecida com anos, veículos e DOIs via APIs
 │   ├── 01_identificacao_completa.csv                  # [Gerado] Base consolidada com resumos e palavras-chave extraídos
-│   ├── 02_triagem_eixos_tematicos.csv                 # [Primário/Sincronizado] Obras aprovadas na triagem e classificadas por eixos (n = 88)
-│   └── 03_corpus_final_extracao.csv                   # [Primário/Sincronizado] Matriz de síntese e dimensões analíticas do corpus final (n = 20)
-├── docs/                                              # Documentação multilíngue do projeto (EN / ES)
-|   ├── README.en.md                                   # Documentação principal em inglês
+│   ├── 02_triagem_decisao.csv                         # [Primário/Sincronizado] Decisões de triagem (Título e Resumo)
+│   ├── 03_elegibilidade_eixos_tematicos.csv           # [Primário/Sincronizado] Elegibilidade qualitativa e eixos temáticos
+│   └── 04_corpus_final_extracao.csv                   # [Primário/Sincronizado] Matriz de extração analítica do corpus final
+├── docs/                                              # Documentação multilíngue e especificações técnicas
+│   ├── README.en.md                                   # Documentação principal em inglês
 │   ├── README.es.md                                   # Documentação principal em espanhol
-│   └── pt-BR/                                         # Documentação em português
-│        ├── README.md                                 # Indice da documentação em portuguÊs
-│        ├── buscar_apis_abertas.md                    # Documentação para o script utilitário buscar_apis_abertas.py
-│        ├── gerar_relatorio_busca.md                  # Documentação para o script utilitário gerar_relatorio_busca.py
-│        ├── importar_bibliografia.md                  # Documentação para o script utilitário mesclar_planilhas_busca.py
-│        └── mesclar_planilhas_busca.md
+│   ├── auditar_falsos_positivos.md                    # Especificação técnica: auditoria lexical Título × Resumo
+│   ├── cache_negativo.md                              # Especificação técnica: cache determinístico SHA-256 e TTL
+│   ├── deduplicar_corpus.md                           # Especificação técnica: auditoria de duplicatas pós-enriquecimento
+│   ├── deduplicar_identificacao.md                    # Especificação técnica: deduplicação pré-triagem (Union-Find)
+│   ├── enriquecer_metadados.md                        # Especificação técnica: cascata multi-API bibliográfica
+│   ├── extrair_resumos_palavras_chave.md              # Especificação técnica: extração incremental de abstracts/keywords
+│   ├── prisma-pipeline.md                             # Especificação técnica: workflow CI/CD no GitHub Actions
+│   └── pt-BR/                                         # Guias dos scripts utilitários em português
+│       ├── README.md                                  # Índice da documentação dos utilitários
+│       ├── buscar_apis_abertas.md                     # Guia do utilitário buscar_apis_abertas.py
+│       ├── gerar_relatorio_busca.md                   # Guia do utilitário gerar_relatorio_busca.py
+│       ├── importar_bibliografia.md                   # Guia do utilitário importar_bibliografia.py
+│       └── mesclar_planilhas_busca.md                 # Guia do utilitário mesclar_planilhas_busca.py
 ├── figuras/                                           # Figuras analíticas em alta resolução (300 DPI) geradas via script
-├── logs/                                              # Relatórios diagnósticos e logs de execução do pipeline de dados
+├── logs/                                              # Relatórios diagnósticos, caches e logs de auditoria
+│   ├── .cache_consultas_sem_retorno.json              # Cache negativo persistente (SHA-256) para evitar reconsultas
+│   ├── falsos_positivos_blacklist.json                # Lista de bloqueio automática contra correspondências errôneas
+│   ├── relatorio_deduplicacao_prisma.md               # Balanço de deduplicação intra-base e inter-bases (PRISMA)
 │   ├── relatorio_validacao.md                         # Auditoria de codificação UTF-8 e integridade referencial
 │   ├── relatorio_normalizacao.md                      # Diagnóstico de padronização de caracteres e DOIs
 │   ├── relatorio_links.md                             # Verificação de disponibilidade HTTP e resolução Crossref
 │   ├── relatorio_enriquecimento.md                    # Balanço de metadados recuperados por API (Crossref, OpenAlex, S2, CORE)
 │   ├── relatorio_resumos.md                           # Cobertura de abstracts e palavras-chave extraídos
-│   ├── relatorio_falsos_positivos.md                  # Auditoria lexical Título × Resumo e sugestões para blacklist
-│   ├── relatorio_duplicatas.md                        # Detecção de registros duplicados (DOI, URL e similaridade de título)
-│   └── relatorio_sincronizacao.md                     # Histórico de propagação de metadados para as tabelas 02 e 03
-├── protocolo/
-│   ├── blacklist_enriquecimento.json                  # Lista curada de IDs bloqueados contra falsos positivos de API
+│   ├── relatorio_falsos_positivos.md                  # Auditoria lexical Título × Resumo e diagnóstico bilíngue
+│   ├── relatorio_duplicatas.md                        # Auditoria de conflitos de duplicatas pós-enriquecimento
+│   ├── relatorio_sincronizacao.md                     # Histórico de propagação de metadados para tabelas derivadas
+│   └── relatorio_frictionless.json                    # Relatório estruturado de conformidade FAIR (Frictionless)
+├── protocolo/                                         # Instrumentos metodológicos da Revisão Sistemática
+│   ├── blacklist_enriquecimento.json                  # Lista curada manual de IDs bloqueados contra falsos positivos
 │   ├── checklist_prisma_2020.md                       # Preenchimento dos 27 itens da diretriz PRISMA 2020
 │   ├── strings_busca.md                               # Protocolo de Busca e Estratégia de Recuperação (PRISMA)
 │   └── v1.0.0 - fluxograma_prisma                     # Fluxograma da execução do protocolo
 ├── report/                                            # Relatórios analíticos, sínteses temáticas e exportações bibliométricas
-└── scripts/
-|    ├── validar_dados.py                               # Portão de entrada/saída: codificação, esquemas e integridade referencial
-|    ├── normalizar_csv.py                              # Higienização UTF-8, espaços, formatos e DOIs
-|    ├── verificar_links.py                             # Auditoria de disponibilidade de links com fallback Crossref
-|    ├── enriquecer_metadados.py                        # Recuperação incremental de anos, veículos e DOIs via APIs acadêmicas
-|    ├── extrair_resumos_palavras_chave.py              # Coleta incremental de abstracts e keywords (APIs + scraping OJS/SciELO)
-|    ├── auditar_falsos_positivos.py                    # Validação cruzada Título × Resumo para bloquear correspondências errôneas
-|    ├── deduplicar_corpus.py                           # Identificação de duplicatas por DOI, URL e similaridade de título
-|    ├── sincronizar_metadados_derivados.py             # Propaga metadados enriquecidos para as tabelas 02 e 03 sem alterar análises
-|    ├── gerar_graficos.py                              # Gera as figuras PRISMA em 300 DPI na pasta figuras/
-|    ├── gerar_bibtex.py                                # Exporta referências BibTeX a partir de 03_corpus_final_extracao.csv
-|    ├── analise_bibliometrica_bruta.py                 # Gera relatório de análise bibliométrica dos dados brutos
-|    ├── analise_palavras_chave.py                      # Mapeia frequência e coocorrência de palavras-chave
-|    ├── exportar_matriz_sintese.py                     # Agrupa estudos por eixo_principal e exporta síntese em report/
-|    ├── gerar_relatorio_analise_dados_brutos.py        # Relatório descritivo de 01_identificacao_bruta.csv
-|    └── gerar_relatorio_resumo.py                      # Estatísticas descritivas consolidadas do protocolo PRISMA
-│    └── utilitarios/
-│        ├── buscar_apis_abertas.py                     # Utilitário para buscar por obras em bases com apis públicas
-│        ├── gerar_relatorio_busca.py                   # Utilitário para gerar um relatório com os dados da busca realizaada
-│        ├── importar_bibliografia.py                   # Utilitário para importar para a tabela de dados brutos a partir de arquivos de referência
-│        └── mesclar_planilhas_busca.py                 # Utilitários para consolidar diferentes planilhas de busca
-└── .github/                                            # Pasta com as configurações para o git
-        ├── ISSUE_TEMPLATE/
-        │   ├── reportar_erro.md
-        │   └── sugerir_estudo.md
-        └── workflows/
-            ├── auditar-falsos-positivos.yml
-            ├── enriquecer-metadados.yml
-            ├── exportar-matriz-sintese.yml
-            ├── extrair-resumos.yml
-            ├── gerar-analise-bibliometrica.yml
-            ├── gerar-analise-palavras-chave.yml
-            ├── gerar-bibtex.yml
-            ├── gerar-graficos.yml
-            ├── gerar-relatorio-identificacao.yml
-            ├── prisma-pipeline.yaml
-            └── validar-dados.yml
+└── scripts/                                           # Scripts modulares de processamento, auditoria e visualização
+    ├── normalizacao_campos.py                         # Biblioteca compartilhada de sanitização de strings, anos e DOIs
+    ├── cache_negativo.py                              # Gerenciador de cache negativo com hash SHA-256, TTL e escrita atômica
+    ├── deduplicar_identificacao.py                    # Deduplicação pré-triagem via Union-Find com log PRISMA auditável
+    ├── validar_dados.py                               # Portão de entrada/saída: codificação, esquemas e integridade referencial
+    ├── normalizar_csv.py                              # Higienização UTF-8, espaços, formatos e DOIs
+    ├── verificar_links.py                             # Auditoria de disponibilidade de links com fallback Crossref
+    ├── enriquecer_metadados.py                        # Recuperação incremental de anos, veículos e DOIs via APIs acadêmicas
+    ├── extrair_resumos_palavras_chave.py              # Coleta incremental de abstracts e keywords (APIs + scraping OJS/SciELO)
+    ├── auditar_falsos_positivos.py                    # Validação cruzada Título × Resumo para bloquear correspondências errôneas
+    ├── deduplicar_corpus.py                           # Auditoria de duplicatas ocultas e conflitos no corpus enriquecido
+    ├── sincronizar_metadados_derivados.py             # Propaga metadados enriquecidos para as tabelas derivadas sem alterar análises
+    ├── gerar_graficos.py                              # Gera as figuras PRISMA em 300 DPI na pasta figuras/
+    ├── gerar_bibtex.py                                # Exporta referências BibTeX a partir do corpus final
+    ├── analise_bibliometrica_bruta.py                 # Gera relatório de análise bibliométrica dos dados brutos
+    ├── analise_palavras_chave.py                      # Mapeia frequência e coocorrência de palavras-chave
+    ├── exportar_matriz_sintese.py                     # Agrupa estudos por eixo temático e exporta síntese em report/
+    ├── gerar_relatorio_analise_dados_brutos.py        # Relatório descritivo de 01_identificacao_bruta.csv
+    ├── gerar_relatorio_resumo.py                      # Estatísticas descritivas consolidadas do protocolo PRISMA
+    └── utilitarios/                                   # Ferramentas auxiliares para coleta e importação manual
+        ├── buscar_apis_abertas.py                     # Consulta obras em bases com APIs públicas
+        ├── gerar_relatorio_busca.py                   # Gera relatório diagnóstico de cada sessão de busca
+        ├── importar_bibliografia.py                   # Importa referências externas para a tabela de dados brutos
+        └── mesclar_planilhas_busca.py                 # Consolida múltiplas planilhas de exportação de bases
 ```
 
 ---
 
 ## Arquitetura do Pipeline Automatizado (CI/CD & FAIR)
-Para contribuir com novos registros sem precisar manipular múltiplos arquivos derivados ou perder o trabalho acumulado, o repositório separa dados primários de artefatos reproduzíveis:
 
-* **Edição pela comunidade:** Novos registros devem ser inseridos exclusivamente em dados/01_identificacao_bruta.csv (e, quando aplicável, nas colunas qualitativas de 02_triagem_eixos_tematicos.csv e 03_corpus_final_extracao.csv).
-* **Geração automática e incremental:** Os arquivos 01_identificacao_bruta_enriquecido.csv e 01_identificacao_completa.csv são gerados e atualizados automaticamente pelo workflow .github/workflows/validar-dados.yml, reaproveitando o cache já consolidado e consultando APIs apenas para registros novos ou incompletos.
+Para permitir contribuições colaborativas sem perda de trabalho acumulado ou inconsistência entre tabelas, o repositório separa dados primários de artefatos derivados reproduzíveis:
+
+**Edição pela comunidade:** Novos registros devem ser inseridos exclusivamente em `dados/01_identificacao_bruta.csv` (e as decisões qualitativas em `dados/02_triagem_decisao.csv`, `dados/03_elegibilidade_eixos_tematicos.csv` e `dados/04_corpus_final_extracao.csv`).
+
+**Geração automática, incremental e atômica:** Os arquivos `01_identificacao_unica.csv`, `01_deduplicacao_log.csv`, `01_identificacao_bruta_enriquecido.csv` e `01_identificacao_completa.csv` são gerados automaticamente pelo workflow `.github/workflows/prisma-pipeline.yaml`, utilizando persistência atômica (`.tmp` via `os.replace`) e cache negativo (`logs/.cache_consultas_sem_retorno.json`) para consultar APIs apenas para registros novos ou com metadados alterados.
 
 ---
 
 ## Sequência de Execução do Pipeline de Dados
-| Etapa | Script | Função no Pipeline | Log / Artefato Gerado |
+| Etapa | Script / Ferramenta | Função no Pipeline | Log / Artefato Gerado |
 | :--- | :--- | :--- | :--- |
-| 1 | `validar_dados.py` | Portão de entrada: valida UTF-8, colunas, chaves primárias e estrangeiras | `logs/relatorio_validacao.md` |
-| 2 | `normalizar_csv.py` | Padroniza codificação, espaços, formatação e estrutura de DOIs | `logs/relatorio_normalizacao.md` |
-| 3 | `verificar_links.py` | Testa acessibilidade HTTP das URLs com fallback de resolução via Crossref | `logs/relatorio_links.md` |
-| 4 | `enriquecer_metadados.py` | Preenche anos (XXXX), veículos e DOIs via Crossref, OpenAlex, Semantic Scholar e CORE | `dados/01_identificacao_bruta_enriquecido.csv`, `logs/relatorio_enriquecimento.md` |
-| 5 | `extrair_resumos_palavras_chave.py` | Extrai abstracts e palavras-chave via OpenAlex, Crossref e meta tags (OJS/SciELO/DSpace) | `dados/01_identificacao_completa.csv`, `logs/relatorio_resumos.md` |
-| 6 | `auditar_falsos_positivos.py` | Compara radicais trilíngues (PT/EN/ES) entre título e resumo para detectar erros de API | `logs/relatorio_falsos_positivos.md` |
-| 7 | `deduplicar\_corpus.py` | Audita duplicatas ocultas por DOI, URL canônica ou similaridade de título (≥88%) | `logs/relatorio_duplicatas.md` |
-| 8 | `sincronizar_metadados_derivados.py` | Propaga ano, veiculo_publicacao e doi_ou_url corrigidos para 02 e 03 | `logs/relatorio_sincronizacao.md` |
-| 9 | `validar_dados.py --pos-enriquecimento` | Portão de saída: revalida sincronismo completo antes de gerar figuras e BibTeX | `logs/relatorio_validacao.md` |
+| 1	| deduplicar_identificacao.py	| Agrupa duplicatas intra-base e inter-bases (Union-Find) e elege o registro canônico	| dados/01_identificacao_unica.csv, dados/01_deduplicacao_log.csv, logs/relatorio_deduplicacao_prisma.md |
+| 2	| validar_dados.py	| Portão de entrada: valida UTF-8, colunas, chaves primárias e estrangeiras	| logs/relatorio_validacao.md |
+| 3	| normalizar_csv.py	| Padroniza codificação, espaços, formatação e estrutura de DOIs	| logs/relatorio_normalizacao.md |
+| 4	| verificar_links.py	| Testa acessibilidade HTTP das URLs com fallback de resolução via Crossref	| logs/relatorio_links.md |
+| 5	| enriquecer_metadados.py	| Preenche anos (XXXX), veículos e DOIs via Crossref, OpenAlex, Semantic Scholar e CORE	| dados/01_identificacao_bruta_enriquecido.csv, logs/relatorio_enriquecimento.md |
+| 6	| extrair_resumos_palavras_chave.py	| Extrai abstracts e palavras-chave via OpenAlex, Crossref e meta tags (OJS/SciELO/DSpace)	| dados/01_identificacao_completa.csv, logs/relatorio_resumos.md |
+| 7	| auditar_falsos_positivos.py	| Compara radicais trilíngues (PT/EN/ES) entre título e resumo com salvaguarda bilíngue	| logs/relatorio_falsos_positivos.md, logs/falsos_positivos_blacklist.json | 
+| 8	| deduplicar_corpus.py	| Audita duplicatas ocultas pós-enriquecimento e conflitos ativos entre registros aprovados	|logs/relatorio_duplicatas.md |
+| 9	| sincronizar_metadados_derivados.py	| Propaga ano, veiculo_publicacao e doi_ou_url corrigidos para tabelas derivadas	| logs/relatorio_sincronizacao.md |
+| 10	| validar_dados.py --pos-enriquecimento	| Portão de saída: revalida sincronismo completo após enriquecimento	| logs/relatorio_validacao.md |
+| 11	| frictionless validate datapackage.json	| Valida conformidade estrutural e relacional FAIR contra o contrato datapackage.json	| logs/relatorio_frictionless.json |
+| 12	| gerar_graficos.py	| Gera as figuras analíticas do protocolo PRISMA em 300 DPI	| figuras/*.png |
+| 13	| gerar_bibtex.py	| Exporta referências bibliográficas padronizadas em BibTeX	| corpus_final.bib |
 
 ---
 
 ## Síntese do Protocolo Metodológico
 
 * **Período de busca:** Novembro de 2026.
-* **Data da primeira publicação dos dados:** 01/12/2026
-* **Data da versão corrente dos dados publicados:** 01/12/2026 
+* **Data da primeira publicação dos dados (v1.0.0):** 01/12/2026.
 * **Recorte temporal das obras:** 2016 a 2026.
-* **Idiomas:** Português e Inglês.
+* **Idiomas:** Português, Inglês e Espanhol.
 * **Bases de dados:** Portal de Periódicos da CAPES (via CAFe), SciELO e Google Scholar.
 * **Fluxo quantitativo (PRISMA):**
-  1. **Identificação:** $n = 234$ registros recuperados (Google Scholar: $228$; SciELO: $6$; Portal CAPES: $0$).
-  2. **Triagem:** $n = 146$ registros excluídos; $n = 88$ obras aprovadas para classificação temática.
-  3. **Elegibilidade:** $n = 68$ registros excluídos após análise interseccional ($n = 38$ pré-selecionados) e filtro de resolutividade operacional.
-  4. **Inclusão:** $n = 20$ estudos consolidados no corpus final para leitura integral e extração analítica.
+        1. **Identificação:** registros recuperados nas bases de dados e deduplicados antes da triagem (01_identificacao_bruta.csv $\to$ 01_identificacao_unica.csv).
+        2. **Triagem:** avaliação de título e resumo vinculada formalmente aos critérios CI/CE (02_triagem_decisao.csv).
+        3. **Elegibilidade:** classificação temática, filtro interseccional e avaliação de resolutividade operacional (03_elegibilidade_eixos_tematicos.csv).
+        4. **Inclusão:** estudos consolidados no corpus final para leitura integral e extração analítica (04_corpus_final_extracao.csv).
 
 ---
 
-## Dicionário de Variáveis
+## **Dicionário de Variáveis (Ciclo 00–04)**
 
-Todos os arquivos `.csv` utilizam codificação **UTF-8** e separador **vírgula (`,`)** para garantir compatibilidade direta com Microsoft Excel, LibreOffice Calc, Python (`pandas`) e R.
+Todos os arquivos .csv utilizam codificação **UTF-8** e separador **vírgula (,)**, estando formalmente descritos em datapackage.json.
 
-### 1. `dados/01_identificacao_bruta.csv` ($n = 234$)
-| Coluna | Descrição | Valores / Formato |
-| :--- | :--- | :--- |
-| `id_ref` | Código identificador único da obra | `REF001` a `REF234` |
-| `base_busca` | Base de dados de origem | `Google Scholar`, `SciELO`, `CAPES` |
-| `string_busca` | Expressão booleana utilizada | `String 1`, `String 2`, `String 3`, `String 4a`, `String 4b`, `String 4c` |
-| `titulo` | Título completo da publicação | Texto |
-| `autores` | Sobrenome e prenome dos autores | Texto (separado por ponto e vírgula) |
-| `ano` | Ano de publicação | `2016` a `2026` ou `XXXX` |
-| `veiculo_publicacao` | Nome do periódico científico ou evento | Texto |
-| `doi_ou_url` | Identificador digital (DOI) ou link de acesso | URL / Texto |
-| `status_triagem` | Resultado da leitura de título, resumo e metadados | `Aprovado` ou `Excluído` |
-| `motivo_exclusao` | Justificativa padronizada em caso de exclusão | `Fora do escopo`, `Sem recorte étnico-racial/viés`, `Fora do recorte temporal`, `Tipo de documento inválido`, `Duplicado/Erro de arquivo`, `N/A` |
-
-### 1a. `dados/01_identificacao_bruta_enriquecido.csv` ($n = 234$)
-Derivado de `01_identificacao_bruta.csv` os dados são tratados por (`enriquecer_metadados.py`) preenchendo veiculo_publicacao` e `doi_ou_url`.
-
-### 1b. `dados/01_identificacao_completa.csv` ($n = 234$)
-
-Derivado de `01_identificacao_bruta_enriquecido.csv` após as etapas automatizadas de enriquecimento de metadados (`enriquecer_metadados.py`) e extração textual (`extrair_resumos_palavras_chave.py`). Mantém todas as colunas originais acrescidas de:
+### **0\. dados/00\_criterios\_inclusao\_exclusao.csv**
 
 | Coluna | Descrição | Valores / Formato |
-| :--- | :--- | :--- |
-| `resumo` | Resumo (Abstract/Resumen) recuperado via OpenAlex, Crossref ou meta tags HTML | Texto ou `N/A` |
-| `palavras_chave` | Palavras-chave informadas pelos autores ou conceitos indexados | Texto (separado por ponto e vírgula) ou `N/A` |
+| :---- | :---- | :---- |
+| codigo\_criterio | Identificador único do critério | CI01..CI99, CE01..CE99 |
+| tipo | Natureza do critério | Inclusão ou Exclusão |
+| rotulo | Rótulo padronizado para relatórios | Texto |
+| descricao | Definição operacional do critério | Texto |
+| etapa\_aplicacao | Etapa do fluxo PRISMA em que se aplica | Triagem ou Elegibilidade |
 
+### **1a. dados/01\_identificacao\_bruta.csv**
 
-### 2. `dados/02_triagem_eixos_tematicos.csv` ($n = 88$)
 | Coluna | Descrição | Valores / Formato |
-| :--- | :--- | :--- |
-| `id_ref` | Chave estrangeira vinculada à tabela 01 | `REFXXX` |
-| `titulo` | Título completo da publicação | Texto |
-| `autores` | Autores da obra | Texto |
-| `ano` | Ano de publicação | `2016` a `2026` |
-| `eixo_tematico` | Categorização temática preliminar | `Eixo 1 - Racismo Algorítmico / LLMs` ($n=26$); `Eixo 2 - Políticas Afirmativas na EPT` ($n=46$); `Eixo 3 - Avaliação de Materiais / Ética de IA` ($n=16$) |
-| `aprovado_interseccional` | Articula pelo menos dois eixos da pesquisa? ($n = 38$) | `Sim` ou `Não` |
-| `aprovado_resolutividade` | Apresenta critérios operacionais, mediação docente ou evidências aplicadas à EPT? ($n = 20$) | `Sim` ou `Não` |
-| `motivo_exclusao_qualitativa` | Motivo de não inclusão no corpus final | Texto ou `N/A` |
+| :---- | :---- | :---- |
+| id\_ref | Código identificador único da obra | REF001 em diante |
+| data\_coleta | Timestamp UTC da execução da busca | ISO-8601 (YYYY-MM-DDTHH:MM:SSZ) |
+| base\_busca | Base de dados de origem | Google Scholar, SciELO, CAPES, etc. |
+| string\_busca | Expressão booleana utilizada | String 1, String 2, etc. |
+| titulo | Título completo da publicação | Texto |
+| autores | Sobrenome e prenome dos autores | Texto (separado por ponto e vírgula) |
+| ano | Ano de publicação | 2016 a 2026 ou XXXX |
+| veiculo\_publicacao | Nome do periódico científico, evento ou repositório | Texto |
+| doi\_ou\_url | Identificador digital (DOI) ou link de acesso | URL / DOI |
+| resumo | Resumo recuperado diretamente na origem | Texto |
+| origem\_dados | Método de incorporação à base bruta | Manual, Online ou Arquivo Fonte |
 
-### 3. `dados/03_corpus_final_extracao.csv` ($n = 20$)
+### **1b. dados/01\_identificacao\_unica.csv & dados/01\_deduplicacao\_log.csv**
+
+Gerados por deduplicar\_identificacao.py a partir de 01\_identificacao\_bruta.csv. 01\_identificacao\_unica.csv mantém todas as colunas da base bruta acrescidas de:
+
+* bases\_encontradas: lista separada por ponto e vírgula de todas as bases onde a obra foi localizada.  
+* ids\_duplicados\_agrupados: lista dos id\_ref duplicados mesclados ao registro canônico.
+
+### **1c. dados/01\_identificacao\_bruta\_enriquecido.csv & dados/01\_identificacao\_completa.csv**
+
+Camadas derivadas geradas por enriquecer\_metadados.py e extrair\_resumos\_palavras\_chave.py, preservando proveniência e rastreabilidade de deduplicação, acrescidas em 01\_identificacao\_completa.csv de:
+
+* resumo: resumo consolidado (originário ou recuperado via OpenAlex, Crossref e meta tags HTML).  
+* palavras\_chave: descritores dos autores ou conceitos indexados (separados por ponto e vírgula).
+
+### **2\. dados/02\_triagem\_decisao.csv**
+
 | Coluna | Descrição | Valores / Formato |
-| :--- | :--- | :--- |
-| `id_ref` | Chave estrangeira vinculada às tabelas 01 e 02 | `REFXXX` |
-| `citacao_abnt` | Referência completa formatada | Texto |
-| `eixo_principal` | Eixo predominante do estudo | `Eixo 1`, `Eixo 2` ou `Eixo 3` |
-| `natureza_estudo` | Abordagem metodológica da obra | `Teórico-conceitual`, `Empírico`, `Documental`, `Revisão` |
-| `dim_1_representatividade` | Contribuições para Representatividade e Protagonismo Étnico-Racial | Texto |
-| `dim_2_descolonizacao` | Contribuições para Descolonização Epistêmica e Curricular | Texto |
-| `dim_3_vieses_alucinacoes` | Contribuições para Detecção de Vieses, Apagamentos e "Alucinações" | Texto |
-| `dim_4_mediacao_docente` | Contribuições para Mediação Docente, Autoria e Transparência | Texto |
-| `sintese_achados` | Principais resultados e implicações para a gestão pedagógica na EPT | Texto |
+| :---- | :---- | :---- |
+| id\_ref | Chave estrangeira vinculada a 01\_identificacao\_unica.csv | REFXXX |
+| titulo | Título da obra | Texto |
+| status\_triagem | Decisão na triagem de título e resumo | Aprovado, Excluído, Duplicado, Pendente |
+| codigo\_criterio | Código vinculado à tabela 00\_criterios\_inclusao\_exclusao.csv | CIXX ou CEXX |
+| motivo\_triagem | Justificativa sintetizada da decisão | Texto |
+| observacao | Notas adicionais de auditoria | Texto |
 
----
+### **3\. dados/03\_elegibilidade\_eixos\_tematicos.csv**
 
-## Visualização dos Dados (PRISMA)
+| Coluna | Descrição | Valores / Formato |
+| :---- | :---- | :---- |
+| id\_ref | Chave estrangeira vinculada a 02\_triagem\_decisao.csv | REFXXX |
+| titulo | Título completo da publicação | Texto |
+| autores | Autores da obra | Texto |
+| ano | Ano de publicação | 2016 a 2026 |
+| eixo\_tematico | Categorização temática preliminar | Eixo 1, Eixo 2 ou Eixo 3 |
+| aprovado\_interseccional | Articula pelo menos dois eixos da pesquisa? | Sim ou Não |
+| aprovado\_resolutividade | Apresenta critérios operacionais, mediação docente ou evidências aplicadas à EPT? | Sim ou Não |
+| motivo\_exclusao\_qualitativa | Motivo de não inclusão no corpus final | Texto |
 
-Os gráficos abaixo são gerados e atualizados automaticamente a partir dos arquivos `.csv` da pasta `dados/` via GitHub Actions:
+### **4\. dados/04\_corpus\_final\_extracao.csv**
 
-### 1. Recuperação por Expressão de Busca e Base de Dados ($n = 234$)
-![Distribuição por Base e String](figuras/fig1_distribuicao_bases_strings.png)
+| Coluna | Descrição | Valores / Formato |
+| :---- | :---- | :---- |
+| id\_ref | Chave estrangeira vinculada a 03\_elegibilidade\_eixos\_tematicos.csv | REFXXX |
+| titulo | Título completo da publicação | Texto |
+| autores | Autores da obra | Texto |
+| ano | Ano de publicação | 2016 a 2026 |
+| veiculo\_publicacao | Periódico científico ou evento | Texto |
+| doi\_ou\_url | Identificador digital (DOI) ou URL canônica | URL / DOI |
 
-### 2. Motivos de Exclusão na Triagem Inicial ($n = 146$)
-![Motivos de Exclusão](figuras/fig2_motivos_exclusao_triagem.png)
+## 
 
-### 3. Distribuição Temática e Filtro Interseccional ($n = 88$)
-![Eixos Temáticos e Interseccionalidade](figuras/fig3_eixos_tematicos_interseccionalidade.png)
+## **Visualização dos Dados (PRISMA)**
 
-### 4. Evolução Temporal do Corpus Final (2016–2026)
-![Evolução Temporal](figuras/fig4_evolucao_temporal_corpus.png)
+Os gráficos abaixo são gerados e atualizados automaticamente a partir dos arquivos .csv da pasta dados/ via GitHub Actions:
 
-### 5. Cobertura das Dimensões Analíticas no Corpus Final ($n = 20$)
-![Dimensões Analíticas](figuras/fig5_dimensoes_analiticas_corpus.png)
+### **1\. Recuperação por Expressão de Busca e Base de Dados**
+
+### **2\. Motivos de Exclusão na Triagem Inicial**
+
+### **3\. Distribuição Temática e Filtro Interseccional**
+
+### **4\. Evolução Temporal do Corpus Final (2016–2026)**
+
+### **5\. Cobertura das Dimensões Analíticas no Corpus Final**
 
 ---
 
@@ -229,7 +268,7 @@ Os gráficos abaixo são gerados e atualizados automaticamente a partir dos arqu
 Para auditar os conjuntos de dados, regenerar os gráficos ou exportar as referências bibliográficas em formato BibTeX na sua máquina, siga os passos abaixo:
 
 ### Pré-requisitos
-* **Python 3.10** ou superior instalado.
+* **Python 3.12** ou superior instalado.
 * **Git** para clonagem do repositório.
 * (Opcional) Variáveis de ambiente EMAIL_CONTATO (para acesso ao Polite Pool das APIs Crossref e OpenAlex) e CORE_API_KEY (para consultas na base CORE).
 
@@ -259,24 +298,26 @@ Para auditar os conjuntos de dados, regenerar os gráficos ou exportar as refer�
 
 4. **Execute o pipeline completo de auditoria, enriquecimento e artefatos:**
    ```bash
-   # Etapa 1 a 3: Validação inicial, normalização e auditoria de links
-   python scripts/validar_dados.py
-   python scripts/normalizar_csv.py
-   python scripts/verificar_links.py
-    
-   # Etapa 4 a 5: Enriquecimento de metadados e extração de resumos/palavras-chave
-   python scripts/enriquecer_metadados.py
-   python scripts/extrair_resumos_palavras_chave.py
-    
-   # Etapa 6 a 9: Auditoria de falsos positivos, deduplicação, sincronização e revalidação
-   python scripts/auditar_falsos_positivos.py
-   python scripts/deduplicar_corpus.py
-   python scripts/sincronizar_metadados_derivados.py
-   python scripts/validar_dados.py --pos-enriquecimento
-    
-   # Artefatos finais: Figuras (300 DPI) e arquivo BibTeX
-   python scripts/gerar_graficos.py
-   python scripts/gerar_bibtex.py
+ # Etapa 1 a 4: Deduplicação PRISMA, validação inicial, normalização e auditoria de links
+python scripts/deduplicar_identificacao.py
+python scripts/validar_dados.py
+python scripts/normalizar_csv.py
+python scripts/verificar_links.py
+
+# Etapa 5 a 6: Enriquecimento de metadados e extração de resumos/palavras-chave
+python scripts/enriquecer_metadados.py
+python scripts/extrair_resumos_palavras_chave.py
+
+# Etapa 7 a 11: Auditoria de falsos positivos, deduplicação pós-enriquecimento, sincronização e validação FAIR
+python scripts/auditar_falsos_positivos.py
+python scripts/deduplicar_corpus.py
+python scripts/sincronizar_metadados_derivados.py
+python scripts/validar_dados.py --pos-enriquecimento
+frictionless validate datapackage.json
+
+# Etapa 12 a 13: Artefatos finais — Figuras (300 DPI) e arquivo BibTeX
+python scripts/gerar_graficos.py
+python scripts/gerar_bibtex.py
    ```
    Os relatórios detalhados de cada etapa serão gravados na pasta logs/.
    
