@@ -18,6 +18,8 @@ Saídas:
   - dados/resumo_01_distribuicao_anual.csv
   - dados/resumo_01_autores_recorrentes.csv
   - dados/resumo_01_strings_por_base.csv
+  - dados/resumo_01_palavras_titulos.csv
+  - figuras/01_top_palavras_titulos.png
   - figuras/01_strings_por_base.png,
   - figuras/01_prisma_identificacao_bases.png
   - figuras/01_rendimento_strings.png
@@ -56,6 +58,25 @@ plt.rcParams.update({
     "figure.dpi": 300,
 })
 
+STOPWORDS_TITULOS = {
+    # Inglês
+    "the", "and", "for", "with", "from", "that", "this", "are", "was", "were",
+    "been", "have", "has", "had", "not", "but", "what", "all", "when", "who",
+    "which", "their", "them", "these", "those", "into", "over", "under", "between",
+    "through", "during", "before", "after", "above", "below", "using", "used",
+    "based", "approach", "approaches", "study", "studies", "analysis", "review",
+    "systematic", "literature", "survey", "towards", "toward", "new", "novel",
+    "can", "how", "why", "its", "via", "per", "among", "within", "without",
+    # Português
+    "para", "com", "sem", "por", "dos", "das", "nos", "nas", "uma", "uns", "umas",
+    "que", "como", "sobre", "entre", "após", "antes", "durante", "através", "pelo",
+    "pela", "pelos", "pelas", "estudo", "estudos", "análise", "revisão", "sistemática",
+    "abordagem", "uso", "utilizando", "baseado", "baseada", "novos", "novas", "novo",
+    "nova", "são", "foi", "ser", "ter", "seu", "sua", "seus", "suas", "mais", "menos",
+    # Espanhol
+    "los", "las", "del", "con", "por", "para", "una", "unos", "unas", "sobre",
+    "entre", "desde", "hasta", "mediante", "estudio", "análisis", "revisión",
+}
 
 def resolver_caminhos() -> dict[str, Path]:
     """Lê caminhos a partir de datapackage.json com fallback para o padrão do projeto."""
@@ -269,6 +290,53 @@ def calcular_rendimento_strings(dados: dict[str, pd.DataFrame]) -> tuple[pd.Data
         "taxa_sobreposicao_pct": round((obras_multi_string / total_comp) * 100, 2),
     }
     return tabela[colunas_ordem].sort_values(by="registros_unicos_primarios", ascending=False), stats_strings
+
+def analisar_frequencia_palavras_titulos(df_comp: pd.DataFrame, top_n: int = 20) -> pd.DataFrame:
+    """
+    Tokeniza os títulos das obras em 01_identificacao_completa.csv, remove stopwords
+    e calcula frequência total e presença por obra (document frequency).
+    """
+    col_titulo = detectar_coluna(df_comp, ["titulo", "title", "nome_obra"], obrigatoria=False)
+    if not col_titulo:
+        return pd.DataFrame()
+
+    freq_total: Counter[str] = Counter()
+    freq_obras: Counter[str] = Counter()
+    obras_validas = 0
+
+    for bruto in df_comp[col_titulo]:
+        texto = str(bruto).strip().lower()
+        if not texto:
+            continue
+        obras_validas += 1
+        # Extrai tokens alfanuméricos/hifenizados com 3+ caracteres
+        tokens = re.findall(r"[a-zà-ú0-9]+(?:-[a-zà-ú0-9]+)*", texto)
+        validos = [
+            t for t in tokens
+            if len(t) >= 3 and not t.isdigit() and t not in STOPWORDS_TITULOS
+        ]
+        for tok in validos:
+            freq_total[tok] += 1
+        for tok_unico in set(validos):
+            freq_obras[tok_unico] += 1
+
+    if not freq_total:
+        return pd.DataFrame()
+
+    total_corpus = max(len(df_comp), 1)
+    linhas = []
+    for termo, ocorrencias in freq_total.most_common(top_n):
+        qtd_obras = freq_obras[termo]
+        linhas.append({
+            "palavra_titulo": termo,
+            "ocorrencias_totais": ocorrencias,
+            "obras_presentes": qtd_obras,
+            "cobertura_obras_validas_pct": round((qtd_obras / max(obras_validas, 1)) * 100, 2),
+            "cobertura_corpus_pct": round((qtd_obras / total_corpus) * 100, 2),
+        })
+
+    return pd.DataFrame(linhas)
+
 
 def analisar_strings_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """
@@ -732,6 +800,33 @@ def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
     resumo["participacao_pct"] = ((resumo["ocorrencias"] / max(len(df_dedup), 1)) * 100).round(2)
     return resumo
 
+
+def plotar_palavras_titulos(df_titulos_kw: pd.DataFrame) -> None:
+    if df_titulos_kw.empty:
+        return
+    df_top = df_titulos_kw.head(15).iloc[::-1]
+    fig, ax = plt.subplots(figsize=(8.8, 5.2))
+
+    bars = ax.barh(df_top["palavra_titulo"], df_top["obras_presentes"], color="#2E75B6", height=0.6)
+    ax.set_xlabel("Quantidade de Obras com o Termo no Título")
+    ax.set_title("Top 15 Palavras Mais Frequentes nos Títulos (Família 01)")
+    ax.grid(axis="x", linestyle="--", alpha=0.4)
+
+    for bar, (_, row) in zip(bars, df_top.iterrows()):
+        w = bar.get_width()
+        ax.text(
+            w + 0.25,
+            bar.get_y() + bar.get_height() / 2,
+            f"{int(w)} obras ({row['cobertura_corpus_pct']}%)",
+            va="center",
+            fontsize=8.2,
+        )
+
+    ax.set_xlim(0, max(df_top["obras_presentes"].max(), 1) * 1.24)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_top_palavras_titulos.png")
+    plt.close(fig)
+  
 def plotar_strings_por_base(df_str_base: pd.DataFrame) -> None:
     if df_str_base.empty:
         return
@@ -1048,6 +1143,7 @@ def gerar_relatorio_markdown(
     stats_bases: dict[str, float | int],
     stats_strings: dict[str, float | int],
     df_str_base: pd.DataFrame,
+    df_titulos_kw: pd.DataFrame,
 ) -> None:
     total_bruto = len(df_bruta)
     total_unico = len(df_comp)
@@ -1174,6 +1270,9 @@ def gerar_relatorio_markdown(
         "### 3.6 Top 20 Palavras-Chave / Descritores",
         df_kw.to_markdown(index=False) if not df_kw.empty else "_Sem palavras-chave disponíveis._",
         "",
+        "### 3.7 Frequência de Palavras nos Títulos (Base Completa)",
+        df_titulos_kw.to_markdown(index=False) if not df_titulos_kw.empty else "_Sem títulos disponíveis._",
+        "",
         "## 4. Artefatos Gerados",
         "- `dados/resumo_01_prisma_bases.csv`",
         "- `dados/resumo_01_rendimento_strings.csv`",
@@ -1182,6 +1281,8 @@ def gerar_relatorio_markdown(
         "- `dados/resumo_01_autores_recorrentes.csv`",
         "- `dados/resumo_01_strings_por_base.csv`",
         "- `figuras/01_strings_por_base.png`",
+        "- `dados/resumo_01_palavras_titulos.csv`",
+        "- `figuras/01_top_palavras_titulos.png`",
         "- `figuras/01_prisma_identificacao_bases.png`",
         "- `figuras/01_rendimento_strings.png`",
         "- `figuras/01_evolucao_temporal.png`",
@@ -1215,6 +1316,10 @@ def main() -> None:
     if not df_str_base.empty:
         df_str_base.to_csv(DATA_DIR / "resumo_01_strings_por_base.csv", index=False)
     plotar_strings_por_base(df_str_base)
+    df_titulos_kw = analisar_frequencia_palavras_titulos(dados["completa"], top_n=20)
+    if not df_titulos_kw.empty:
+        df_titulos_kw.to_csv(DATA_DIR / "resumo_01_palavras_titulos.csv", index=False)
+    plotar_palavras_titulos(df_titulos_kw)
 
     df_bases.to_csv(DATA_DIR / "resumo_01_prisma_bases.csv", index=False)
     if not df_strings.empty:
@@ -1257,6 +1362,7 @@ def main() -> None:
         stats_bases=stats_bases,
         stats_strings=stats_strings,
         df_str_base=df_str_base,
+        df_titulos_kw=df_titulos_kw,
     )
     print("Análise da Família 01 concluída: report/analise_familia_01.md")
 
