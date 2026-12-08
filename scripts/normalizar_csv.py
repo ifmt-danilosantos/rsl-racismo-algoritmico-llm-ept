@@ -1,8 +1,15 @@
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import re
 import pandas as pd
+
+from normalizacao_campos import (
+    limpar_texto_bibliografico,
+    normalizar_ano,
+    normalizar_doi_ou_url,
+)
 
 # Caminhos dos arquivos relativos à raiz do repositório
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
@@ -13,6 +20,7 @@ PASTA_LOGS = DIRETORIO_RAIZ / "logs"
 ARQUIVOS_CSV = [
     "00_criterios_inclusao_exclusao.csv",
     "01_identificacao_bruta.csv",
+    "01_identificacao_unica.csv",
     "01_identificacao_bruta_enriquecido.csv",
     "01_identificacao_completa.csv",
     "02_triagem_decisao.csv",
@@ -22,7 +30,7 @@ ARQUIVOS_CSV = [
 
 MARCADORES_AUSENTES = {
     "", "n/a", "na", "nan", "none", "null", "nil", "-", "—",
-    "não informado", "nao informado", "sem resumo", "não disponível", "nao disponivel"
+    "não informado", "nao informado", "sem resumo", "não disponível", "nao disponivel",
 }
 
 
@@ -44,14 +52,14 @@ def carregar_schemas_datapackage() -> dict[str, list[str]]:
 
 
 def normalizar_ausente(valor: str) -> str:
-    """Converte marcadores textuais de ausência (ex: 'N/A', 'nan') em string vazia ''."""
+    """Converte marcadores textuais de ausência (ex.: 'N/A', 'nan') em string vazia ''."""
     if valor is None or pd.isna(valor):
         return ""
     texto = str(valor).strip()
     if texto.lower() in MARCADORES_AUSENTES:
         return ""
     return texto
-    
+
 
 def ler_csv_robusto(caminho: Path) -> tuple[pd.DataFrame, str]:
     """Lê o CSV lidando com variações de encoding e separador (',' ou ';')."""
@@ -65,19 +73,8 @@ def ler_csv_robusto(caminho: Path) -> tuple[pd.DataFrame, str]:
     raise ValueError(f"Não foi possível decodificar o arquivo {caminho.name}.")
 
 
-def limpar_texto(valor) -> str:
-    """Remove tags HTML simples, quebras de linha, espaços nas pontas e múltiplos espaços internos."""
-    if pd.isna(valor):
-        return ""
-    texto = str(valor)
-    texto = re.sub(r"<[^>]+>", " ", texto)
-    texto = re.sub(r"[\r\n\t]+", " ", texto)
-    texto = re.sub(r"\s{2,}", " ", texto)
-    return texto.strip()
-
-
 def padronizar_id_ref(id_val: str) -> str:
-    """Padroniza identificadores (ex: 'ref-1', 'REF 01', 'REF-001') para 'REF001'."""
+    """Padroniza identificadores (ex.: 'ref-1', 'REF 01', 'REF-001') para 'REF001'."""
     if not id_val:
         return ""
     numeros = re.findall(r"\d+", id_val)
@@ -87,7 +84,7 @@ def padronizar_id_ref(id_val: str) -> str:
 
 
 def padronizar_codigo_criterio(cod: str) -> str:
-    """Padroniza códigos de critério (ex: 'ci-1', 'CE 2') para 'CI01', 'CE02' ou 'N/A'."""
+    """Padroniza códigos de critério (ex.: 'ci-1', 'CE 2') para 'CI01', 'CE02' ou 'N/A'."""
     if not cod or cod.upper() == "N/A":
         return "N/A" if cod.upper() == "N/A" else ""
     match = re.match(r"^(CI|CE)\s*[-_]?\s*(\d+)$", cod.strip(), flags=re.IGNORECASE)
@@ -108,17 +105,15 @@ def padronizar_tipo_criterio(valor: str) -> str:
     return valor.strip()
 
 
-def padronizar_ano(valor: str) -> str:
-    """Corrige anos lidos como float ('2024.0') e padroniza valores ausentes."""
+def padronizar_ano_coluna(valor: str) -> str:
+    """Garante conformidade estrita com ^([0-9]{4}|XXXX)$ exigida pelo validador."""
     if not valor:
         return ""
     v = valor.strip().upper()
-    if v in {"XXXX", "S.D.", "S/D", "N/A"}:
+    if v in {"XXXX", "S.D.", "S/D", "N/A", "NAN", "NONE"}:
         return "XXXX"
-    match = re.match(r"^(\d{4})(?:\.0+)?$", v)
-    if match:
-        return match.group(1)
-    return valor.strip()
+    v_sem_float = re.sub(r"\.0+$", "", v)
+    return normalizar_ano(v_sem_float)
 
 
 def padronizar_origem_dados(valor: str) -> str:
@@ -133,21 +128,6 @@ def padronizar_origem_dados(valor: str) -> str:
     if v in {"arquivo fonte", "arquivofonte", "arquivo_fonte", "bib", "ris"}:
         return "Arquivo Fonte"
     return valor.strip()
-
-
-def padronizar_doi_url(valor: str) -> str:
-    """Garante que DOIs puros ou com prefixo 'doi:' sejam convertidos para https://doi.org/..."""
-    if not valor or valor.upper() == "N/A":
-        return "N/A" if valor.upper() == "N/A" else ""
-
-    val_limpo = valor.strip()
-    val_limpo = re.sub(r"^doi:\s*", "", val_limpo, flags=re.IGNORECASE).replace(" ", "")
-
-    if re.match(r"^10\.\d{4,9}/[-._;()/:A-Za-z0-9]+$", val_limpo):
-        return f"https://doi.org/{val_limpo}"
-
-    val_limpo = re.sub(r"^https?://(dx\.)?doi\.org/", "https://doi.org/", val_limpo, flags=re.IGNORECASE)
-    return val_limpo
 
 
 def padronizar_status_triagem(valor: str) -> str:
@@ -178,6 +158,13 @@ def padronizar_sim_nao(valor: str) -> str:
     return valor.strip()
 
 
+def salvar_csv_atomico(df: pd.DataFrame, destino: Path) -> None:
+    """Grava em arquivo temporário UTF-8 e substitui atomicamente o destino final."""
+    tmp_path = destino.with_suffix(f"{destino.suffix}.tmp")
+    df.to_csv(tmp_path, index=False, encoding="utf-8", sep=",")
+    os.replace(tmp_path, destino)
+
+
 def normalizar_arquivo(nome_arquivo: str, schemas_dp: dict[str, list[str]]) -> dict:
     caminho = PASTA_DADOS / nome_arquivo
     if not caminho.exists():
@@ -195,11 +182,11 @@ def normalizar_arquivo(nome_arquivo: str, schemas_dp: dict[str, list[str]]) -> d
     df, enc_origem = ler_csv_robusto(caminho)
 
     # 1. Limpa os nomes das colunas
-    df.columns = [limpar_texto(col) for col in df.columns]
+    df.columns = [limpar_texto_bibliografico(col) for col in df.columns]
 
-    # 2. Aplica limpeza geral de texto em todas as células
+    # 2. Aplica higienização completa (mojibake, HTML/JATS, entidades, espaços)
     for col in df.columns:
-        df[col] = df[col].apply(limpar_texto)
+        df[col] = df[col].fillna("").apply(limpar_texto_bibliografico)
 
     # 3. Remove linhas 100% vazias
     antes_limpeza = len(df)
@@ -212,7 +199,6 @@ def normalizar_arquivo(nome_arquivo: str, schemas_dp: dict[str, list[str]]) -> d
         for col_esp in colunas_esperadas:
             if col_esp not in df.columns:
                 df[col_esp] = ""
-        # Mantém a ordem oficial do schema e preserva eventuais colunas extras ao final
         extras = [c for c in df.columns if c not in colunas_esperadas]
         df = df[colunas_esperadas + extras]
 
@@ -222,19 +208,18 @@ def normalizar_arquivo(nome_arquivo: str, schemas_dp: dict[str, list[str]]) -> d
     if "codigo_criterio" in df.columns:
         df["codigo_criterio"] = df["codigo_criterio"].apply(padronizar_codigo_criterio)
     if "ano" in df.columns:
-        df["ano"] = df["ano"].apply(padronizar_ano)
+        df["ano"] = df["ano"].apply(padronizar_ano_coluna)
 
-    # 6. Convertendo qualquer marcador de ausência ("N/A", "n/a", "nan", "None", "null", "-", "não informado") em ""
-    COLUNAS_TEXTUAIS_01 = [
+    # 6. Converte marcadores textuais de ausência em ""
+    colunas_textuais_01 = [
         "string_busca",
         "autores",
         "veiculo_publicacao",
         "doi_ou_url",
         "resumo",
         "palavras_chave",
-        ]
-
-    for col in COLUNAS_TEXTUAIS_01:
+    ]
+    for col in colunas_textuais_01:
         if col in df.columns:
             df[col] = df[col].apply(normalizar_ausente)
 
@@ -245,24 +230,27 @@ def normalizar_arquivo(nome_arquivo: str, schemas_dp: dict[str, list[str]]) -> d
             df["tipo"] = df["tipo"].apply(padronizar_tipo_criterio)
         if "codigo_criterio" in df.columns:
             df = df.sort_values(by="codigo_criterio", kind="mergesort").reset_index(drop=True)
+
     elif nome_arquivo in {
         "01_identificacao_bruta.csv",
+        "01_identificacao_unica.csv",
         "01_identificacao_bruta_enriquecido.csv",
         "01_identificacao_completa.csv",
     }:
         if "doi_ou_url" in df.columns:
             dois_antes = df["doi_ou_url"].copy()
-            df["doi_ou_url"] = df["doi_ou_url"].apply(padronizar_doi_url)
+            df["doi_ou_url"] = df["doi_ou_url"].apply(normalizar_doi_ou_url)
             dois_corrigidos = int((dois_antes != df["doi_ou_url"]).sum())
 
-        if nome_arquivo == "01_identificacao_bruta.csv" and "origem_dados" in df.columns:
+        if nome_arquivo in {"01_identificacao_bruta.csv", "01_identificacao_unica.csv"} and "origem_dados" in df.columns:
             df["origem_dados"] = df["origem_dados"].apply(padronizar_origem_dados)
 
     elif nome_arquivo == "02_triagem_decisao.csv":
         if "status_triagem" in df.columns:
             df["status_triagem"] = df["status_triagem"].apply(padronizar_status_triagem)
-        if "motivo_triagem" in df.columns:
-            df["motivo_triagem"] = df["motivo_triagem"].replace("", "N/A")
+        if "motivo_triagem" in df.columns and "status_triagem" in df.columns:
+            mask_aprovado_sem_motivo = (df["status_triagem"] == "Aprovado") & (df["motivo_triagem"] == "")
+            df.loc[mask_aprovado_sem_motivo, "motivo_triagem"] = "N/A"
 
     elif nome_arquivo == "03_elegibilidade_eixos_tematicos.csv":
         if "motivo_exclusao_qualitativa" in df.columns:
@@ -275,8 +263,8 @@ def normalizar_arquivo(nome_arquivo: str, schemas_dp: dict[str, list[str]]) -> d
     if "id_ref" in df.columns:
         df = df.sort_values(by="id_ref", kind="mergesort").reset_index(drop=True)
 
-    # 9. Salva estritamente em UTF-8 com separador vírgula
-    df.to_csv(caminho, index=False, encoding="utf-8", sep=",")
+    # 9. Salva estritamente em UTF-8 com separador vírgula e escrita atômica
+    salvar_csv_atomico(df, caminho)
     print(f"  -> OK! {len(df)} registros normalizados (encoding origem: {enc_origem}).")
 
     return {
