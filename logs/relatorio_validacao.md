@@ -1,6 +1,6 @@
 # Relatório de Auditoria de Integridade (Portão de Entrada)
 
-- **Data/Hora da Execução:** `2026-12-08 02:34:45 UTC`
+- **Data/Hora da Execução:** `2026-12-08 02:44:19 UTC`
 - **Status Geral:** **REPROVADO**
 
 ## 1. Inventário de Datasets (Arquitetura 00–04)
@@ -42,8 +42,8 @@
 
 ### Erros Críticos (Bloqueantes)
 
-- [ERRO] Esquema FAIR dessincronizado em `dados/01_identificacao_bruta_enriquecido.csv`: faltando no datapackage=[], sobrando no datapackage=['data_coleta', 'resumo', 'origem_dados'].
-- [ERRO] Esquema FAIR dessincronizado em `dados/01_identificacao_completa.csv`: faltando no datapackage=[], sobrando no datapackage=['data_coleta', 'origem_dados'].
+- [ERRO] Esquema FAIR dessincronizado em `dados/01_identificacao_bruta_enriquecido.csv`: faltando no datapackage=[], sobrando no datapackage=['data_coleta', 'resumo', 'origem_dados', 'bases_encontradas', 'ids_duplicados_agrupados'].
+- [ERRO] Esquema FAIR dessincronizado em `dados/01_identificacao_completa.csv`: faltando no datapackage=[], sobrando no datapackage=['data_coleta', 'origem_dados', 'bases_encontradas', 'ids_duplicados_agrupados'].
 - [ERRO] Esquema FAIR dessincronizado em `dados/03_elegibilidade_eixos_tematicos.csv`: faltando no datapackage=['aderencia_problema', 'justificativa'], sobrando no datapackage=[].
 - [ERRO] Esquema FAIR dessincronizado em `dados/04_corpus_final_extracao.csv`: faltando no datapackage=['citacao_abnt', 'eixo_principal', 'natureza_estudo', 'dim_1_representatividade', 'dim_2_descolonizacao', 'dim_3_vieses_alucinacoes', 'dim_4_mediacao_docente', 'sintese_achados'], sobrando no datapackage=['titulo', 'autores', 'ano', 'veiculo_publicacao', 'doi_ou_url'].
 - [ERRO] Registro `REF001` (linha 2): formato de `ano` inválido (`2026.0`).
@@ -280,8 +280,6 @@
 
 ### Avisos de Atenção
 
-- [AVISO] CSV `dados/01_deduplicacao_log.csv` existe em `dados/`, mas não está catalogado no `datapackage.json`.
-- [AVISO] CSV `dados/01_identificacao_unica.csv` existe em `dados/`, mas não está catalogado no `datapackage.json`.
 - [AVISO] 2 ID(s) aguardando sincronização em `01_identificacao_bruta_enriquecido.csv`.
 - [AVISO] 2 ID(s) aguardando sincronização em `01_identificacao_completa.csv`.
 - [AVISO] DOIs fora do padrão canonicalizado `https://doi.org/10.xxxx/...` em `01_identificacao_bruta_enriquecido.csv`: ['REF004', 'REF026', 'REF041', 'REF076', 'REF085', 'REF087', 'REF089', 'REF129', 'REF136', 'REF144', 'REF156', 'REF163', 'REF172', 'REF176', 'REF179']
