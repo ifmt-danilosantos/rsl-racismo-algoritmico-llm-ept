@@ -16,16 +16,16 @@ Saídas:
   - dados/resumo_01_rendimento_strings.csv
   - dados/resumo_01_veiculos_publicacao.csv
   - dados/resumo_01_distribuicao_anual.csv
-  - dados/resumo_01_autores_recorrentes.csv,
-  - figuras/01_top_autores_recorrentes.png,
+  - dados/resumo_01_autores_recorrentes.csv
   - figuras/01_prisma_identificacao_bases.png
   - figuras/01_rendimento_strings.png
   - figuras/01_evolucao_temporal.png
   - figuras/01_completude_enriquecimento.png
   - figuras/01_acesso_aberto.png
   - figuras/01_resolucao_links_doi.png
-  - figuras/01_top_palavras_chave.png
   - figuras/01_top_veiculos_publicacao.png
+  - figuras/01_top_autores_recorrentes.png
+  - figuras/01_top_palavras_chave.png
 """
 
 from __future__ import annotations
@@ -327,11 +327,9 @@ def analisar_autores_recorrentes(df_comp: pd.DataFrame, top_n: int = 15) -> tupl
         if not bruto:
             continue
 
-        # Se houver ';', usa ';' como separador principal (preserva "Sobrenome, Nome")
         if ";" in bruto:
             lista_bruta = [a.strip() for a in bruto.split(";") if a.strip()]
         else:
-            # Caso separado apenas por vírgula ou " and "
             lista_bruta = [
                 a.strip()
                 for a in re.split(r"\s+and\s+|,\s*(?=[A-ZÀ-Ú][a-zà-ú]+\s+[A-ZÀ-Ú])", bruto)
@@ -351,7 +349,7 @@ def analisar_autores_recorrentes(df_comp: pd.DataFrame, top_n: int = 15) -> tupl
                 continue
             chave = nome_limpo.lower()
             if chave in autores_na_obra:
-                continue  # Evita contar o mesmo autor duas vezes no mesmo artigo
+                continue
             autores_na_obra.add(chave)
 
             contador[chave] += 1
@@ -400,37 +398,6 @@ def analisar_autores_recorrentes(df_comp: pd.DataFrame, top_n: int = 15) -> tupl
     }
     return pd.DataFrame(linhas), stats_autores
 
-
-def plotar_autores_recorrentes(df_autores: pd.DataFrame) -> None:
-    if df_autores.empty:
-        return
-    df_plot = df_autores.head(15).iloc[::-1]
-    fig, ax = plt.subplots(figsize=(9.0, 5.2))
-
-    labels = [
-        (nome[:42] + "...") if len(nome) > 45 else nome
-        for nome in df_plot["autor"]
-    ]
-    bars = ax.barh(labels, df_plot["obras"], color="#2F5597", height=0.6)
-    ax.set_xlabel("Número de Obras no Corpus")
-    ax.set_title("Top 15 Autores Mais Recorrentes na Base Completa (Família 01)")
-    ax.grid(axis="x", linestyle="--", alpha=0.4)
-
-    for bar, (_, row) in zip(bars, df_plot.iterrows()):
-        w = bar.get_width()
-        ax.text(
-            w + 0.15,
-            bar.get_y() + bar.get_height() / 2,
-            f"{int(w)} ({row['participacao_corpus_pct']}%)",
-            va="center",
-            fontsize=8.3,
-        )
-
-    ax.set_xlim(0, max(df_plot["obras"].max(), 1) * 1.22)
-    plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_top_autores_recorrentes.png")
-    plt.close(fig)
-  
 
 def analisar_resolucao_links_doi(df_comp: pd.DataFrame) -> pd.DataFrame:
     """Audita a resolução de DOIs e acessibilidade HTTP dos URLs na base completa."""
@@ -816,6 +783,37 @@ def plotar_veiculos_publicacao(df_veiculos: pd.DataFrame) -> None:
     plt.close(fig)
 
 
+def plotar_autores_recorrentes(df_autores: pd.DataFrame) -> None:
+    if df_autores.empty:
+        return
+    df_plot = df_autores.head(15).iloc[::-1]
+    fig, ax = plt.subplots(figsize=(9.0, 5.2))
+
+    labels = [
+        (nome[:42] + "...") if len(nome) > 45 else nome
+        for nome in df_plot["autor"]
+    ]
+    bars = ax.barh(labels, df_plot["obras"], color="#2F5597", height=0.6)
+    ax.set_xlabel("Número de Obras no Corpus")
+    ax.set_title("Top 15 Autores Mais Recorrentes na Base Completa (Família 01)")
+    ax.grid(axis="x", linestyle="--", alpha=0.4)
+
+    for bar, (_, row) in zip(bars, df_plot.iterrows()):
+        w = bar.get_width()
+        ax.text(
+            w + 0.15,
+            bar.get_y() + bar.get_height() / 2,
+            f"{int(w)} ({row['participacao_corpus_pct']}%)",
+            va="center",
+            fontsize=8.3,
+        )
+
+    ax.set_xlim(0, max(df_plot["obras"].max(), 1) * 1.22)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_top_autores_recorrentes.png")
+    plt.close(fig)
+
+
 def plotar_palavras_chave(df_kw: pd.DataFrame) -> None:
     if df_kw.empty:
         return
@@ -845,9 +843,9 @@ def gerar_relatorio_markdown(
     df_tipos: pd.DataFrame,
     df_veiculos: pd.DataFrame,
     stats_veiculos: dict[str, float | int],
-    df_kw: pd.DataFrame,
     df_autores: pd.DataFrame,
-   
+    stats_autores: dict[str, float | int],
+    df_kw: pd.DataFrame,
 ) -> None:
     total_bruto = len(df_bruta)
     total_unico = len(df_comp)
@@ -949,16 +947,16 @@ def gerar_relatorio_markdown(
         ])
 
     if not df_autores.empty:
-    linhas.extend([
-        "### 3.5 Autores Mais Recorrentes (Base Completa)",
-        f"- **Obras com autoria identificada:** {stats_autores['obras_com_autor']} (sem autor informado: {stats_autores['sem_autor']})",
-        f"- **Total de autores distintos:** {stats_autores['autores_distintos']} (média de {stats_autores['media_autores_obra']} autores/obra)",
-        f"- **Autores com apenas 1 obra (índice de transitoriedade):** {stats_autores['autores_1_obra']} ({stats_autores['taxa_transitoriedade_pct']}% dos autores)",
-        "",
-        df_autores.to_markdown(index=False),
-        "",
-    ])
-  
+        linhas.extend([
+            "### 3.5 Autores Mais Recorrentes (Base Completa)",
+            f"- **Obras com autoria identificada:** {stats_autores['obras_com_autor']} (sem autor informado: {stats_autores['sem_autor']})",
+            f"- **Total de autores distintos:** {stats_autores['autores_distintos']} (média de {stats_autores['media_autores_obra']} autores/obra)",
+            f"- **Autores com apenas 1 obra (índice de transitoriedade):** {stats_autores['autores_1_obra']} ({stats_autores['taxa_transitoriedade_pct']}% dos autores)",
+            "",
+            df_autores.to_markdown(index=False),
+            "",
+        ])
+
     linhas.extend([
         "### 3.6 Top 20 Palavras-Chave / Descritores",
         df_kw.to_markdown(index=False) if not df_kw.empty else "_Sem palavras-chave disponíveis._",
@@ -969,7 +967,6 @@ def gerar_relatorio_markdown(
         "- `dados/resumo_01_veiculos_publicacao.csv`",
         "- `dados/resumo_01_distribuicao_anual.csv`",
         "- `dados/resumo_01_autores_recorrentes.csv`",
-        "- `figuras/01_top_autores_recorrentes.png`",
         "- `figuras/01_prisma_identificacao_bases.png`",
         "- `figuras/01_rendimento_strings.png`",
         "- `figuras/01_evolucao_temporal.png`",
@@ -977,6 +974,7 @@ def gerar_relatorio_markdown(
         "- `figuras/01_acesso_aberto.png`",
         "- `figuras/01_resolucao_links_doi.png`",
         "- `figuras/01_top_veiculos_publicacao.png`",
+        "- `figuras/01_top_autores_recorrentes.png`",
         "- `figuras/01_top_palavras_chave.png`",
     ])
 
@@ -996,11 +994,8 @@ def main() -> None:
     df_tipos = resumir_distribuicao_categorica(dados["completa"], ["tipo_documento", "tipo", "type"], top_n=10)
     df_veiculos, stats_veiculos = analisar_veiculos_publicacao(dados["completa"], top_n=15)
     df_tempo, stats_tempo = analisar_distribuicao_anual(dados["completa"])
-    df_kw = extrair_top_palavras_chave(dados["completa"], top_n=20)
     df_autores, stats_autores = analisar_autores_recorrentes(dados["completa"], top_n=15)
-    if not df_autores.empty:
-        df_autores.to_csv(DATA_DIR / "resumo_01_autores_recorrentes.csv", index=False)
-    plotar_autores_recorrentes(df_autores)
+    df_kw = extrair_top_palavras_chave(dados["completa"], top_n=20)
 
     df_bases.to_csv(DATA_DIR / "resumo_01_prisma_bases.csv", index=False)
     if not df_strings.empty:
@@ -1009,6 +1004,8 @@ def main() -> None:
         df_veiculos.to_csv(DATA_DIR / "resumo_01_veiculos_publicacao.csv", index=False)
     if not df_tempo.empty:
         df_tempo.to_csv(DATA_DIR / "resumo_01_distribuicao_anual.csv", index=False)
+    if not df_autores.empty:
+        df_autores.to_csv(DATA_DIR / "resumo_01_autores_recorrentes.csv", index=False)
 
     plotar_prisma_bases(df_bases)
     plotar_rendimento_strings(df_strings)
@@ -1017,6 +1014,7 @@ def main() -> None:
     plotar_acesso_aberto(df_oa)
     plotar_resolucao_links_doi(df_links)
     plotar_veiculos_publicacao(df_veiculos)
+    plotar_autores_recorrentes(df_autores)
     plotar_palavras_chave(df_kw)
 
     gerar_relatorio_markdown(
@@ -1034,6 +1032,8 @@ def main() -> None:
         df_tipos=df_tipos,
         df_veiculos=df_veiculos,
         stats_veiculos=stats_veiculos,
+        df_autores=df_autores,
+        stats_autores=stats_autores,
         df_kw=df_kw,
     )
     print("Análise da Família 01 concluída: report/analise_familia_01.md")
