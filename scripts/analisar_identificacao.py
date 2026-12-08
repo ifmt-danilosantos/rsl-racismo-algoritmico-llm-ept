@@ -24,7 +24,7 @@ Saídas:
   - dados/resumo_01_anos_por_string.csv
   - dados/resumo_01_anos_por_base.csv
   - dados/resumo_01_veiculos_por_string.csv
-  - figuras/01_veiculos_por_string.png`"
+  - figuras/01_veiculos_por_string.png
   - figuras/01_anos_por_base.png
   - figuras/01_anos_por_string.png
   - figuras/01_top_palavras_resumos.png
