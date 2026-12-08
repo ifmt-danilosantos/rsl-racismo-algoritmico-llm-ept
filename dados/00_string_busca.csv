@@ -1,1 +1,2 @@
-
+string_busca,expressao_booleana,idioma,eixo_conceitual,ativa,observacao
+String 1,"(""racismo algorítmico"" OR ""viés algorítmico"") AND (""inteligência artificial"" OR ""LLM"") AND (""educação profissional"" OR ""ensino técnico"")",Português,IA + Racismo Algorítmico + EPT,Sim,Expressão nuclear em português
