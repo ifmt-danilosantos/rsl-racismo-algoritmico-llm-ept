@@ -1,6 +1,6 @@
 # Relatório de Auditoria de Integridade (Portão de Entrada)
 
-- **Data/Hora da Execução:** `2026-12-08 03:24:47 UTC`
+- **Data/Hora da Execução:** `2026-12-08 03:26:38 UTC`
 - **Status Geral:** **REPROVADO**
 
 ## 1. Inventário de Datasets (Arquitetura 00–04)
@@ -280,8 +280,6 @@
 
 ### Avisos de Atenção
 
-- [AVISO] CSV `dados/00_base_busca.csv` existe em `dados/`, mas não está catalogado no `datapackage.json`.
-- [AVISO] CSV `dados/00_string_busca.csv` existe em `dados/`, mas não está catalogado no `datapackage.json`.
 - [AVISO] 2 ID(s) aguardando sincronização em `01_identificacao_bruta_enriquecido.csv`.
 - [AVISO] 2 ID(s) aguardando sincronização em `01_identificacao_completa.csv`.
 - [AVISO] DOIs fora do padrão canonicalizado `https://doi.org/10.xxxx/...` em `01_identificacao_bruta_enriquecido.csv`: ['REF004', 'REF026', 'REF041', 'REF076', 'REF085', 'REF087', 'REF089', 'REF129', 'REF136', 'REF144', 'REF156', 'REF163', 'REF172', 'REF176', 'REF179']
