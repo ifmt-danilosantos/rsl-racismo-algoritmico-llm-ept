@@ -2,7 +2,7 @@
   "$schema": "https://datapackage.org/profiles/2.0/datapackage.json",
   "name": "rsl-prisma-racismo-algoritmico-ia-ept",
   "title": "Revisão Sistemática da Literatura (PRISMA 2020): Racismo Algorítmico, Inteligência Artificial e Educação Profissional e Tecnológica",
-  "description": "Conjunto de dados estruturado segundo os princípios FAIR e o protocolo PRISMA 2020, organizado no ciclo de vida 00–04 (Critérios do Protocolo, Identificação Bruta/Enriquecida/Completa, Decisões de Triagem, Elegibilidade Temática e Extração do Corpus Final).",
+  "description": "Conjunto de dados estruturado segundo os princípios FAIR e o protocolo PRISMA 2020, organizado no ciclo de vida 00–04 (Critérios do Protocolo, Identificação Bruta/Única/Enriquecida/Completa, Log de Deduplicação, Decisões de Triagem, Elegibilidade Temática e Extração do Corpus Final).",
   "version": "2.0.0",
   "profile": "tabular-data-package",
   "homepage": "https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept",
@@ -166,7 +166,7 @@
             "description": "Método pelo qual o registro foi incorporado à base bruta (Manual [qualquer caixa], Online ou Arquivo Fonte).",
             "constraints": {
               "required": true,
-              "pattern": "^(?i:manual)$|^Online$|^Arquivo Fonte$"
+              "pattern": "^([Mm][Aa][Nn][Uu][Aa][Ll]|Online|Arquivo Fonte)$"
             }
           }
         ],
@@ -174,10 +174,208 @@
       }
     },
     {
+      "name": "01_identificacao_unica",
+      "path": "dados/01_identificacao_unica.csv",
+      "title": "01b - Identificação Única (Pós-Deduplicação PRISMA)",
+      "description": "Registros canônicos únicos resultantes da deduplicação intra-base e inter-bases sobre 01_identificacao_bruta.csv, preservando rastreabilidade das bases e IDs agrupados.",
+      "profile": "tabular-data-resource",
+      "encoding": "utf-8",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "schema": {
+        "fields": [
+          {
+            "name": "id_ref",
+            "type": "string",
+            "title": "ID da Referência Canônica",
+            "constraints": {
+              "required": true,
+              "unique": true,
+              "pattern": "^REF[0-9]{3,}$"
+            }
+          },
+          {
+            "name": "data_coleta",
+            "type": "string",
+            "title": "Data/Hora da Coleta (UTC)"
+          },
+          {
+            "name": "base_busca",
+            "type": "string",
+            "title": "Base de Dados Principal",
+            "constraints": { "required": true }
+          },
+          {
+            "name": "string_busca",
+            "type": "string",
+            "title": "String de Busca Utilizada"
+          },
+          {
+            "name": "titulo",
+            "type": "string",
+            "title": "Título da Obra",
+            "constraints": { "required": true }
+          },
+          {
+            "name": "autores",
+            "type": "string",
+            "title": "Autores"
+          },
+          {
+            "name": "ano",
+            "type": "string",
+            "title": "Ano de Publicação",
+            "constraints": {
+              "pattern": "^([0-9]{4}|XXXX|)$"
+            }
+          },
+          {
+            "name": "veiculo_publicacao",
+            "type": "string",
+            "title": "Periódico, Evento ou Repositório"
+          },
+          {
+            "name": "doi_ou_url",
+            "type": "string",
+            "title": "DOI Canônico ou URL"
+          },
+          {
+            "name": "resumo",
+            "type": "string",
+            "title": "Resumo Consolidado do Cluster"
+          },
+          {
+            "name": "origem_dados",
+            "type": "string",
+            "title": "Origem da Aquisição dos Dados",
+            "constraints": {
+              "required": true,
+              "pattern": "^([Mm][Aa][Nn][Uu][Aa][Ll]|Online|Arquivo Fonte)$"
+            }
+          },
+          {
+            "name": "bases_encontradas",
+            "type": "string",
+            "title": "Bases Onde a Obra Foi Localizada",
+            "description": "Lista separada por ponto e vírgula das bases em que o cluster foi identificado."
+          },
+          {
+            "name": "ids_duplicados_agrupados",
+            "type": "string",
+            "title": "IDs Duplicados Agrupados",
+            "description": "Identificadores originais mesclados a este registro canônico durante a deduplicação."
+          }
+        ],
+        "primaryKey": "id_ref",
+        "foreignKeys": [
+          {
+            "fields": "id_ref",
+            "reference": {
+              "resource": "01_identificacao_bruta",
+              "fields": "id_ref"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "01_deduplicacao_log",
+      "path": "dados/01_deduplicacao_log.csv",
+      "title": "01c - Log Auditável de Deduplicação (PRISMA)",
+      "description": "Registro par a par das duplicatas removidas antes da triagem, informando tipo (INTRA_BASE/INTER_BASES), regra aplicada e registro canônico destino.",
+      "profile": "tabular-data-resource",
+      "encoding": "utf-8",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "schema": {
+        "fields": [
+          {
+            "name": "id_ref_duplicado",
+            "type": "string",
+            "title": "ID da Referência Duplicada",
+            "constraints": {
+              "required": true,
+              "unique": true,
+              "pattern": "^REF[0-9]{3,}$"
+            }
+          },
+          {
+            "name": "id_ref_canonico",
+            "type": "string",
+            "title": "ID da Referência Canônica",
+            "constraints": {
+              "required": true,
+              "pattern": "^REF[0-9]{3,}$"
+            }
+          },
+          {
+            "name": "tipo_duplicata",
+            "type": "string",
+            "title": "Escopo da Duplicata",
+            "constraints": {
+              "required": true,
+              "enum": ["INTRA_BASE", "INTER_BASES"]
+            }
+          },
+          {
+            "name": "base_duplicado",
+            "type": "string",
+            "title": "Base do Registro Duplicado"
+          },
+          {
+            "name": "base_canonico",
+            "type": "string",
+            "title": "Base do Registro Canônico"
+          },
+          {
+            "name": "regra_match",
+            "type": "string",
+            "title": "Regra de Correspondência Aplicada",
+            "constraints": {
+              "required": true,
+              "enum": ["DOI_EXATO", "TITULO_ANO_AUTOR", "TITULO_ESTRITO", "TRANSITIVO_CLUSTER"]
+            }
+          },
+          {
+            "name": "similaridade_titulo",
+            "type": "number",
+            "title": "Score de Similaridade Lexical"
+          },
+          {
+            "name": "titulo_duplicado",
+            "type": "string",
+            "title": "Título do Registro Duplicado"
+          },
+          {
+            "name": "titulo_canonico",
+            "type": "string",
+            "title": "Título do Registro Canônico"
+          }
+        ],
+        "primaryKey": "id_ref_duplicado",
+        "foreignKeys": [
+          {
+            "fields": "id_ref_duplicado",
+            "reference": {
+              "resource": "01_identificacao_bruta",
+              "fields": "id_ref"
+            }
+          },
+          {
+            "fields": "id_ref_canonico",
+            "reference": {
+              "resource": "01_identificacao_unica",
+              "fields": "id_ref"
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "01_identificacao_bruta_enriquecido",
       "path": "dados/01_identificacao_bruta_enriquecido.csv",
-      "title": "01b - Identificação Enriquecida (APIs Bibliográficas)",
-      "description": "Camada derivada que espelha a estrutura da identificação bruta com preenchimento incremental de ano, veículo, DOI e preservação dos resumos originais.",
+      "title": "01d - Identificação Enriquecida (APIs Bibliográficas)",
+      "description": "Camada derivada com preenchimento incremental de ano, veículo, DOI e preservação dos resumos originais e rastreabilidade de deduplicação.",
       "profile": "tabular-data-resource",
       "encoding": "utf-8",
       "format": "csv",
@@ -244,17 +442,26 @@
             "name": "resumo",
             "type": "string",
             "title": "Resumo Recuperado na Origem",
-            "description": "Abstract preservado da identificação bruta ou enriquecido nas etapas subsequentes."
+            "description": "Abstract preservado da identificação ou enriquecido nas etapas subsequentes."
           },
           {
             "name": "origem_dados",
             "type": "string",
             "title": "Origem da Aquisição dos Dados",
-            "description": "Método pelo qual o registro foi incorporado à base bruta (Manual [qualquer caixa], Online ou Arquivo Fonte).",
             "constraints": {
               "required": true,
-              "pattern": "^(?i:manual)$|^Online$|^Arquivo Fonte$"
+              "pattern": "^([Mm][Aa][Nn][Uu][Aa][Ll]|Online|Arquivo Fonte)$"
             }
+          },
+          {
+            "name": "bases_encontradas",
+            "type": "string",
+            "title": "Bases Onde a Obra Foi Localizada"
+          },
+          {
+            "name": "ids_duplicados_agrupados",
+            "type": "string",
+            "title": "IDs Duplicados Agrupados"
           }
         ],
         "primaryKey": "id_ref",
@@ -272,8 +479,8 @@
     {
       "name": "01_identificacao_completa",
       "path": "dados/01_identificacao_completa.csv",
-      "title": "01c - Identificação Completa (Com Resumos e Palavras-Chave)",
-      "description": "Base consolidada da etapa de identificação preservando os metadados de proveniência (data_coleta, origem_dados) acrescida de resumo consolidado e palavras-chave.",
+      "title": "01e - Identificação Completa (Com Resumos e Palavras-Chave)",
+      "description": "Base consolidada da etapa de identificação preservando metadados de proveniência (data_coleta, origem_dados, bases_encontradas) acrescida de resumo consolidado e palavras-chave.",
       "profile": "tabular-data-resource",
       "encoding": "utf-8",
       "format": "csv",
@@ -345,11 +552,20 @@
             "name": "origem_dados",
             "type": "string",
             "title": "Origem da Aquisição dos Dados",
-            "description": "Método pelo qual o registro foi incorporado à base bruta (Manual [qualquer caixa], Online ou Arquivo Fonte).",
             "constraints": {
               "required": true,
-              "pattern": "^(?i:manual)$|^Online$|^Arquivo Fonte$"
+              "pattern": "^([Mm][Aa][Nn][Uu][Aa][Ll]|Online|Arquivo Fonte)$"
             }
+          },
+          {
+            "name": "bases_encontradas",
+            "type": "string",
+            "title": "Bases Onde a Obra Foi Localizada"
+          },
+          {
+            "name": "ids_duplicados_agrupados",
+            "type": "string",
+            "title": "IDs Duplicados Agrupados"
           },
           {
             "name": "palavras_chave",
@@ -373,7 +589,7 @@
       "name": "02_triagem_decisao",
       "path": "dados/02_triagem_decisao.csv",
       "title": "02 - Decisões de Triagem (Título e Resumo)",
-      "description": "Registro auditável das decisões de triagem para cada referência identificada, vinculado formalmente aos critérios da tabela 00.",
+      "description": "Registro auditável das decisões de triagem para cada referência única identificada, vinculado formalmente aos critérios da tabela 00.",
       "profile": "tabular-data-resource",
       "encoding": "utf-8",
       "format": "csv",
@@ -399,7 +615,7 @@
           {
             "fields": "id_ref",
             "reference": {
-              "resource": "01_identificacao_bruta",
+              "resource": "01_identificacao_unica",
               "fields": "id_ref"
             }
           },
