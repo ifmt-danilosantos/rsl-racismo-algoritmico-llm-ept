@@ -35,7 +35,7 @@ Saídas:
   - figuras/01_anos_por_string.png
   - figuras/01_top_palavras_resumos.png
   - figuras/01_top_palavras_titulos.png
-  - figuras/01_strings_por_base.png,
+  - figuras/01_strings_por_base.png
   - figuras/01_prisma_identificacao_bases.png
   - figuras/01_rendimento_strings.png
   - figuras/01_evolucao_temporal.png
