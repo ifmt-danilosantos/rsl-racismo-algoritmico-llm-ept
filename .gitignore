@@ -22,8 +22,10 @@ wheels/
 .installed.cfg
 *.egg
 
-# Ambientes virtuais (venv, conda, poetry)
+# Ambientes virtuais (venv, conda, poetry) e segredos locais
 .env
+.env.*
+!.env.example
 .venv
 env/
 venv/
@@ -51,9 +53,11 @@ htmlcov/
 *~
 
 # ==========================================
-# Arquivos Temporários de Planilhas / Office
+# Arquivos Temporários (Escrita Atômica & Office)
 # ==========================================
-# Evita subir arquivos ocultos criados ao abrir CSVs no Excel ou LibreOffice
+# Evita subir arquivos temporários de escrita atômica (os.replace) ou locks de planilhas
+*.tmp
+.tmp_*
 ~$*.xlsx
 ~$*.csv
 .~lock.*
@@ -80,8 +84,10 @@ $RECYCLE.BIN/
 .Trash-*
 
 # ==========================================
-# Arquivos do projeto
+# Arquivos e Artefatos Auditáveis do Projeto (PRISMA / FAIR)
 # ==========================================
+!datapackage.json
+!docs/*.md
 !report/*.md
 !report/*.docx
 !report/*.tex
@@ -89,7 +95,10 @@ $RECYCLE.BIN/
 !report/*.bib
 !figuras/*.png
 !figuras/*.jpg
+!figuras/*.svg
 !dados/*.csv
 !logs/*.md
 !logs/*.txt
 !logs/*.log
+!logs/*.json
+!logs/.cache_consultas_sem_retorno.json
