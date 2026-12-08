@@ -16,6 +16,7 @@ on:
       - 'scripts/extrair_resumos_palavras_chave.py'
       - 'scripts/auditar_falsos_positivos.py'
       - 'scripts/deduplicar_corpus.py'
+      - 'scripts/analisar_identificacao.py'
       - 'protocolo/**'
       - 'datapackage.json'
       - 'requirements.txt'
@@ -89,7 +90,11 @@ jobs:
         run: |
           python scripts/validar_dados.py --pos-enriquecimento
 
-      - name: 14. Publicar resumo dos logs no painel do GitHub Actions
+      - name: 14. Executar análise PRISMA e bibliométrica da Família 01
+        run: |
+          python scripts/analisar_identificacao.py
+
+      - name: 15. Publicar resumo dos logs no painel do GitHub Actions
         if: always()
         run: |
           for log_file in \
@@ -107,16 +112,16 @@ jobs:
             fi
           done
 
-      - name: 15. Salvar logs e CSVs da Família 01 no repositório
+      - name: 16. Salvar logs, relatórios, gráficos e CSVs da Família 01
         if: always() && github.event_name != 'pull_request'
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add -f logs/
-          git add dados/01_*.csv
+          git add -f logs/ report/analise_familia_01.md
+          git add dados/01_*.csv dados/resumo_01_*.csv figuras/01_*.png
           if ! git diff --staged --quiet; then
-            git commit -m "chore(familia-01): atualiza logs e dados completos de identificação [skip ci]"
+            git commit -m "chore(familia-01): atualiza dados completos, análise PRISMA e figuras [skip ci]"
             git push
           else
-            echo "Nenhuma alteração detectada nos logs ou dados da Família 01."
+            echo "Nenhuma alteração detectada nos artefatos da Família 01."
           fi
