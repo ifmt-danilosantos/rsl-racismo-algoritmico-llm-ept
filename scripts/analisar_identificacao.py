@@ -268,6 +268,111 @@ def calcular_rendimento_strings(dados: dict[str, pd.DataFrame]) -> tuple[pd.Data
     }
     return tabela[colunas_ordem].sort_values(by="registros_unicos_primarios", ascending=False), stats_strings
 
+def analisar_strings_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """
+    Cruza String de Busca x Base de Busca na base completa (01_identificacao_completa.csv),
+    calculando atribuição primária e alcance total por par (Base, String).
+    """
+    df_bruta = dados["bruta"]
+    df_comp = dados["completa"]
+    df_bases = dados["bases"]
+    df_strings = dados["strings"]
+
+    col_bb = detectar_coluna(df_bruta, ["id_base", "base_busca", "base", "fonte"], obrigatoria=False)
+    col_sb = detectar_coluna(df_bruta, ["id_string", "string_busca", "codigo_string"], obrigatoria=False)
+    col_bc = detectar_coluna(df_comp, ["id_base", "base_busca", "base", "fonte"], obrigatoria=False)
+    col_sc = detectar_coluna(df_comp, ["id_string", "string_busca", "codigo_string"], obrigatoria=False)
+
+    if not (col_bb and col_sb and col_bc and col_sc):
+        return pd.DataFrame()
+
+    # 1. Contagem bruta por par (id_base, id_string)
+    bruta_pares = df_bruta.groupby([col_bb, col_sb]).size().rename("registros_brutos")
+
+    # 2. Atribuição primária e alcance total na base completa
+    cont_primario: Counter[tuple[str, str]] = Counter()
+    cont_alcance: Counter[tuple[str, str]] = Counter()
+
+    for _, row in df_comp.iterrows():
+        bases_tokens = list(dict.fromkeys(
+            t.strip() for t in re.split(r"[;|,]", str(row[col_bc])) if t.strip()
+        ))
+        strings_tokens = list(dict.fromkeys(
+            t.strip() for t in re.split(r"[;|,]", str(row[col_sc])) if t.strip()
+        ))
+        if not bases_tokens or not strings_tokens:
+            continue
+
+        # Par primário (primeira base x primeira string da linha)
+        cont_primario[(bases_tokens[0], strings_tokens[0])] += 1
+
+        # Alcance total (todas as combinações presentes na obra única)
+        for b_id in bases_tokens:
+            for s_id in strings_tokens:
+                cont_alcance[(b_id, s_id)] += 1
+
+    idx_todos = sorted(set(bruta_pares.index) | set(cont_primario.keys()) | set(cont_alcance.keys()))
+    if not idx_todos:
+        return pd.DataFrame()
+
+    linhas = []
+    total_comp = max(len(df_comp), 1)
+    for b_id, s_id in idx_todos:
+        brutos = int(bruta_pares.get((b_id, s_id), 0))
+        prim = int(cont_primario.get((b_id, s_id), 0))
+        alc = int(cont_alcance.get((b_id, s_id), 0))
+        linhas.append({
+            "id_base": b_id,
+            "id_string": s_id,
+            "registros_brutos": brutos,
+            "registros_unicos_primarios": prim,
+            "participacao_primaria_pct": round((prim / total_comp) * 100, 2),
+            "alcance_total_unicos": alc,
+            "alcance_corpus_pct": round((alc / total_comp) * 100, 2),
+        })
+
+    tabela = pd.DataFrame(linhas)
+
+    # Enriquecer com nomes legíveis de base e string
+    col_id_b = detectar_coluna(df_bases, ["id_base", "codigo", "id"], obrigatoria=False)
+    col_nome_b = detectar_coluna(df_bases, ["nome_base", "base", "nome", "descricao"], obrigatoria=False)
+    if col_id_b and col_nome_b:
+        ref_b = df_bases[[col_id_b, col_nome_b]].drop_duplicates().rename(
+            columns={col_id_b: "id_base", col_nome_b: "nome_base"}
+        )
+        tabela = tabela.merge(ref_b, on="id_base", how="left")
+        tabela["nome_base"] = tabela["nome_base"].fillna(tabela["id_base"])
+    else:
+        tabela["nome_base"] = tabela["id_base"]
+
+    col_id_s = detectar_coluna(df_strings, ["id_string", "codigo", "id"], obrigatoria=False)
+    col_desc_s = detectar_coluna(df_strings, ["eixo", "descricao", "objetivo", "nome"], obrigatoria=False)
+    if col_id_s and col_desc_s:
+        ref_s = df_strings[[col_id_s, col_desc_s]].drop_duplicates().rename(
+            columns={col_id_s: "id_string", col_desc_s: "descricao_string"}
+        )
+        tabela = tabela.merge(ref_s, on="id_string", how="left")
+        tabela["descricao_string"] = tabela["descricao_string"].fillna(tabela["id_string"])
+    else:
+        tabela["descricao_string"] = tabela["id_string"]
+
+    colunas_ordem = [
+        "id_base",
+        "nome_base",
+        "id_string",
+        "descricao_string",
+        "registros_brutos",
+        "registros_unicos_primarios",
+        "participacao_primaria_pct",
+        "alcance_total_unicos",
+        "alcance_corpus_pct",
+    ]
+    return tabela[colunas_ordem].sort_values(
+        by=["id_base", "alcance_total_unicos", "registros_brutos"],
+        ascending=[True, False, False],
+    )
+
+
 def calcular_completude(df_bruta: pd.DataFrame, df_comp: pd.DataFrame) -> pd.DataFrame:
     campos_candidatos = [
         "doi",
