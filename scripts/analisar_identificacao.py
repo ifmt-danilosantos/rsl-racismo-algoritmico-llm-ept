@@ -26,6 +26,8 @@ Saídas:
   - dados/resumo_01_veiculos_por_string.csv
   - dados/resumo_01_veiculos_por_base.csv
   - dados/resumo_01_doi_url_por_string.csv
+  - dados/resumo_01_doi_url_por_base.csv
+  - figuras/01_doi_url_por_base.png
   - figuras/01_doi_url_por_string.png
   - figuras/01_veiculos_por_base.png
   - figuras/01_veiculos_por_string.png
@@ -341,6 +343,88 @@ def calcular_rendimento_strings(dados: dict[str, pd.DataFrame]) -> tuple[pd.Data
         "taxa_sobreposicao_pct": round((obras_multi_string / total_comp) * 100, 2),
     }
     return tabela[colunas_ordem].sort_values(by="registros_unicos_primarios", ascending=False), stats_strings
+
+
+def analisar_doi_url_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """
+    Cruza Disponibilidade de DOI e URL x Base de Busca na base completa (01_identificacao_completa.csv),
+    calculando cobertura percentual dentro do alcance de cada base.
+    """
+    df_comp = dados["completa"]
+    df_bases = dados["bases"]
+
+    col_bc = detectar_coluna(df_comp, ["id_base", "base_busca", "base", "fonte"], obrigatoria=False)
+    if not col_bc or ("doi" not in df_comp.columns and "url" not in df_comp.columns):
+        return pd.DataFrame()
+
+    total_por_base: Counter[str] = Counter()
+    com_doi_por_base: Counter[str] = Counter()
+    com_url_por_base: Counter[str] = Counter()
+    com_doi_ou_url_por_base: Counter[str] = Counter()
+
+    for _, row in df_comp.iterrows():
+        bases_tokens = list(dict.fromkeys(
+            t.strip() for t in re.split(r"[;|,]", str(row[col_bc])) if t.strip()
+        ))
+        if not bases_tokens:
+            continue
+
+        tem_doi = bool(str(row["doi"]).strip()) if "doi" in df_comp.columns else False
+        tem_url = bool(str(row["url"]).strip()) if "url" in df_comp.columns else False
+
+        for b_id in bases_tokens:
+            total_por_base[b_id] += 1
+            if tem_doi:
+                com_doi_por_base[b_id] += 1
+            if tem_url:
+                com_url_por_base[b_id] += 1
+            if tem_doi or tem_url:
+                com_doi_ou_url_por_base[b_id] += 1
+
+    if not total_por_base:
+        return pd.DataFrame()
+
+    linhas = []
+    for b_id, total_b in sorted(total_por_base.items()):
+        qtd_doi = int(com_doi_por_base[b_id])
+        qtd_url = int(com_url_por_base[b_id])
+        qtd_ambos_ou = int(com_doi_ou_url_por_base[b_id])
+        linhas.append({
+            "id_base": b_id,
+            "alcance_total_unicos": int(total_b),
+            "com_doi": qtd_doi,
+            "cobertura_doi_pct": round((qtd_doi / max(total_b, 1)) * 100, 2),
+            "com_url": qtd_url,
+            "cobertura_url_pct": round((qtd_url / max(total_b, 1)) * 100, 2),
+            "com_doi_ou_url": qtd_ambos_ou,
+            "cobertura_doi_ou_url_pct": round((qtd_ambos_ou / max(total_b, 1)) * 100, 2),
+        })
+
+    tabela = pd.DataFrame(linhas)
+
+    col_id_b = detectar_coluna(df_bases, ["id_base", "codigo", "id"], obrigatoria=False)
+    col_nome_b = detectar_coluna(df_bases, ["nome_base", "base", "nome", "descricao"], obrigatoria=False)
+    if col_id_b and col_nome_b:
+        ref_b = df_bases[[col_id_b, col_nome_b]].drop_duplicates().rename(
+            columns={col_id_b: "id_base", col_nome_b: "nome_base"}
+        )
+        tabela = tabela.merge(ref_b, on="id_base", how="left")
+        tabela["nome_base"] = tabela["nome_base"].fillna(tabela["id_base"])
+    else:
+        tabela["nome_base"] = tabela["id_base"]
+
+    colunas_ordem = [
+        "id_base",
+        "nome_base",
+        "alcance_total_unicos",
+        "com_doi",
+        "cobertura_doi_pct",
+        "com_url",
+        "cobertura_url_pct",
+        "com_doi_ou_url",
+        "cobertura_doi_ou_url_pct",
+    ]
+    return tabela[colunas_ordem].sort_values(by="alcance_total_unicos", ascending=False)
 
 
 def analisar_doi_url_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
@@ -1425,6 +1509,60 @@ def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
     resumo["participacao_pct"] = ((resumo["ocorrencias"] / max(len(df_dedup), 1)) * 100).round(2)
     return resumo
 
+def plotar_doi_url_por_base(df_doi_base: pd.DataFrame) -> None:
+    if df_doi_base.empty:
+        return
+
+    df_plot = df_doi_base.sort_values("alcance_total_unicos", ascending=True)
+    fig, ax = plt.subplots(figsize=(9.2, max(4.2, len(df_plot) * 0.75)))
+
+    y = list(range(len(df_plot)))
+    altura = 0.36
+
+    ax.barh(
+        [i + altura / 2 for i in y],
+        df_plot["cobertura_doi_pct"],
+        height=altura,
+        color="#1F4E78",
+        label="Cobertura DOI (%)",
+    )
+    ax.barh(
+        [i - altura / 2 for i in y],
+        df_plot["cobertura_url_pct"],
+        height=altura,
+        color="#2E8B57",
+        label="Cobertura URL (%)",
+    )
+
+    ax.set_yticks(y)
+    ax.set_yticklabels(df_plot["nome_base"])
+    ax.set_xlabel("Percentual de Obras da Base (%)")
+    ax.set_xlim(0, 118)
+    ax.set_title("Disponibilidade de DOI e URL por Base de Busca (Base Completa)")
+    ax.legend(frameon=False, loc="lower right")
+    ax.grid(axis="x", linestyle="--", alpha=0.4)
+
+    for idx, (_, row) in enumerate(df_plot.iterrows()):
+        ax.text(
+            row["cobertura_doi_pct"] + 1.0,
+            idx + altura / 2,
+            f"{row['cobertura_doi_pct']}% ({int(row['com_doi'])}/{int(row['alcance_total_unicos'])})",
+            va="center",
+            fontsize=8.0,
+        )
+        ax.text(
+            row["cobertura_url_pct"] + 1.0,
+            idx - altura / 2,
+            f"{row['cobertura_url_pct']}% ({int(row['com_url'])}/{int(row['alcance_total_unicos'])})",
+            va="center",
+            fontsize=8.0,
+        )
+
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_doi_url_por_base.png")
+    plt.close(fig)
+
+
 def plotar_doi_url_por_string(df_doi_str: pd.DataFrame) -> None:
     if df_doi_str.empty:
         return
@@ -2015,7 +2153,8 @@ def gerar_relatorio_markdown(
     df_ano_base: pd.DataFrame,
     df_veic_str: pd.DataFrame,
     df_veic_base: pd.DataFrame,
-    df_doi_str: pd.DataFrame
+    df_doi_str: pd.DataFrame,
+    df_doi_base: pd.DataFrame
 ) -> None:
     total_bruto = len(df_bruta)
     total_unico = len(df_comp)
@@ -2084,6 +2223,13 @@ def gerar_relatorio_markdown(
         linhas.extend([
             "### 2.2.1 Disponibilidade de DOI e URL por String de Busca (Base Completa)",
             df_doi_str.to_markdown(index=False),
+            "",
+        ])
+
+    if not df_doi_base.empty:
+        linhas.extend([
+            "### 2.2.2 Disponibilidade de DOI e URL por Base de Busca (Base Completa)",
+            df_doi_base.to_markdown(index=False),
             "",
         ])
 
@@ -2208,6 +2354,8 @@ def gerar_relatorio_markdown(
         "- `dados/resumo_01_veiculos_por_string.csv`",
         "- `dados/resumo_01_veiculos_por_base.csv`",
         "- `dados/resumo_01_doi_url_por_string.csv`",
+        "- `dados/resumo_01_doi_url_por_base.csv`",
+        "- `figuras/01_doi_url_por_base.png`",
         "- `figuras/01_doi_url_por_string.png`",
         "- `figuras/01_veiculos_por_base.png`",
         "- `figuras/01_veiculos_por_string.png`",
@@ -2252,6 +2400,7 @@ def main() -> None:
     df_veic_str = analisar_veiculos_por_string(dados, top_n_veiculos=15)
     df_veic_base = analisar_veiculos_por_base(dados, top_n_veiculos=15)
     df_doi_str = analisar_doi_url_por_string(dados)
+    df_doi_base = analisar_doi_url_por_base(dados)
   
     df_bases.to_csv(DATA_DIR / "resumo_01_prisma_bases.csv", index=False)
     if not df_strings.empty:
@@ -2280,6 +2429,8 @@ def main() -> None:
       df_veic_base.to_csv(DATA_DIR / "resumo_01_veiculos_por_base.csv", index=False)
     if not df_doi_str.empty:
       df_doi_str.to_csv(DATA_DIR / "resumo_01_doi_url_por_string.csv", index=False)
+    if not df_doi_base.empty:
+      df_doi_base.to_csv(DATA_DIR / "resumo_01_doi_url_por_base.csv", index=False)
 
     plotar_prisma_bases(df_bases)
     plotar_rendimento_strings(df_strings)
@@ -2298,6 +2449,7 @@ def main() -> None:
     plotar_veiculos_por_string(df_veic_str)
     plotar_veiculos_por_base(df_veic_base)
     plotar_doi_url_por_string(df_doi_str)
+    plotar_doi_url_por_base(df_doi_base)
 
     gerar_relatorio_markdown(
         df_bruta=dados["bruta"],
@@ -2328,6 +2480,7 @@ def main() -> None:
         df_veic_str=df_veic_str,
         df_veic_base=df_veic_base,
         df_doi_str=df_doi_str,
+        df_doi_base=df_doi_base,
     )
     print("Análise da Família 01 concluída: report/analise_familia_01.md")
 
