@@ -18,6 +18,8 @@ Saídas:
   - figuras/01_rendimento_strings.png
   - figuras/01_evolucao_temporal.png
   - figuras/01_completude_enriquecimento.png
+  - figuras/01_acesso_aberto.png
+  - figuras/01_resolucao_links_doi.png
   - figuras/01_top_palavras_chave.png
 """
 
@@ -46,126 +48,6 @@ plt.rcParams.update({
     "axes.linewidth": 0.8,
     "figure.dpi": 300,
 })
-
-
-def analisar_acesso_aberto(df_comp: pd.DataFrame) -> pd.DataFrame:
-    """Classifica o status de acesso (Aberto vs. Restrito/Paywall) a partir das colunas enriquecidas."""
-    col_oa = detectar_coluna(
-        df_comp,
-        ["acesso_aberto", "open_access", "is_oa", "oa_status", "tipo_acesso", "acesso"],
-        obrigatoria=False,
-    )
-    if not col_oa:
-        return pd.DataFrame()
-
-    def padronizar_oa(valor: str) -> str:
-        v = valor.strip().lower()
-        if v in {"true", "sim", "yes", "1", "open", "aberto", "gold", "green", "hybrid", "bronze", "diamond"}:
-            return f"Acesso Aberto ({v})" if v in {"gold", "green", "hybrid", "bronze", "diamond"} else "Acesso Aberto"
-        if v in {"false", "nao", "não", "no", "0", "closed", "paywall", "restrito", "fechado"}:
-            return "Restrito / Paywall"
-        return "Não identificado"
-
-    serie = df_comp[col_oa].apply(padronizar_oa)
-    resumo = serie.value_counts().reset_index()
-    resumo.columns = ["status_acesso", "registros"]
-    resumo["participacao_pct"] = ((resumo["registros"] / max(len(df_comp), 1)) * 100).round(2)
-    return resumo
-
-
-def analisar_resolucao_links_doi(df_comp: pd.DataFrame) -> pd.DataFrame:
-    """Audita a resolução de DOIs e acessibilidade HTTP dos URLs na base completa."""
-    total = max(len(df_comp), 1)
-    linhas = []
-
-    if "doi" in df_comp.columns:
-        com_doi = df_comp["doi"].str.strip().ne("").sum()
-        linhas.append({
-            "indicador": "Registros com DOI válido/preenchido",
-            "registros": int(com_doi),
-            "participacao_pct": round((com_doi / total) * 100, 2),
-        })
-
-    col_status_link = detectar_coluna(
-        df_comp,
-        ["status_link", "http_status", "link_valido", "acessivel", "url_status", "status_url"],
-        obrigatoria=False,
-    )
-    if col_status_link:
-        serie_link = df_comp[col_status_link].str.strip().replace("", "Não verificado")
-        for categoria, qtd in serie_link.value_counts().items():
-            linhas.append({
-                "indicador": f"Status Link: {categoria}",
-                "registros": int(qtd),
-                "participacao_pct": round((qtd / total) * 100, 2),
-            })
-    elif "url" in df_comp.columns:
-        com_url = df_comp["url"].str.strip().ne("").sum()
-        linhas.append({
-            "indicador": "Registros com URL preenchida",
-            "registros": int(com_url),
-            "participacao_pct": round((com_url / total) * 100, 2),
-        })
-
-    return pd.DataFrame(linhas)
-
-
-def plotar_acesso_aberto(df_oa: pd.DataFrame) -> None:
-    if df_oa.empty:
-        return
-    df_plot = df_oa.sort_values("registros", ascending=True)
-    fig, ax = plt.subplots(figsize=(8.2, 4.0))
-
-    cores = [
-        "#2E8B57" if "Aberto" in s else ("#C0392B" if "Paywall" in s else "#95A5A6")
-        for s in df_plot["status_acesso"]
-    ]
-    bars = ax.barh(df_plot["status_acesso"], df_plot["registros"], color=cores, height=0.55)
-    ax.set_xlabel("Quantidade de Registros")
-    ax.set_title("Disponibilidade do Texto Completo: Acesso Aberto vs. Paywall")
-    ax.grid(axis="x", linestyle="--", alpha=0.4)
-
-    for bar, (_, row) in zip(bars, df_plot.iterrows()):
-        w = bar.get_width()
-        ax.text(
-            w + 1.0,
-            bar.get_y() + bar.get_height() / 2,
-            f"{int(w)} ({row['participacao_pct']}%)",
-            va="center",
-            fontsize=8.5,
-        )
-
-    ax.set_xlim(0, max(df_plot["registros"].max(), 1) * 1.22)
-    plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_acesso_aberto.png")
-    plt.close(fig)
-
-
-def plotar_resolucao_links_doi(df_links: pd.DataFrame) -> None:
-    if df_links.empty:
-        return
-    df_plot = df_links.iloc[::-1]
-    fig, ax = plt.subplots(figsize=(8.8, 4.2))
-
-    bars = ax.barh(df_plot["indicador"], df_plot["participacao_pct"], color="#2874A6", height=0.55)
-    ax.set_xlabel("Percentual do Corpus (%)")
-    ax.set_xlim(0, 115)
-    ax.set_title("Auditoria de Identificadores Digitais (DOI) e Resolução de Links")
-    ax.grid(axis="x", linestyle="--", alpha=0.4)
-
-    for bar, (_, row) in zip(bars, df_plot.iterrows()):
-        w = bar.get_width()
-        ax.text(
-            w + 1.2,
-            bar.get_y() + bar.get_height() / 2,
-            f"{row['participacao_pct']}% ({row['registros']})",
-            va="center",
-            fontsize=8.5,
-        )
-
-    plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_resolucao_links_doi.png")
-    plt.close(fig)
 
 
 def resolver_caminhos() -> dict[str, Path]:
@@ -354,6 +236,68 @@ def calcular_completude(df_bruta: pd.DataFrame, df_comp: pd.DataFrame) -> pd.Dat
     return pd.DataFrame(linhas)
 
 
+def analisar_acesso_aberto(df_comp: pd.DataFrame) -> pd.DataFrame:
+    """Classifica o status de acesso (Aberto vs. Restrito/Paywall) a partir das colunas enriquecidas."""
+    col_oa = detectar_coluna(
+        df_comp,
+        ["acesso_aberto", "open_access", "is_oa", "oa_status", "tipo_acesso", "acesso"],
+        obrigatoria=False,
+    )
+    if not col_oa:
+        return pd.DataFrame()
+
+    def padronizar_oa(valor: str) -> str:
+        v = valor.strip().lower()
+        if v in {"true", "sim", "yes", "1", "open", "aberto", "gold", "green", "hybrid", "bronze", "diamond"}:
+            return f"Acesso Aberto ({v})" if v in {"gold", "green", "hybrid", "bronze", "diamond"} else "Acesso Aberto"
+        if v in {"false", "nao", "não", "no", "0", "closed", "paywall", "restrito", "fechado"}:
+            return "Restrito / Paywall"
+        return "Não identificado"
+
+    serie = df_comp[col_oa].apply(padronizar_oa)
+    resumo = serie.value_counts().reset_index()
+    resumo.columns = ["status_acesso", "registros"]
+    resumo["participacao_pct"] = ((resumo["registros"] / max(len(df_comp), 1)) * 100).round(2)
+    return resumo
+
+
+def analisar_resolucao_links_doi(df_comp: pd.DataFrame) -> pd.DataFrame:
+    """Audita a resolução de DOIs e acessibilidade HTTP dos URLs na base completa."""
+    total = max(len(df_comp), 1)
+    linhas = []
+
+    if "doi" in df_comp.columns:
+        com_doi = df_comp["doi"].str.strip().ne("").sum()
+        linhas.append({
+            "indicador": "Registros com DOI válido/preenchido",
+            "registros": int(com_doi),
+            "participacao_pct": round((com_doi / total) * 100, 2),
+        })
+
+    col_status_link = detectar_coluna(
+        df_comp,
+        ["status_link", "http_status", "link_valido", "acessivel", "url_status", "status_url"],
+        obrigatoria=False,
+    )
+    if col_status_link:
+        serie_link = df_comp[col_status_link].str.strip().replace("", "Não verificado")
+        for categoria, qtd in serie_link.value_counts().items():
+            linhas.append({
+                "indicador": f"Status Link: {categoria}",
+                "registros": int(qtd),
+                "participacao_pct": round((qtd / total) * 100, 2),
+            })
+    elif "url" in df_comp.columns:
+        com_url = df_comp["url"].str.strip().ne("").sum()
+        linhas.append({
+            "indicador": "Registros com URL preenchida",
+            "registros": int(com_url),
+            "participacao_pct": round((com_url / total) * 100, 2),
+        })
+
+    return pd.DataFrame(linhas)
+
+
 def resumir_distribuicao_categorica(df_comp: pd.DataFrame, candidatas: list[str], top_n: int = 10) -> pd.DataFrame:
     col = detectar_coluna(df_comp, candidatas, obrigatoria=False)
     if not col:
@@ -525,6 +469,64 @@ def plotar_completude(df_comp_stats: pd.DataFrame) -> None:
     plt.close(fig)
 
 
+def plotar_acesso_aberto(df_oa: pd.DataFrame) -> None:
+    if df_oa.empty:
+        return
+    df_plot = df_oa.sort_values("registros", ascending=True)
+    fig, ax = plt.subplots(figsize=(8.2, 4.0))
+
+    cores = [
+        "#2E8B57" if "Aberto" in s else ("#C0392B" if "Paywall" in s else "#95A5A6")
+        for s in df_plot["status_acesso"]
+    ]
+    bars = ax.barh(df_plot["status_acesso"], df_plot["registros"], color=cores, height=0.55)
+    ax.set_xlabel("Quantidade de Registros")
+    ax.set_title("Disponibilidade do Texto Completo: Acesso Aberto vs. Paywall")
+    ax.grid(axis="x", linestyle="--", alpha=0.4)
+
+    for bar, (_, row) in zip(bars, df_plot.iterrows()):
+        w = bar.get_width()
+        ax.text(
+            w + 1.0,
+            bar.get_y() + bar.get_height() / 2,
+            f"{int(w)} ({row['participacao_pct']}%)",
+            va="center",
+            fontsize=8.5,
+        )
+
+    ax.set_xlim(0, max(df_plot["registros"].max(), 1) * 1.22)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_acesso_aberto.png")
+    plt.close(fig)
+
+
+def plotar_resolucao_links_doi(df_links: pd.DataFrame) -> None:
+    if df_links.empty:
+        return
+    df_plot = df_links.iloc[::-1]
+    fig, ax = plt.subplots(figsize=(8.8, 4.2))
+
+    bars = ax.barh(df_plot["indicador"], df_plot["participacao_pct"], color="#2874A6", height=0.55)
+    ax.set_xlabel("Percentual do Corpus (%)")
+    ax.set_xlim(0, 115)
+    ax.set_title("Auditoria de Identificadores Digitais (DOI) e Resolução de Links")
+    ax.grid(axis="x", linestyle="--", alpha=0.4)
+
+    for bar, (_, row) in zip(bars, df_plot.iterrows()):
+        w = bar.get_width()
+        ax.text(
+            w + 1.2,
+            bar.get_y() + bar.get_height() / 2,
+            f"{row['participacao_pct']}% ({row['registros']})",
+            va="center",
+            fontsize=8.5,
+        )
+
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_resolucao_links_doi.png")
+    plt.close(fig)
+
+
 def plotar_palavras_chave(df_kw: pd.DataFrame) -> None:
     if df_kw.empty:
         return
@@ -546,6 +548,8 @@ def gerar_relatorio_markdown(
     df_strings: pd.DataFrame,
     df_dedup_resumo: pd.DataFrame,
     df_completude: pd.DataFrame,
+    df_oa: pd.DataFrame,
+    df_links: pd.DataFrame,
     df_tempo: pd.DataFrame,
     df_idiomas: pd.DataFrame,
     df_tipos: pd.DataFrame,
@@ -585,9 +589,26 @@ def gerar_relatorio_markdown(
         ])
 
     linhas.extend([
-        "## 2. Auditoria de Completude dos Metadados (Pré vs. Pós-Enriquecimento)",
+        "## 2. Auditoria de Completude e Acessibilidade (Pré vs. Pós-Enriquecimento)",
         df_completude.to_markdown(index=False),
         "",
+    ])
+
+    if not df_oa.empty:
+        linhas.extend([
+            "### 2.1 Disponibilidade (Acesso Aberto vs. Paywall)",
+            df_oa.to_markdown(index=False),
+            "",
+        ])
+
+    if not df_links.empty:
+        linhas.extend([
+            "### 2.2 Resolução de DOIs e Acessibilidade HTTP",
+            df_links.to_markdown(index=False),
+            "",
+        ])
+
+    linhas.extend([
         "## 3. Perfil Bibliométrico Descritivo do Corpus Identificado",
         "",
         "### 3.1 Distribuição Temporal",
@@ -616,20 +637,6 @@ def gerar_relatorio_markdown(
             "",
         ])
 
-    if not df_oa.empty:
-        linhas.extend([
-            "### 2.1 Disponibilidade (Acesso Aberto vs. Paywall)",
-            df_oa.to_markdown(index=False),
-            "",
-        ])
-
-    if not df_links.empty:
-        linhas.extend([
-            "### 2.2 Resolução de DOIs e Acessibilidade HTTP",
-            df_links.to_markdown(index=False),
-            "",
-        ])
-
     linhas.extend([
         "### 3.5 Top 20 Palavras-Chave / Descritores",
         df_kw.to_markdown(index=False) if not df_kw.empty else "_Sem palavras-chave disponíveis._",
@@ -641,6 +648,8 @@ def gerar_relatorio_markdown(
         "- `figuras/01_rendimento_strings.png`",
         "- `figuras/01_evolucao_temporal.png`",
         "- `figuras/01_completude_enriquecimento.png`",
+        "- `figuras/01_acesso_aberto.png`",
+        "- `figuras/01_resolucao_links_doi.png`",
         "- `figuras/01_top_palavras_chave.png`",
     ])
 
@@ -654,6 +663,8 @@ def main() -> None:
     df_strings = calcular_rendimento_strings(dados)
     df_dedup_resumo = auditar_deduplicacao_log(dados["dedup"])
     df_completude = calcular_completude(dados["bruta"], dados["completa"])
+    df_oa = analisar_acesso_aberto(dados["completa"])
+    df_links = analisar_resolucao_links_doi(dados["completa"])
     df_idiomas = resumir_distribuicao_categorica(dados["completa"], ["idioma", "language"], top_n=10)
     df_tipos = resumir_distribuicao_categorica(dados["completa"], ["tipo_documento", "tipo", "type"], top_n=10)
     df_periodicos = resumir_distribuicao_categorica(
@@ -669,13 +680,9 @@ def main() -> None:
     plotar_rendimento_strings(df_strings)
     df_tempo = plotar_evolucao_temporal(dados["completa"])
     plotar_completude(df_completude)
-    plotar_palavras_chave(df_kw)
-
-    df_oa = analisar_acesso_aberto(dados["completa"])
-    df_links = analisar_resolucao_links_doi(dados["completa"])
-
     plotar_acesso_aberto(df_oa)
     plotar_resolucao_links_doi(df_links)
+    plotar_palavras_chave(df_kw)
 
     gerar_relatorio_markdown(
         df_bruta=dados["bruta"],
@@ -684,6 +691,8 @@ def main() -> None:
         df_strings=df_strings,
         df_dedup_resumo=df_dedup_resumo,
         df_completude=df_completude,
+        df_oa=df_oa,
+        df_links=df_links,
         df_tempo=df_tempo,
         df_idiomas=df_idiomas,
         df_tipos=df_tipos,
