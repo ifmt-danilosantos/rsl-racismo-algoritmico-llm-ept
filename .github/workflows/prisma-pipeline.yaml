@@ -8,13 +8,23 @@ on:
       - 'dados/**'
       - 'scripts/**'
       - 'protocolo/**'
+      - 'datapackage.json'
       - 'requirements.txt'
+      - '.github/workflows/prisma-pipeline.yaml'
   pull_request:
     paths:
       - 'dados/**'
       - 'scripts/**'
       - 'protocolo/**'
+      - 'datapackage.json'
+      - 'requirements.txt'
   workflow_dispatch:
+    inputs:
+      forcar_reconsulta:
+        description: 'Ignorar cache negativo e reconsultar APIs (true/false)'
+        required: false
+        default: 'false'
+        type: boolean
 
 permissions:
   contents: write
@@ -39,67 +49,87 @@ jobs:
       - name: Instalar dependencias
         run: pip install -r requirements.txt
 
-      - name: 1. Portao de entrada - Auditoria inicial dos CSVs
+      - name: 1. Deduplicar identificacao bruta (PRISMA Identificacao)
+        id: deduplicacao_bruta
+        run: python scripts/deduplicar_identificacao.py
+
+      - name: 2. Portao de entrada - Auditoria inicial dos CSVs
         id: auditoria_inicial
+        if: steps.deduplicacao_bruta.outcome == 'success'
         run: python scripts/validar_dados.py
 
-      - name: 2. Normalizar e padronizar arquivos CSV
+      - name: 3. Normalizar e padronizar arquivos CSV
         if: steps.auditoria_inicial.outcome == 'success'
         run: python scripts/normalizar_csv.py
 
-      - name: 3. Verificar disponibilidade de links e DOIs
+      - name: 4. Verificar disponibilidade de links e DOIs
         if: steps.auditoria_inicial.outcome == 'success'
         run: python scripts/verificar_links.py
 
-      - name: 4. Enriquecer metadados faltantes (Crossref, OpenAlex, S2, CORE)
+      - name: 5. Enriquecer metadados faltantes (Crossref, OpenAlex, S2, CORE)
         if: steps.auditoria_inicial.outcome == 'success'
         env:
           EMAIL_CONTATO: ${{ secrets.EMAIL_CONTATO }}
           CORE_API_KEY: ${{ secrets.CORE_API_KEY }}
-        run: python scripts/enriquecer_metadados.py
+        run: |
+          if [ "${{ inputs.forcar_reconsulta }}" == "true" ]; then
+            python scripts/enriquecer_metadados.py --forcar-reconsulta
+          else
+            python scripts/enriquecer_metadados.py
+          fi
 
-      - name: 5. Extrair resumos e palavras-chave (01_identificacao_completa.csv)
+      - name: 6. Extrair resumos e palavras-chave (01_identificacao_completa.csv)
         if: steps.auditoria_inicial.outcome == 'success'
         env:
           EMAIL_CONTATO: ${{ secrets.EMAIL_CONTATO }}
-        run: python scripts/extrair_resumos_palavras_chave.py
+        run: |
+          if [ "${{ inputs.forcar_reconsulta }}" == "true" ]; then
+            python scripts/extrair_resumos_palavras_chave.py --forcar-reconsulta
+          else
+            python scripts/extrair_resumos_palavras_chave.py
+          fi
 
-      - name: 6. Auditar falsos positivos (Titulo x Resumo)
+      - name: 7. Auditar falsos positivos (Titulo x Resumo)
         if: steps.auditoria_inicial.outcome == 'success'
         run: python scripts/auditar_falsos_positivos.py
 
-      - name: 7. Detectar duplicatas no corpus (PRISMA Identificacao)
+      - name: 8. Auditar duplicatas remanescentes no corpus (PRISMA Pos-Enriquecimento)
         if: steps.auditoria_inicial.outcome == 'success'
         run: python scripts/deduplicar_corpus.py
 
-      - name: 8. Sincronizar metadados enriquecidos para tabelas 02 e 03
+      - name: 9. Sincronizar metadados enriquecidos para tabelas 02 e 03
         if: steps.auditoria_inicial.outcome == 'success'
         run: python scripts/sincronizar_metadados_derivados.py
 
-      - name: 9. Portao de saida - Revalidacao final pos-enriquecimento
+      - name: 10. Portao de saida - Revalidacao final pos-enriquecimento
         id: revalidacao_final
         if: steps.auditoria_inicial.outcome == 'success'
         run: python scripts/validar_dados.py --pos-enriquecimento
 
-      - name: 10. Validar Pacote de Dados FAIR (Frictionless)
+      - name: 11. Validar Pacote de Dados FAIR (Frictionless)
+        id: validacao_frictionless
+        if: steps.revalidacao_final.outcome == 'success'
         run: |
-          frictionless validate datapackage.json --json > logs/relatorio_frictionless.json || { 
-          echo "Falha na validação Frictionless:" frictionless validate datapackage.json 
-          exit 1
-          }
+          mkdir -p logs
+          if ! frictionless validate datapackage.json --json > logs/relatorio_frictionless.json; then
+            echo "Falha na validação Frictionless:"
+            frictionless validate datapackage.json
+            exit 1
+          fi
 
-      - name: 11. Gerar graficos em alta resolucao (300 DPI)
+      - name: 12. Gerar graficos em alta resolucao (300 DPI)
         if: steps.revalidacao_final.outcome == 'success'
         run: python scripts/gerar_graficos.py
 
-      - name: 12. Gerar arquivo BibTeX (corpus_final.bib)
+      - name: 13. Gerar arquivo BibTeX (corpus_final.bib)
         if: steps.revalidacao_final.outcome == 'success'
         run: python scripts/gerar_bibtex.py
 
-      - name: 13. Publicar resumo dos logs no painel do GitHub Actions
+      - name: 14. Publicar resumo dos logs no painel do GitHub Actions
         if: always()
         run: |
           for log_file in \
+            logs/relatorio_deduplicacao_prisma.md \
             logs/relatorio_validacao.md \
             logs/relatorio_normalizacao.md \
             logs/relatorio_links.md \
@@ -109,18 +139,19 @@ jobs:
             logs/relatorio_duplicatas.md \
             logs/relatorio_sincronizacao.md; do
             if [ -f "$log_file" ]; then
-              cat "$log_file" >> $GITHUB_STEP_SUMMARY
-              echo -e "\n---\n" >> $GITHUB_STEP_SUMMARY
+              cat "$log_file" >> "$GITHUB_STEP_SUMMARY"
+              echo -e "\n---\n" >> "$GITHUB_STEP_SUMMARY"
             fi
           done
 
-      - name: 14. Salvar logs, CSVs atualizados e artefatos no repositorio
+      - name: 15. Salvar logs, CSVs atualizados e artefatos no repositorio
         if: always() && github.event_name != 'pull_request'
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           git add -f logs/
           git add dados/ figuras/
+          git add -f *.bib 2>/dev/null || true
           if ! git diff --staged --quiet; then
             git commit -m "chore: atualiza logs, dados completos e artefatos PRISMA [skip ci]"
             git push
