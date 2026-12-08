@@ -20,6 +20,7 @@ Saídas:
   - dados/resumo_01_strings_por_base.csv
   - dados/resumo_01_palavras_titulos.csv
   - dados/resumo_01_palavras_resumos.csv
+  - dados/resumo_01_autores_multiplas_obras.csv
   - figuras/01_top_palavras_resumos.png
   - figuras/01_top_palavras_titulos.png
   - figuras/01_strings_por_base.png,
@@ -623,22 +624,29 @@ def analisar_acesso_aberto(df_comp: pd.DataFrame) -> pd.DataFrame:
     return resumo
 
 
-def analisar_autores_recorrentes(df_comp: pd.DataFrame, top_n: int = 15) -> tuple[pd.DataFrame, dict[str, float | int]]:
+def analisar_autores_recorrentes(
+    df_comp: pd.DataFrame, top_n: int = 15
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, float | int]]:
     """
-    Extrai e contabiliza os autores mais recorrentes em 01_identificacao_completa.csv,
-    lidando com separadores ';' ou ',' e calculando métricas de coautoria e dispersão.
+    Extrai e contabiliza os autores em 01_identificacao_completa.csv, retornando:
+      1. Top N autores mais recorrentes (para ranking e gráfico);
+      2. Todos os autores com múltiplas obras (obras >= 2) e suas respectivas obras;
+      3. Estatísticas agregadas de coautoria e transitoriedade.
     """
     col_autores = detectar_coluna(
         df_comp, ["autores", "authors", "autor", "author", "criadores"], obrigatoria=False
     )
     if not col_autores:
-        return pd.DataFrame(), {}
+        return pd.DataFrame(), pd.DataFrame(), {}
 
     col_ano = detectar_coluna(df_comp, ["ano", "year", "ano_publicacao"], obrigatoria=False)
+    col_titulo = detectar_coluna(df_comp, ["titulo", "title", "nome_obra"], obrigatoria=False)
+    col_id = detectar_coluna(df_comp, ["id_obra", "id_registro", "id", "doi"], obrigatoria=False)
 
     contador: Counter[str] = Counter()
     mapa_nomes: dict[str, Counter[str]] = {}
     anos_por_autor: dict[str, list[int]] = {}
+    obras_por_autor: dict[str, list[str]] = {}
     obras_com_autor = 0
     total_ocorrencias_autoria = 0
 
@@ -663,6 +671,17 @@ def analisar_autores_recorrentes(df_comp: pd.DataFrame, top_n: int = 15) -> tupl
         autores_na_obra: set[str] = set()
         ano_val = pd.to_numeric(row[col_ano], errors="coerce") if col_ano else pd.NA
 
+        titulo_str = str(row[col_titulo]).strip() if col_titulo else ""
+        id_str = str(row[col_id]).strip() if col_id else ""
+        ano_str = f" ({int(ano_val)})" if pd.notna(ano_val) else ""
+        if titulo_str:
+            titulo_curto = (titulo_str[:65] + "...") if len(titulo_str) > 68 else titulo_str
+            ref_obra = f"{titulo_curto}{ano_str}"
+        elif id_str:
+            ref_obra = f"{id_str}{ano_str}"
+        else:
+            ref_obra = f"Registro{ano_str}"
+
         for nome_raw in lista_bruta:
             nome_limpo = re.sub(r"\s+", " ", nome_raw).strip(" ,.;")
             if len(nome_limpo) < 3 or nome_limpo.lower() in {"et al", "et al.", "anon", "anonymous"}:
@@ -675,6 +694,7 @@ def analisar_autores_recorrentes(df_comp: pd.DataFrame, top_n: int = 15) -> tupl
             contador[chave] += 1
             total_ocorrencias_autoria += 1
             mapa_nomes.setdefault(chave, Counter())[nome_limpo] += 1
+            obras_por_autor.setdefault(chave, []).append(ref_obra)
             if pd.notna(ano_val):
                 anos_por_autor.setdefault(chave, []).append(int(ano_val))
 
@@ -683,29 +703,51 @@ def analisar_autores_recorrentes(df_comp: pd.DataFrame, top_n: int = 15) -> tupl
     autores_distintos = len(contador)
 
     if autores_distintos == 0:
-        return pd.DataFrame(), {
+        return pd.DataFrame(), pd.DataFrame(), {
             "obras_com_autor": 0,
             "sem_autor": sem_autor,
             "autores_distintos": 0,
             "media_autores_obra": 0.0,
             "autores_1_obra": 0,
+            "autores_multiplas_obras": 0,
             "taxa_transitoriedade_pct": 0.0,
         }
 
     autores_1_obra = sum(1 for qtd in contador.values() if qtd == 1)
-    linhas = []
+    autores_multiplas = autores_distintos - autores_1_obra
+
+    # 1. Ranking Top N
+    linhas_top = []
     for chave, freq in contador.most_common(top_n):
         nome_oficial = mapa_nomes[chave].most_common(1)[0][0]
         anos = anos_por_autor.get(chave, [])
         periodo = (
             f"{min(anos)}" if len(anos) == 1 or min(anos) == max(anos) else f"{min(anos)}–{max(anos)}"
         ) if anos else "-"
-        linhas.append({
+        linhas_top.append({
             "autor": nome_oficial,
             "obras": freq,
             "participacao_corpus_pct": round((freq / total_corpus) * 100, 2),
             "participacao_obras_validas_pct": round((freq / max(obras_com_autor, 1)) * 100, 2),
             "periodo_atuacao": periodo,
+        })
+
+    # 2. Todos os autores com múltiplas obras (obras >= 2)
+    linhas_multiplas = []
+    for chave, freq in contador.most_common():
+        if freq < 2:
+            break
+        nome_oficial = mapa_nomes[chave].most_common(1)[0][0]
+        anos = anos_por_autor.get(chave, [])
+        periodo = (
+            f"{min(anos)}" if len(anos) == 1 or min(anos) == max(anos) else f"{min(anos)}–{max(anos)}"
+        ) if anos else "-"
+        linhas_multiplas.append({
+            "autor": nome_oficial,
+            "obras": freq,
+            "participacao_corpus_pct": round((freq / total_corpus) * 100, 2),
+            "periodo_atuacao": periodo,
+            "obras_identificadas": " | ".join(obras_por_autor.get(chave, [])),
         })
 
     stats_autores = {
@@ -714,9 +756,10 @@ def analisar_autores_recorrentes(df_comp: pd.DataFrame, top_n: int = 15) -> tupl
         "autores_distintos": autores_distintos,
         "media_autores_obra": round(total_ocorrencias_autoria / max(obras_com_autor, 1), 2),
         "autores_1_obra": autores_1_obra,
+        "autores_multiplas_obras": autores_multiplas,
         "taxa_transitoriedade_pct": round((autores_1_obra / max(autores_distintos, 1)) * 100, 2),
     }
-    return pd.DataFrame(linhas), stats_autores
+    return pd.DataFrame(linhas_top), pd.DataFrame(linhas_multiplas), stats_autores
 
 
 def analisar_resolucao_links_doi(df_comp: pd.DataFrame) -> pd.DataFrame:
@@ -1258,6 +1301,7 @@ def gerar_relatorio_markdown(
     df_str_base: pd.DataFrame,
     df_titulos_kw: pd.DataFrame,
     df_resumos_kw: pd.DataFrame,
+    df_autores_multiplas: pd.DataFrame,
 ) -> None:
     total_bruto = len(df_bruta)
     total_unico = len(df_comp)
@@ -1374,9 +1418,17 @@ def gerar_relatorio_markdown(
             "### 3.5 Autores Mais Recorrentes (Base Completa)",
             f"- **Obras com autoria identificada:** {stats_autores['obras_com_autor']} (sem autor informado: {stats_autores['sem_autor']})",
             f"- **Total de autores distintos:** {stats_autores['autores_distintos']} (média de {stats_autores['media_autores_obra']} autores/obra)",
+            f"- **Autores com múltiplas obras (≥ 2 obras):** {stats_autores['autores_multiplas_obras']}",
             f"- **Autores com apenas 1 obra (índice de transitoriedade):** {stats_autores['autores_1_obra']} ({stats_autores['taxa_transitoriedade_pct']}% dos autores)",
             "",
             df_autores.to_markdown(index=False),
+            "",
+            "### 3.5.1 Autores com Múltiplas Obras no Conjunto de Dados Completo",
+            (
+                df_autores_multiplas.to_markdown(index=False)
+                if not df_autores_multiplas.empty
+                else "_Nenhum autor com 2 ou mais obras identificado na base completa._"
+            ),
             "",
         ])
 
@@ -1397,6 +1449,7 @@ def gerar_relatorio_markdown(
         "- `dados/resumo_01_distribuicao_anual.csv`",
         "- `dados/resumo_01_autores_recorrentes.csv`",
         "- `dados/resumo_01_strings_por_base.csv`",
+        "- `dados/resumo_01_autores_multiplas_obras.csv`",
         "- `figuras/01_strings_por_base.png`",
         "- `dados/resumo_01_palavras_titulos.csv`",
         "- `dados/resumo_01_palavras_resumos.csv`",
@@ -1429,7 +1482,11 @@ def main() -> None:
     df_tipos = resumir_distribuicao_categorica(dados["completa"], ["tipo_documento", "tipo", "type"], top_n=10)
     df_veiculos, stats_veiculos = analisar_veiculos_publicacao(dados["completa"], top_n=15)
     df_tempo, stats_tempo = analisar_distribuicao_anual(dados["completa"])
-    df_autores, stats_autores = analisar_autores_recorrentes(dados["completa"], top_n=15)
+    df_autores, df_autores_multiplas, stats_autores = analisar_autores_recorrentes(dados["completa"], top_n=15)
+    if not df_autores.empty:
+        df_autores.to_csv(DATA_DIR / "resumo_01_autores_recorrentes.csv", index=False)
+    if not df_autores_multiplas.empty:
+        df_autores_multiplas.to_csv(DATA_DIR / "resumo_01_autores_multiplas_obras.csv", index=False)
     df_kw = extrair_top_palavras_chave(dados["completa"], top_n=20)
     df_str_base = analisar_strings_por_base(dados)
     if not df_str_base.empty:
@@ -1479,14 +1536,15 @@ def main() -> None:
         df_tipos=df_tipos,
         df_veiculos=df_veiculos,
         stats_veiculos=stats_veiculos,
-        df_autores=df_autores,
-        stats_autores=stats_autores,
         df_kw=df_kw,
         stats_bases=stats_bases,
         stats_strings=stats_strings,
         df_str_base=df_str_base,
         df_titulos_kw=df_titulos_kw,
         df_resumos_kw=df_resumos_kw,
+        df_autores=df_autores,
+        df_autores_multiplas=df_autores_multiplas,
+        stats_autores=stats_autores,
     )
     print("Análise da Família 01 concluída: report/analise_familia_01.md")
 
