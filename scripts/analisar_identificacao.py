@@ -21,6 +21,8 @@ Saídas:
   - dados/resumo_01_palavras_titulos.csv
   - dados/resumo_01_palavras_resumos.csv
   - dados/resumo_01_autores_multiplas_obras.csv
+  - dados/resumo_01_anos_por_string.csv
+  - figuras/01_anos_por_string.png
   - figuras/01_top_palavras_resumos.png
   - figuras/01_top_palavras_titulos.png
   - figuras/01_strings_por_base.png,
@@ -331,6 +333,104 @@ def calcular_rendimento_strings(dados: dict[str, pd.DataFrame]) -> tuple[pd.Data
         "taxa_sobreposicao_pct": round((obras_multi_string / total_comp) * 100, 2),
     }
     return tabela[colunas_ordem].sort_values(by="registros_unicos_primarios", ascending=False), stats_strings
+
+
+def analisar_anos_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """
+    Cruza Ano de Publicação x String de Busca na base completa (01_identificacao_completa.csv),
+    calculando registros brutos, atribuição primária e alcance total por par (Ano, String).
+    """
+    df_bruta = dados["bruta"]
+    df_comp = dados["completa"]
+    df_strings = dados["strings"]
+
+    col_ab = detectar_coluna(df_bruta, ["ano", "year", "ano_publicacao"], obrigatoria=False)
+    col_sb = detectar_coluna(df_bruta, ["id_string", "string_busca", "codigo_string"], obrigatoria=False)
+    col_ac = detectar_coluna(df_comp, ["ano", "year", "ano_publicacao"], obrigatoria=False)
+    col_sc = detectar_coluna(df_comp, ["id_string", "string_busca", "codigo_string"], obrigatoria=False)
+
+    if not (col_ac and col_sc):
+        return pd.DataFrame()
+
+    # 1. Contagem bruta por par (ano, id_string), se disponível na base bruta
+    bruta_pares: dict[tuple[int, str], int] = {}
+    if col_ab and col_sb:
+        for _, row in df_bruta.iterrows():
+            ano_val = pd.to_numeric(row[col_ab], errors="coerce")
+            s_id = str(row[col_sb]).strip()
+            if pd.notna(ano_val) and 2000 <= int(ano_val) <= 2026 and s_id:
+                chave = (int(ano_val), s_id)
+                bruta_pares[chave] = bruta_pares.get(chave, 0) + 1
+
+    # 2. Atribuição primária e alcance total na base completa
+    cont_primario: Counter[tuple[int, str]] = Counter()
+    cont_alcance: Counter[tuple[int, str]] = Counter()
+
+    for _, row in df_comp.iterrows():
+        ano_val = pd.to_numeric(row[col_ac], errors="coerce")
+        if pd.isna(ano_val) or not (2000 <= int(ano_val) <= 2026):
+            continue
+        ano_int = int(ano_val)
+
+        strings_tokens = list(dict.fromkeys(
+            t.strip() for t in re.split(r"[;|,]", str(row[col_sc])) if t.strip()
+        ))
+        if not strings_tokens:
+            continue
+
+        # String primária (primeira da célula)
+        cont_primario[(ano_int, strings_tokens[0])] += 1
+
+        # Alcance total (todas as strings que recuperaram a obra única)
+        for s_id in strings_tokens:
+            cont_alcance[(ano_int, s_id)] += 1
+
+    idx_todos = sorted(set(bruta_pares.keys()) | set(cont_primario.keys()) | set(cont_alcance.keys()))
+    if not idx_todos:
+        return pd.DataFrame()
+
+    total_comp = max(len(df_comp), 1)
+    linhas = []
+    for ano_int, s_id in idx_todos:
+        brutos = int(bruta_pares.get((ano_int, s_id), 0))
+        prim = int(cont_primario.get((ano_int, s_id), 0))
+        alc = int(cont_alcance.get((ano_int, s_id), 0))
+        linhas.append({
+            "ano": ano_int,
+            "id_string": s_id,
+            "registros_brutos": brutos,
+            "registros_unicos_primarios": prim,
+            "participacao_primaria_pct": round((prim / total_comp) * 100, 2),
+            "alcance_total_unicos": alc,
+            "alcance_corpus_pct": round((alc / total_comp) * 100, 2),
+        })
+
+    tabela = pd.DataFrame(linhas)
+
+    # Enriquecer com descrição da string
+    col_id_s = detectar_coluna(df_strings, ["id_string", "codigo", "id"], obrigatoria=False)
+    col_desc_s = detectar_coluna(df_strings, ["eixo", "descricao", "objetivo", "nome"], obrigatoria=False)
+    if col_id_s and col_desc_s:
+        ref_s = df_strings[[col_id_s, col_desc_s]].drop_duplicates().rename(
+            columns={col_id_s: "id_string", col_desc_s: "descricao_string"}
+        )
+        tabela = tabela.merge(ref_s, on="id_string", how="left")
+        tabela["descricao_string"] = tabela["descricao_string"].fillna(tabela["id_string"])
+    else:
+        tabela["descricao_string"] = tabela["id_string"]
+
+    colunas_ordem = [
+        "ano",
+        "id_string",
+        "descricao_string",
+        "registros_brutos",
+        "registros_unicos_primarios",
+        "participacao_primaria_pct",
+        "alcance_total_unicos",
+        "alcance_corpus_pct",
+    ]
+    return tabela[colunas_ordem].sort_values(by=["ano", "id_string"], ascending=[True, True])
+
 
 def analisar_frequencia_palavras_resumos(df_comp: pd.DataFrame, top_n: int = 20) -> pd.DataFrame:
     """
@@ -929,6 +1029,43 @@ def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
     resumo["participacao_pct"] = ((resumo["ocorrencias"] / max(len(df_dedup), 1)) * 100).round(2)
     return resumo
 
+def plotar_anos_por_string(df_ano_str: pd.DataFrame) -> None:
+    if df_ano_str.empty:
+        return
+
+    matriz = df_ano_str.pivot(
+        index="ano", columns="id_string", values="alcance_total_unicos"
+    ).fillna(0).astype(int)
+
+    fig, ax = plt.subplots(
+        figsize=(max(7.5, len(matriz.columns) * 1.15), max(4.4, len(matriz.index) * 0.55))
+    )
+    im = ax.imshow(matriz.values, cmap="Blues", aspect="auto")
+
+    ax.set_xticks(range(len(matriz.columns)))
+    ax.set_xticklabels(matriz.columns, rotation=30, ha="right")
+    ax.set_yticks(range(len(matriz.index)))
+    ax.set_yticklabels(matriz.index.astype(str))
+    ax.set_xlabel("String de Busca")
+    ax.set_ylabel("Ano de Publicação")
+    ax.set_title("Obras Únicas por Ano de Publicação × String de Busca (Alcance)")
+
+    limite_cor = matriz.values.max() * 0.55 if matriz.values.max() > 0 else 0
+    for i in range(len(matriz.index)):
+        for j in range(len(matriz.columns)):
+            val = matriz.values[i, j]
+            ax.text(
+                j, i, str(val),
+                ha="center", va="center",
+                color="white" if val > limite_cor else "#111111",
+                fontsize=8.5, fontweight="bold",
+            )
+
+    fig.colorbar(im, ax=ax, label="Obras Únicas (Alcance)")
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_anos_por_string.png")
+    plt.close(fig)
+
 
 def plotar_palavras_resumos(df_resumos_kw: pd.DataFrame) -> None:
     if df_resumos_kw.empty:
@@ -1302,6 +1439,7 @@ def gerar_relatorio_markdown(
     df_titulos_kw: pd.DataFrame,
     df_resumos_kw: pd.DataFrame,
     df_autores_multiplas: pd.DataFrame,
+    df_ano_str: pd.DataFrame,
 ) -> None:
     total_bruto = len(df_bruta)
     total_unico = len(df_comp)
@@ -1384,6 +1522,13 @@ def gerar_relatorio_markdown(
     else:
         linhas.extend(["_Sem dados temporais válidos._", ""])
 
+    if not df_ano_str.empty:
+      linhas.extend([
+          "### 3.1.1 Anos de Publicação por String de Busca",
+          df_ano_str.to_markdown(index=False),
+          "",
+      ])
+  
     if not df_idiomas.empty:
         linhas.extend([
             "### 3.2 Distribuição por Idioma",
@@ -1453,6 +1598,8 @@ def gerar_relatorio_markdown(
         "- `figuras/01_strings_por_base.png`",
         "- `dados/resumo_01_palavras_titulos.csv`",
         "- `dados/resumo_01_palavras_resumos.csv`",
+        "- `dados/resumo_01_anos_por_string.csv`",
+        "- `figuras/01_anos_por_string.png`",
         "- `figuras/01_top_palavras_resumos.png`",
         "- `figuras/01_top_palavras_titulos.png`",
         "- `figuras/01_prisma_identificacao_bases.png`",
@@ -1487,24 +1634,27 @@ def main() -> None:
     df_str_base = analisar_strings_por_base(dados)
     df_titulos_kw = analisar_frequencia_palavras_titulos(dados["completa"], top_n=20)
     df_resumos_kw = analisar_frequencia_palavras_resumos(dados["completa"], top_n=20)
+    df_ano_str = analisar_anos_por_string(dados)
   
     df_bases.to_csv(DATA_DIR / "resumo_01_prisma_bases.csv", index=False)
     if not df_strings.empty:
-        df_strings.to_csv(DATA_DIR / "resumo_01_rendimento_strings.csv", index=False)
+      df_strings.to_csv(DATA_DIR / "resumo_01_rendimento_strings.csv", index=False)
     if not df_veiculos.empty:
-        df_veiculos.to_csv(DATA_DIR / "resumo_01_veiculos_publicacao.csv", index=False)
+      df_veiculos.to_csv(DATA_DIR / "resumo_01_veiculos_publicacao.csv", index=False)
     if not df_tempo.empty:
-        df_tempo.to_csv(DATA_DIR / "resumo_01_distribuicao_anual.csv", index=False)
+      df_tempo.to_csv(DATA_DIR / "resumo_01_distribuicao_anual.csv", index=False)
     if not df_autores.empty:
-        df_autores.to_csv(DATA_DIR / "resumo_01_autores_recorrentes.csv", index=False)
+      df_autores.to_csv(DATA_DIR / "resumo_01_autores_recorrentes.csv", index=False)
     if not df_autores_multiplas.empty:
-        df_autores_multiplas.to_csv(DATA_DIR / "resumo_01_autores_multiplas_obras.csv", index=False)
+      df_autores_multiplas.to_csv(DATA_DIR / "resumo_01_autores_multiplas_obras.csv", index=False)
     if not df_str_base.empty:
-        df_str_base.to_csv(DATA_DIR / "resumo_01_strings_por_base.csv", index=False)
+      df_str_base.to_csv(DATA_DIR / "resumo_01_strings_por_base.csv", index=False)
     if not df_titulos_kw.empty:
-        df_titulos_kw.to_csv(DATA_DIR / "resumo_01_palavras_titulos.csv", index=False)
+      df_titulos_kw.to_csv(DATA_DIR / "resumo_01_palavras_titulos.csv", index=False)
     if not df_resumos_kw.empty:
-        df_resumos_kw.to_csv(DATA_DIR / "resumo_01_palavras_resumos.csv", index=False)
+      df_resumos_kw.to_csv(DATA_DIR / "resumo_01_palavras_resumos.csv", index=False)
+    if not df_ano_str.empty:
+      df_ano_str.to_csv(DATA_DIR / "resumo_01_anos_por_string.csv", index=False)
 
     plotar_prisma_bases(df_bases)
     plotar_rendimento_strings(df_strings)
@@ -1518,6 +1668,7 @@ def main() -> None:
     plotar_strings_por_base(df_str_base)
     plotar_palavras_titulos(df_titulos_kw)
     plotar_palavras_resumos(df_resumos_kw)
+    plotar_anos_por_string(df_ano_str)
 
     gerar_relatorio_markdown(
         df_bruta=dados["bruta"],
@@ -1543,6 +1694,7 @@ def main() -> None:
         df_autores=df_autores,
         df_autores_multiplas=df_autores_multiplas,
         stats_autores=stats_autores,
+        df_ano_str=df_ano_str
     )
     print("Análise da Família 01 concluída: report/analise_familia_01.md")
 
