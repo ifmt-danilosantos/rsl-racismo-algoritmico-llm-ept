@@ -1,6 +1,7 @@
 import argparse
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -25,7 +26,7 @@ def gravar_relatorio(
     erros: list[str],
     avisos: list[str],
 ) -> None:
-    """Grava o relatório de integridade referencial e estrutural em logs/relatorio_validacao.md."""
+    """Grava o relatório de integridade referencial e estrutural de forma atômica em logs/relatorio_validacao.md."""
     ARQUIVO_LOG.parent.mkdir(parents=True, exist_ok=True)
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     status_geral = "APROVADO" if not erros else "REPROVADO"
@@ -52,7 +53,9 @@ def gravar_relatorio(
             "",
             "| Etapa do Fluxo | Quantidade |",
             "| :--- | :---: |",
-            f"| 0. Critérios protocolados (`00`) | {metricas_prisma.get('total_00', 0)} |",
+            f"| 0a. Critérios protocolados (`00_criterios_inclusao_exclusao`) | {metricas_prisma.get('total_00_criterios', 0)} |",
+            f"| 0b. Bases de busca catalogadas (`00_base_busca`) | {metricas_prisma.get('total_00_bases', 0)} |",
+            f"| 0c. Strings de busca catalogadas (`00_string_busca`) | {metricas_prisma.get('total_00_strings', 0)} |",
             f"| 1a. Identificação bruta nas bases (`01_identificacao_bruta`) | {metricas_prisma.get('total_01_bruta', 0)} |",
             f"| 1b. Duplicatas removidas antes da triagem (`01_deduplicacao_log`) | {metricas_prisma.get('duplicatas_pre_triagem', 0)} |",
             f"| 1c. Registros únicos elegíveis para triagem (`01_identificacao_unica`) | {metricas_prisma.get('total_01_unica', 0)} |",
@@ -94,7 +97,9 @@ def gravar_relatorio(
     if not erros and not avisos:
         linhas.append("_Nenhuma inconsistência estrutural ou referencial encontrada._\n")
 
-    ARQUIVO_LOG.write_text("\n".join(linhas), encoding="utf-8")
+    tmp_path = ARQUIVO_LOG.with_suffix(f"{ARQUIVO_LOG.suffix}.tmp")
+    tmp_path.write_text("\n".join(linhas), encoding="utf-8")
+    os.replace(tmp_path, ARQUIVO_LOG)
     print(f"[LOG] Relatório salvo em: {ARQUIVO_LOG}")
 
 
@@ -144,12 +149,88 @@ def validar_datapackage(base_dir: Path, erros: list[str], avisos: list[str]) -> 
             avisos.append(f"[AVISO] CSV `{rel_real}` existe em `dados/`, mas não está catalogado no `datapackage.json`.")
 
 
+def validar_familia_00(
+    df_00_criterios: pd.DataFrame,
+    df_00_bases: pd.DataFrame,
+    df_00_strings: pd.DataFrame,
+    erros: list[str],
+) -> tuple[set[str], set[str], set[str]]:
+    """Valida chaves primárias e domínios das tabelas de configuração da Família 00."""
+    # 00a: Critérios
+    if "codigo_criterio" not in df_00_criterios.columns:
+        erros.append("[ERRO] Coluna `codigo_criterio` ausente em `00_criterios_inclusao_exclusao.csv`.")
+        codigos_validos: set[str] = set()
+    else:
+        if (df_00_criterios["codigo_criterio"] == "").any():
+            erros.append("[ERRO] Registros com `codigo_criterio` vazio em `00_criterios_inclusao_exclusao.csv`.")
+        if df_00_criterios["codigo_criterio"].duplicated().any():
+            dups = df_00_criterios[df_00_criterios["codigo_criterio"].duplicated()]["codigo_criterio"].tolist()
+            erros.append(f"[ERRO] Chaves `codigo_criterio` duplicadas em `00_criterios_inclusao_exclusao.csv`: {dups}")
+        codigos_validos = set(df_00_criterios["codigo_criterio"]) - {""}
+
+    # 00b: Bases de Busca
+    if "base_busca" not in df_00_bases.columns:
+        erros.append("[ERRO] Coluna `base_busca` ausente em `00_base_busca.csv`.")
+        bases_validas: set[str] = set()
+    else:
+        if (df_00_bases["base_busca"] == "").any():
+            erros.append("[ERRO] Registros com `base_busca` vazio em `00_base_busca.csv`.")
+        if df_00_bases["base_busca"].duplicated().any():
+            dups = df_00_bases[df_00_bases["base_busca"].duplicated()]["base_busca"].tolist()
+            erros.append(f"[ERRO] Chaves `base_busca` duplicadas em `00_base_busca.csv`: {dups}")
+        bases_validas = set(df_00_bases["base_busca"]) - {""}
+
+        for col_bool in ("acesso_restrito", "ativa"):
+            if col_bool in df_00_bases.columns:
+                invalidos = df_00_bases[~df_00_bases[col_bool].isin(["Sim", "Não"])]["base_busca"].tolist()
+                if invalidos:
+                    erros.append(
+                        f"[ERRO] Valor inválido em `{col_bool}` (esperado 'Sim' ou 'Não') em `00_base_busca.csv`: {invalidos}"
+                    )
+
+    # 00c: Strings de Busca
+    if "string_busca" not in df_00_strings.columns:
+        erros.append("[ERRO] Coluna `string_busca` ausente em `00_string_busca.csv`.")
+        strings_validas: set[str] = set()
+    else:
+        if (df_00_strings["string_busca"] == "").any():
+            erros.append("[ERRO] Registros com `string_busca` vazio em `00_string_busca.csv`.")
+        if df_00_strings["string_busca"].duplicated().any():
+            dups = df_00_strings[df_00_strings["string_busca"].duplicated()]["string_busca"].tolist()
+            erros.append(f"[ERRO] Chaves `string_busca` duplicadas em `00_string_busca.csv`: {dups}")
+        strings_validas = set(df_00_strings["string_busca"]) - {""}
+
+        if "expressao_booleana" in df_00_strings.columns:
+            vazias = df_00_strings[df_00_strings["expressao_booleana"].str.strip() == ""]["string_busca"].tolist()
+            if vazias:
+                erros.append(f"[ERRO] `expressao_booleana` vazia em `00_string_busca.csv` para: {vazias}")
+
+        if "idioma" in df_00_strings.columns:
+            idiomas_ok = {"Português", "Inglês", "Espanhol", "Multilíngue"}
+            invalidos_id = df_00_strings[~df_00_strings["idioma"].isin(idiomas_ok)]["string_busca"].tolist()
+            if invalidos_id:
+                erros.append(f"[ERRO] Valor inválido em `idioma` em `00_string_busca.csv`: {invalidos_id}")
+
+        if "ativa" in df_00_strings.columns:
+            invalidos_at = df_00_strings[~df_00_strings["ativa"].isin(["Sim", "Não"])]["string_busca"].tolist()
+            if invalidos_at:
+                erros.append(f"[ERRO] Valor inválido em `ativa` em `00_string_busca.csv`: {invalidos_at}")
+
+    return codigos_validos, bases_validas, strings_validas
+
+
 def validar_regras_identificacao_bruta(
-    df_01: pd.DataFrame, erros: list[str], avisos: list[str]
+    df_01: pd.DataFrame,
+    bases_validas: set[str],
+    strings_validas: set[str],
+    erros: list[str],
+    avisos: list[str],
 ) -> dict[str, int]:
-    """Valida restrições de domínio, codificação e obrigatoriedade de 01_identificacao_bruta.csv."""
+    """Valida restrições de domínio, integridade referencial com Família 00 e codificação de 01_identificacao_bruta.csv."""
     contagem_origens = {"Manual": 0, "Online": 0, "Arquivo Fonte": 0}
     ids_mojibake = []
+    bases_orfas: set[str] = set()
+    strings_orfas: set[str] = set()
 
     for idx, row in df_01.iterrows():
         linha_num = idx + 2
@@ -158,8 +239,15 @@ def validar_regras_identificacao_bruta(
         if not re.match(r"^REF[0-9]{3,}$", id_ref):
             erros.append(f"[ERRO] Linha {linha_num} de `01_identificacao_bruta.csv`: `id_ref` inválido (`{id_ref}`).")
 
-        if not row.get("base_busca", "").strip():
+        base_busca = row.get("base_busca", "").strip()
+        if not base_busca:
             erros.append(f"[ERRO] Registro `{id_ref}` (linha {linha_num}): campo obrigatório `base_busca` vazio.")
+        elif bases_validas and base_busca not in bases_validas:
+            bases_orfas.add(base_busca)
+
+        string_busca = row.get("string_busca", "").strip()
+        if string_busca and strings_validas and string_busca not in strings_validas:
+            strings_orfas.add(string_busca)
 
         titulo = row.get("titulo", "").strip()
         if not titulo:
@@ -185,6 +273,18 @@ def validar_regras_identificacao_bruta(
                 f"[ERRO] Registro `{id_ref}` (linha {linha_num}): `origem_dados` inválido (`{origem}`). "
                 "Valores aceitos: Manual, Online ou Arquivo Fonte."
             )
+
+    if bases_orfas:
+        erros.append(
+            f"[ERRO] Violação de chave estrangeira (`01_identificacao_bruta.base_busca` -> `00_base_busca.base_busca`): "
+            f"valores não cadastrados={sorted(bases_orfas)}"
+        )
+
+    if strings_orfas:
+        erros.append(
+            f"[ERRO] Violação de chave estrangeira (`01_identificacao_bruta.string_busca` -> `00_string_busca.string_busca`): "
+            f"valores não cadastrados={sorted(strings_orfas)}"
+        )
 
     if ids_mojibake:
         avisos.append(
@@ -261,6 +361,8 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
 
     arquivos_obrigatorios = {
         "criterios": base_dir / "00_criterios_inclusao_exclusao.csv",
+        "bases": base_dir / "00_base_busca.csv",
+        "strings": base_dir / "00_string_busca.csv",
         "identificacao": base_dir / "01_identificacao_bruta.csv",
         "triagem": base_dir / "02_triagem_decisao.csv",
         "elegibilidade": base_dir / "03_elegibilidade_eixos_tematicos.csv",
@@ -291,7 +393,7 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
         try:
             df = pd.read_csv(caminho, sep=",", encoding="utf-8", dtype=str).fillna("")
             df.columns = [c.strip() for c in df.columns]
-            for col_chave in ("id_ref", "codigo_criterio"):
+            for col_chave in ("id_ref", "codigo_criterio", "base_busca", "string_busca"):
                 if col_chave in df.columns:
                     df[col_chave] = df[col_chave].str.strip()
             dfs[nome] = df
@@ -338,19 +440,25 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
             f"[ERRO] Pareamento de deduplicação quebrado: `{faltante}` está ausente enquanto seu par existe."
         )
 
-    df_00 = dfs["criterios"]
+    df_00_criterios = dfs["criterios"]
+    df_00_bases = dfs["bases"]
+    df_00_strings = dfs["strings"]
     df_01 = dfs["identificacao"]
     df_02 = dfs["triagem"]
     df_03 = dfs["elegibilidade"]
     df_04 = dfs["corpus"]
 
-    # 4. Validar regras de domínio e origem_dados em 01_identificacao_bruta.csv
-    contagem_origens = validar_regras_identificacao_bruta(df_01, erros, avisos)
+    # 4. Validar chaves primárias e domínios da Família 00
+    codigos_validos, bases_validas, strings_validas = validar_familia_00(
+        df_00_criterios, df_00_bases, df_00_strings, erros
+    )
 
-    # 5. Validar chaves primárias
-    if "codigo_criterio" not in df_00.columns or df_00["codigo_criterio"].duplicated().any():
-        erros.append("[ERRO] Coluna `codigo_criterio` ausente ou com duplicatas em `00_criterios_inclusao_exclusao.csv`.")
+    # 5. Validar regras de domínio, integridade referencial (00 -> 01) e origem_dados em 01_identificacao_bruta.csv
+    contagem_origens = validar_regras_identificacao_bruta(
+        df_01, bases_validas, strings_validas, erros, avisos
+    )
 
+    # 6. Validar chaves primárias id_ref
     for nome in ["identificacao", "unica", "triagem", "elegibilidade", "corpus", "enriquecido", "completa"]:
         if nome not in dfs:
             continue
@@ -364,7 +472,7 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
             dups = df[df["id_ref"].duplicated()]["id_ref"].tolist()
             erros.append(f"[ERRO] Chaves `id_ref` duplicadas em `{nome}`: {dups}")
 
-    # 6. Definir o universo de IDs canônicos (01_identificacao_unica se existir; senão 01_identificacao_bruta)
+    # 7. Definir o universo de IDs canônicos (01_identificacao_unica se existir; senão 01_identificacao_bruta)
     ids_01_bruta = set(df_01["id_ref"])
     ids_duplicados_log: set[str] = set()
 
@@ -398,8 +506,7 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
     else:
         ids_base_canonica = ids_01_bruta
 
-    # 7. Validar integridade referencial 00 -> 02 e 01_canonica -> 02 -> 03 -> 04
-    codigos_validos = set(df_00["codigo_criterio"]) if "codigo_criterio" in df_00.columns else set()
+    # 8. Validar integridade referencial 00 -> 02 e 01_canonica -> 02 -> 03 -> 04
     ids_02 = set(df_02["id_ref"])
     ids_03 = set(df_03["id_ref"])
     ids_04 = set(df_04["id_ref"])
@@ -445,7 +552,7 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
     if orfaos_04:
         erros.append(f"[ERRO] Registros em `04_corpus_final` ausentes em `03_elegibilidade`: {sorted(orfaos_04)}")
 
-    # 8. Sincronismo dos derivados da família 01 com a base canônica
+    # 9. Sincronismo dos derivados da família 01 com a base canônica
     for nome_der, arq_der in [
         ("enriquecido", "01_identificacao_bruta_enriquecido.csv"),
         ("completa", "01_identificacao_completa.csv"),
@@ -458,17 +565,19 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
                 else:
                     avisos.append(f"[AVISO] {len(diff_der)} ID(s) aguardando sincronização em `{arq_der}`.")
 
-    # 9. Auditoria de higiene textual pós-APIs e completude 03/04
+    # 10. Auditoria de higiene textual pós-APIs e completude 03/04
     auditar_qualidade_textual_derivados(dfs, avisos)
     validar_regras_elegibilidade_e_corpus(df_03, df_04, erros, avisos)
 
-    # 10. Métricas PRISMA
+    # 11. Métricas PRISMA
     status_02 = df_02["status_triagem"].str.strip() if "status_triagem" in df_02.columns else pd.Series(dtype=str)
     excluidos = int(status_02.isin(["Excluído", "Duplicado"]).sum()) if not status_02.empty else 0
     pendentes = int((status_02 == "Pendente").sum()) if not status_02.empty else 0
 
     metricas_prisma = {
-        "total_00": len(df_00),
+        "total_00_criterios": len(df_00_criterios),
+        "total_00_bases": len(df_00_bases),
+        "total_00_strings": len(df_00_strings),
         "total_01_bruta": len(df_01),
         "duplicatas_pre_triagem": len(ids_duplicados_log),
         "total_01_unica": len(ids_base_canonica),
