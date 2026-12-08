@@ -276,34 +276,6 @@ def analisar_distribuicao_anual(df_comp: pd.DataFrame) -> tuple[pd.DataFrame, di
     return df_tempo, stats_tempo
 
 
-def plotar_evolucao_temporal(df_tempo: pd.DataFrame) -> None:
-    if df_tempo.empty:
-        return
-
-    fig, ax = plt.subplots(figsize=(8.8, 4.4))
-    bars = ax.bar(df_tempo["ano"].astype(str), df_tempo["publicacoes"], color="#2E75B6", width=0.6)
-    ax.set_title("Distribuição Anual das Obras na Base Completa (Família 01)")
-    ax.set_xlabel("Ano de Publicação")
-    ax.set_ylabel("Quantidade de Obras")
-    ax.grid(axis="y", linestyle="--", alpha=0.4)
-
-    for bar, (_, row) in zip(bars, df_tempo.iterrows()):
-        h = bar.get_height()
-        ax.text(
-            bar.get_x() + bar.get_width() / 2,
-            h + 0.4,
-            f"{int(h)}\n({row['participacao_validos_pct']}%)",
-            ha="center",
-            va="bottom",
-            fontsize=8.2,
-        )
-
-    ax.set_ylim(0, df_tempo["publicacoes"].max() * 1.22)
-    plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_evolucao_temporal.png")
-    plt.close(fig)
-
-
 def analisar_acesso_aberto(df_comp: pd.DataFrame) -> pd.DataFrame:
     """Classifica o status de acesso (Aberto vs. Restrito/Paywall) a partir das colunas enriquecidas."""
     col_oa = detectar_coluna(
@@ -561,34 +533,32 @@ def plotar_rendimento_strings(df_strings: pd.DataFrame) -> None:
     plt.close(fig)
 
 
-def plotar_evolucao_temporal(df_comp: pd.DataFrame) -> pd.DataFrame:
-    col_ano = detectar_coluna(df_comp, ["ano", "year", "ano_publicacao"])
-    anos_validos = pd.to_numeric(df_comp[col_ano], errors="coerce").dropna().astype(int)
-    anos_validos = anos_validos[(anos_validos >= 2015) & (anos_validos <= 2026)]
-
-    serie = anos_validos.value_counts().sort_index()
-    df_tempo = serie.reset_index()
-    df_tempo.columns = ["ano", "publicacoes"]
-
+def plotar_evolucao_temporal(df_tempo: pd.DataFrame) -> None:
     if df_tempo.empty:
-        return df_tempo
+        return
 
-    fig, ax = plt.subplots(figsize=(8.5, 4.2))
+    fig, ax = plt.subplots(figsize=(8.8, 4.4))
     bars = ax.bar(df_tempo["ano"].astype(str), df_tempo["publicacoes"], color="#2E75B6", width=0.6)
-    ax.set_title("Distribuição Temporal dos Estudos Identificados (Família 01)")
+    ax.set_title("Distribuição Anual das Obras na Base Completa (Família 01)")
     ax.set_xlabel("Ano de Publicação")
-    ax.set_ylabel("Quantidade de Estudos")
+    ax.set_ylabel("Quantidade de Obras")
     ax.grid(axis="y", linestyle="--", alpha=0.4)
 
-    for bar in bars:
+    for bar, (_, row) in zip(bars, df_tempo.iterrows()):
         h = bar.get_height()
-        ax.text(bar.get_x() + bar.get_width() / 2, h + 0.4, f"{int(h)}", ha="center", va="bottom", fontsize=9)
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            h + 0.4,
+            f"{int(h)}\n({row['participacao_validos_pct']}%)",
+            ha="center",
+            va="bottom",
+            fontsize=8.2,
+        )
 
-    ax.set_ylim(0, df_tempo["publicacoes"].max() * 1.15)
+    ax.set_ylim(0, df_tempo["publicacoes"].max() * 1.22)
     plt.tight_layout()
     plt.savefig(FIG_DIR / "01_evolucao_temporal.png")
     plt.close(fig)
-    return df_tempo
 
 
 def plotar_completude(df_comp_stats: pd.DataFrame) -> None:
@@ -739,6 +709,7 @@ def gerar_relatorio_markdown(
     df_oa: pd.DataFrame,
     df_links: pd.DataFrame,
     df_tempo: pd.DataFrame,
+    stats_tempo: dict[str, int],
     df_idiomas: pd.DataFrame,
     df_tipos: pd.DataFrame,
     df_veiculos: pd.DataFrame,
@@ -802,7 +773,7 @@ def gerar_relatorio_markdown(
         "",
         "### 3.1 Distribuição Anual das Obras (Base Completa)",
     ])
-    
+
     if not df_tempo.empty:
         linhas.extend([
             f"- **Obras com ano de publicação válido:** {stats_tempo['total_validos']} (sem ano informado/fora do intervalo: {stats_tempo['sem_ano']})",
@@ -852,6 +823,7 @@ def gerar_relatorio_markdown(
         "- `dados/resumo_01_prisma_bases.csv`",
         "- `dados/resumo_01_rendimento_strings.csv`",
         "- `dados/resumo_01_veiculos_publicacao.csv`",
+        "- `dados/resumo_01_distribuicao_anual.csv`",
         "- `figuras/01_prisma_identificacao_bases.png`",
         "- `figuras/01_rendimento_strings.png`",
         "- `figuras/01_evolucao_temporal.png`",
@@ -877,6 +849,7 @@ def main() -> None:
     df_idiomas = resumir_distribuicao_categorica(dados["completa"], ["idioma", "language"], top_n=10)
     df_tipos = resumir_distribuicao_categorica(dados["completa"], ["tipo_documento", "tipo", "type"], top_n=10)
     df_veiculos, stats_veiculos = analisar_veiculos_publicacao(dados["completa"], top_n=15)
+    df_tempo, stats_tempo = analisar_distribuicao_anual(dados["completa"])
     df_kw = extrair_top_palavras_chave(dados["completa"], top_n=20)
 
     df_bases.to_csv(DATA_DIR / "resumo_01_prisma_bases.csv", index=False)
@@ -884,12 +857,11 @@ def main() -> None:
         df_strings.to_csv(DATA_DIR / "resumo_01_rendimento_strings.csv", index=False)
     if not df_veiculos.empty:
         df_veiculos.to_csv(DATA_DIR / "resumo_01_veiculos_publicacao.csv", index=False)
+    if not df_tempo.empty:
+        df_tempo.to_csv(DATA_DIR / "resumo_01_distribuicao_anual.csv", index=False)
 
     plotar_prisma_bases(df_bases)
     plotar_rendimento_strings(df_strings)
-    df_tempo, stats_tempo = analisar_distribuicao_anual(dados["completa"])
-    if not df_tempo.empty:
-        df_tempo.to_csv(DATA_DIR / "resumo_01_distribuicao_anual.csv", index=False)
     plotar_evolucao_temporal(df_tempo)
     plotar_completude(df_completude)
     plotar_acesso_aberto(df_oa)
@@ -907,6 +879,7 @@ def main() -> None:
         df_oa=df_oa,
         df_links=df_links,
         df_tempo=df_tempo,
+        stats_tempo=stats_tempo,
         df_idiomas=df_idiomas,
         df_tipos=df_tipos,
         df_veiculos=df_veiculos,
