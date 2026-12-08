@@ -114,7 +114,7 @@ def detectar_coluna(df: pd.DataFrame, candidatas: list[str], obrigatoria: bool =
     return None
 
 
-def calcular_metricas_bases(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
+def calcular_metricas_bases(dados: dict[str, pd.DataFrame]) -> tuple[pd.DataFrame, dict[str, float | int]]:
     df_bruta = dados["bruta"]
     df_comp = dados["completa"]
     df_bases = dados["bases"]
@@ -122,10 +122,34 @@ def calcular_metricas_bases(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
     col_b = detectar_coluna(df_bruta, ["id_base", "base_busca", "base", "fonte"])
     col_c = detectar_coluna(df_comp, ["id_base", "base_busca", "base", "fonte"])
 
+    # 1. Contagem bruta por base
     bruta_cnt = df_bruta.groupby(col_b).size().rename("registros_brutos")
-    comp_cnt = df_comp.groupby(col_c).size().rename("registros_unicos")
 
-    tabela = pd.concat([bruta_cnt, comp_cnt], axis=1).fillna(0).astype(int).reset_index()
+    # 2. Atribuição primária na base completa (primeiro ID ou valor exato da célula)
+    primaria_serie = df_comp[col_c].apply(
+        lambda v: re.split(r"[;|,]", str(v))[0].strip() if str(v).strip() else ""
+    )
+    comp_primaria_cnt = primaria_serie[primaria_serie.ne("")].value_counts().rename("registros_unicos_primarios")
+
+    # 3. Alcance total (coocorrência: conta a base sempre que ela aparece na lista da obra única)
+    contador_alcance: Counter[str] = Counter()
+    obras_multi_base = 0
+    for val in df_comp[col_c]:
+        tokens = [t.strip() for t in re.split(r"[;|,]", str(val)) if t.strip()]
+        unicos_linha = list(dict.fromkeys(tokens))
+        if len(unicos_linha) > 1:
+            obras_multi_base += 1
+        for base_id in unicos_linha:
+            contador_alcance[base_id] += 1
+
+    comp_alcance_cnt = pd.Series(contador_alcance, name="alcance_total_unicos", dtype="int64")
+
+    tabela = (
+        pd.concat([bruta_cnt, comp_primaria_cnt, comp_alcance_cnt], axis=1)
+        .fillna(0)
+        .astype(int)
+        .reset_index()
+    )
     tabela.rename(columns={tabela.columns[0]: "id_base"}, inplace=True)
 
     col_id_ref = detectar_coluna(df_bases, ["id_base", "codigo", "id"], obrigatoria=False)
@@ -140,24 +164,30 @@ def calcular_metricas_bases(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
     else:
         tabela["nome_base"] = tabela["id_base"]
 
-    tabela["duplicatas_removidas"] = (tabela["registros_brutos"] - tabela["registros_unicos"]).clip(lower=0)
+    total_comp = max(len(df_comp), 1)
+    tabela["duplicatas_removidas"] = (tabela["registros_brutos"] - tabela["registros_unicos_primarios"]).clip(lower=0)
     tabela["taxa_duplicacao_pct"] = (
         (tabela["duplicatas_removidas"] / tabela["registros_brutos"].replace(0, pd.NA)) * 100
     ).fillna(0).round(2)
-    tabela["participacao_corpus_pct"] = (
-        (tabela["registros_unicos"] / max(len(df_comp), 1)) * 100
-    ).round(2)
+    tabela["participacao_primaria_pct"] = ((tabela["registros_unicos_primarios"] / total_comp) * 100).round(2)
+    tabela["alcance_corpus_pct"] = ((tabela["alcance_total_unicos"] / total_comp) * 100).round(2)
 
     colunas_ordem = [
         "id_base",
         "nome_base",
         "registros_brutos",
         "duplicatas_removidas",
-        "registros_unicos",
+        "registros_unicos_primarios",
+        "participacao_primaria_pct",
+        "alcance_total_unicos",
+        "alcance_corpus_pct",
         "taxa_duplicacao_pct",
-        "participacao_corpus_pct",
     ]
-    return tabela[colunas_ordem].sort_values(by="registros_brutos", ascending=False)
+    stats_bases = {
+        "obras_multi_base": obras_multi_base,
+        "taxa_sobreposicao_pct": round((obras_multi_base / total_comp) * 100, 2),
+    }
+    return tabela[colunas_ordem].sort_values(by="registros_brutos", ascending=False), stats_bases
 
 
 def calcular_rendimento_strings(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
@@ -573,7 +603,7 @@ def plotar_prisma_bases(df_bases: pd.DataFrame) -> None:
 
     y = range(len(df_plot))
     ax.barh(y, df_plot["registros_brutos"], color="#B0C4DE", label="Registros Brutos Recuperados")
-    ax.barh(y, df_plot["registros_unicos"], color="#1F4E78", label="Registros Únicos (Pós-Deduplicação)")
+    ax.barh(y, df_plot["registros_unicos_primarios"], color="#1F4E78", label="Únicos (Atribuição Primária)")
 
     ax.set_yticks(list(y))
     ax.set_yticklabels(df_plot["nome_base"])
@@ -586,7 +616,7 @@ def plotar_prisma_bases(df_bases: pd.DataFrame) -> None:
         ax.text(
             row["registros_brutos"] + 1.5,
             idx,
-            f"{row['registros_unicos']}/{row['registros_brutos']}",
+            f"{row['registros_unicos_primarios']}/{row['registros_brutos']} (alcance: {row['alcance_total_unicos']})",
             va="center",
             fontsize=8.5,
             color="#222222",
@@ -846,6 +876,7 @@ def gerar_relatorio_markdown(
     df_autores: pd.DataFrame,
     stats_autores: dict[str, float | int],
     df_kw: pd.DataFrame,
+    stats_bases: dict[str, float | int],
 ) -> None:
     total_bruto = len(df_bruta)
     total_unico = len(df_comp)
@@ -860,7 +891,9 @@ def gerar_relatorio_markdown(
         f"- **Registros duplicados removidos:** {total_dup} ({taxa_dup_global:.2f}%)",
         f"- **Registros únicos elegíveis para triagem (`01_identificacao_completa.csv`):** {total_unico}",
         "",
-        "### 1.1 Recuperação e Deduplicação por Base de Busca",
+        "### 1.1 Recuperação, Deduplicação e Alcance por Base de Busca",
+        f"- **Obras indexadas simultaneamente em múltiplas bases:** {stats_bases['obras_multi_base']} ({stats_bases['taxa_sobreposicao_pct']}% do corpus único)",
+        "",
         df_bases.to_markdown(index=False),
         "",
     ]
@@ -984,7 +1017,7 @@ def gerar_relatorio_markdown(
 def main() -> None:
     dados = carregar_dados()
 
-    df_bases = calcular_metricas_bases(dados)
+    df_bases, stats_bases = calcular_metricas_bases(dados)
     df_strings = calcular_rendimento_strings(dados)
     df_dedup_resumo = auditar_deduplicacao_log(dados["dedup"])
     df_completude = calcular_completude(dados["bruta"], dados["completa"])
@@ -1035,6 +1068,7 @@ def main() -> None:
         df_autores=df_autores,
         stats_autores=stats_autores,
         df_kw=df_kw,
+        stats_bases=stats_bases,
     )
     print("Análise da Família 01 concluída: report/analise_familia_01.md")
 
