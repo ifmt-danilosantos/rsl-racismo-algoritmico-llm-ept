@@ -24,6 +24,8 @@ Saídas:
   - dados/resumo_01_anos_por_string.csv
   - dados/resumo_01_anos_por_base.csv
   - dados/resumo_01_veiculos_por_string.csv
+  - dados/resumo_01_veiculos_por_base.csv
+  - figuras/01_veiculos_por_base.png
   - figuras/01_veiculos_por_string.png
   - figuras/01_anos_por_base.png
   - figuras/01_anos_por_string.png
@@ -337,6 +339,110 @@ def calcular_rendimento_strings(dados: dict[str, pd.DataFrame]) -> tuple[pd.Data
         "taxa_sobreposicao_pct": round((obras_multi_string / total_comp) * 100, 2),
     }
     return tabela[colunas_ordem].sort_values(by="registros_unicos_primarios", ascending=False), stats_strings
+
+
+def analisar_veiculos_por_base(
+    dados: dict[str, pd.DataFrame], top_n_veiculos: int = 15
+) -> pd.DataFrame:
+    """
+    Cruza Veículo de Publicação x Base de Busca na base completa (01_identificacao_completa.csv),
+    calculando atribuição primária e alcance total por par (Veículo, Base).
+    """
+    df_comp = dados["completa"]
+    df_bases = dados["bases"]
+
+    col_veiculo = detectar_coluna(
+        df_comp,
+        ["periodico", "veiculo", "journal", "fonte_publicacao", "evento", "publisher", "revista"],
+        obrigatoria=False,
+    )
+    col_bc = detectar_coluna(df_comp, ["id_base", "base_busca", "base", "fonte"], obrigatoria=False)
+
+    if not (col_veiculo and col_bc):
+        return pd.DataFrame()
+
+    cont_primario: Counter[tuple[str, str]] = Counter()
+    cont_alcance: Counter[tuple[str, str]] = Counter()
+    mapa_nomes: dict[str, Counter[str]] = {}
+    total_por_veiculo: Counter[str] = Counter()
+
+    for _, row in df_comp.iterrows():
+        v_raw = str(row[col_veiculo]).strip()
+        if not v_raw:
+            continue
+        v_norm = re.sub(r"\s+", " ", v_raw.lower())
+
+        bases_tokens = list(dict.fromkeys(
+            t.strip() for t in re.split(r"[;|,]", str(row[col_bc])) if t.strip()
+        ))
+        if not bases_tokens:
+            continue
+
+        mapa_nomes.setdefault(v_norm, Counter())[v_raw] += 1
+        total_por_veiculo[v_norm] += 1
+
+        # Base primária (primeira da célula)
+        cont_primario[(v_norm, bases_tokens[0])] += 1
+
+        # Alcance total (todas as bases em que a obra única foi indexada)
+        for b_id in bases_tokens:
+            cont_alcance[(v_norm, b_id)] += 1
+
+    if not total_por_veiculo:
+        return pd.DataFrame()
+
+    # Filtra os Top N veículos mais frequentes no corpus para manter a tabela e o gráfico legíveis
+    top_veiculos = {v_norm for v_norm, _ in total_por_veiculo.most_common(top_n_veiculos)}
+    nomes_oficiais = {v_norm: cnt.most_common(1)[0][0] for v_norm, cnt in mapa_nomes.items()}
+
+    total_comp = max(len(df_comp), 1)
+    linhas = []
+    for (v_norm, b_id), alc in cont_alcance.items():
+        if v_norm not in top_veiculos:
+            continue
+        prim = int(cont_primario.get((v_norm, b_id), 0))
+        linhas.append({
+            "veiculo_publicacao": nomes_oficiais[v_norm],
+            "id_base": b_id,
+            "registros_unicos_primarios": prim,
+            "participacao_primaria_pct": round((prim / total_comp) * 100, 2),
+            "alcance_total_unicos": int(alc),
+            "alcance_corpus_pct": round((alc / total_comp) * 100, 2),
+            "_total_veiculo": total_por_veiculo[v_norm],
+        })
+
+    if not linhas:
+        return pd.DataFrame()
+
+    tabela = pd.DataFrame(linhas)
+
+    # Enriquecer com nome legível da base
+    col_id_b = detectar_coluna(df_bases, ["id_base", "codigo", "id"], obrigatoria=False)
+    col_nome_b = detectar_coluna(df_bases, ["nome_base", "base", "nome", "descricao"], obrigatoria=False)
+    if col_id_b and col_nome_b:
+        ref_b = df_bases[[col_id_b, col_nome_b]].drop_duplicates().rename(
+            columns={col_id_b: "id_base", col_nome_b: "nome_base"}
+        )
+        tabela = tabela.merge(ref_b, on="id_base", how="left")
+        tabela["nome_base"] = tabela["nome_base"].fillna(tabela["id_base"])
+    else:
+        tabela["nome_base"] = tabela["id_base"]
+
+    tabela = tabela.sort_values(
+        by=["_total_veiculo", "veiculo_publicacao", "alcance_total_unicos", "id_base"],
+        ascending=[False, True, False, True],
+    )
+
+    colunas_ordem = [
+        "veiculo_publicacao",
+        "id_base",
+        "nome_base",
+        "registros_unicos_primarios",
+        "participacao_primaria_pct",
+        "alcance_total_unicos",
+        "alcance_corpus_pct",
+    ]
+    return tabela[colunas_ordem]
 
 
 def analisar_veiculos_por_string(
@@ -1234,6 +1340,48 @@ def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
     resumo["participacao_pct"] = ((resumo["ocorrencias"] / max(len(df_dedup), 1)) * 100).round(2)
     return resumo
 
+def plotar_veiculos_por_base(df_veic_base: pd.DataFrame) -> None:
+    if df_veic_base.empty:
+        return
+
+    matriz = df_veic_base.pivot(
+        index="veiculo_publicacao", columns="nome_base", values="alcance_total_unicos"
+    ).fillna(0).astype(int)
+
+    # Ordena linhas pelo total de alcance do veículo
+    matriz = matriz.loc[matriz.sum(axis=1).sort_values(ascending=False).index]
+    labels_y = [(v[:42] + "...") if len(v) > 45 else v for v in matriz.index]
+
+    fig, ax = plt.subplots(
+        figsize=(max(8.0, len(matriz.columns) * 1.25), max(4.8, len(matriz.index) * 0.45))
+    )
+    im = ax.imshow(matriz.values, cmap="Blues", aspect="auto")
+
+    ax.set_xticks(range(len(matriz.columns)))
+    ax.set_xticklabels(matriz.columns, rotation=30, ha="right")
+    ax.set_yticks(range(len(matriz.index)))
+    ax.set_yticklabels(labels_y)
+    ax.set_xlabel("Base de Busca")
+    ax.set_ylabel("Veículo de Publicação (Top 15)")
+    ax.set_title("Top 15 Veículos de Publicação × Base de Busca (Alcance)")
+
+    limite_cor = matriz.values.max() * 0.55 if matriz.values.max() > 0 else 0
+    for i in range(len(matriz.index)):
+        for j in range(len(matriz.columns)):
+            val = matriz.values[i, j]
+            ax.text(
+                j, i, str(val),
+                ha="center", va="center",
+                color="white" if val > limite_cor else "#111111",
+                fontsize=8.2, fontweight="bold",
+            )
+
+    fig.colorbar(im, ax=ax, label="Obras Únicas (Alcance)")
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_veiculos_por_base.png")
+    plt.close(fig)
+
+
 def plotar_veiculos_por_string(df_veic_str: pd.DataFrame) -> None:
     if df_veic_str.empty:
         return
@@ -1727,6 +1875,7 @@ def gerar_relatorio_markdown(
     df_ano_str: pd.DataFrame,
     df_ano_base: pd.DataFrame,
     df_veic_str: pd.DataFrame,
+    df_veic_base: pd.DataFrame,
 ) -> None:
     total_bruto = len(df_bruta)
     total_unico = len(df_comp)
@@ -1859,6 +2008,14 @@ def gerar_relatorio_markdown(
           "",
       ])
 
+    if not df_veic_base.empty:
+      linhas.extend([
+          "### 3.4.2 Veículos de Publicação por Base de Busca (Base Completa)",
+          df_veic_base.to_markdown(index=False),
+          "",
+      ])
+
+  
     if not df_autores.empty:
         linhas.extend([
             "### 3.5 Autores Mais Recorrentes (Base Completa)",
@@ -1902,6 +2059,8 @@ def gerar_relatorio_markdown(
         "- `dados/resumo_01_anos_por_string.csv`",
         "- `dados/resumo_01_anos_por_base.csv`",
         "- `dados/resumo_01_veiculos_por_string.csv`",
+        "- `dados/resumo_01_veiculos_por_base.csv`",
+        "- `figuras/01_veiculos_por_base.png`",
         "- `figuras/01_veiculos_por_string.png`",
         "- `figuras/01_anos_por_base.png`",
         "- `figuras/01_anos_por_string.png`",
@@ -1942,6 +2101,7 @@ def main() -> None:
     df_ano_str = analisar_anos_por_string(dados)
     df_ano_base = analisar_anos_por_base(dados)
     df_veic_str = analisar_veiculos_por_string(dados, top_n_veiculos=15)
+    df_veic_base = analisar_veiculos_por_base(dados, top_n_veiculos=15)
   
     df_bases.to_csv(DATA_DIR / "resumo_01_prisma_bases.csv", index=False)
     if not df_strings.empty:
@@ -1966,6 +2126,8 @@ def main() -> None:
       df_ano_base.to_csv(DATA_DIR / "resumo_01_anos_por_base.csv", index=False)
     if not df_veic_str.empty:
       df_veic_str.to_csv(DATA_DIR / "resumo_01_veiculos_por_string.csv", index=False)
+    if not df_veic_base.empty:
+      df_veic_base.to_csv(DATA_DIR / "resumo_01_veiculos_por_base.csv", index=False)
 
     plotar_prisma_bases(df_bases)
     plotar_rendimento_strings(df_strings)
@@ -1982,6 +2144,7 @@ def main() -> None:
     plotar_anos_por_string(df_ano_str)
     plotar_anos_por_base(df_ano_base)
     plotar_veiculos_por_string(df_veic_str)
+    plotar_veiculos_por_base(df_veic_base)
 
     gerar_relatorio_markdown(
         df_bruta=dados["bruta"],
@@ -2010,6 +2173,7 @@ def main() -> None:
         df_ano_str=df_ano_str,
         df_ano_base=df_ano_base,
         df_veic_str=df_veic_str,
+        df_veic_base=df_veic_base
     )
     print("Análise da Família 01 concluída: report/analise_familia_01.md")
 
