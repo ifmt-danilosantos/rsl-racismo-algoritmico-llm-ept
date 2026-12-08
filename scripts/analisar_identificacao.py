@@ -17,6 +17,8 @@ Saídas:
   - dados/resumo_01_veiculos_publicacao.csv
   - dados/resumo_01_distribuicao_anual.csv
   - dados/resumo_01_autores_recorrentes.csv
+  - dados/resumo_01_strings_por_base.csv,
+  - figuras/01_strings_por_base.png,
   - figuras/01_prisma_identificacao_bases.png
   - figuras/01_rendimento_strings.png
   - figuras/01_evolucao_temporal.png
@@ -730,6 +732,39 @@ def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
     resumo["participacao_pct"] = ((resumo["ocorrencias"] / max(len(df_dedup), 1)) * 100).round(2)
     return resumo
 
+def plotar_strings_por_base(df_str_base: pd.DataFrame) -> None:
+    if df_str_base.empty:
+        return
+
+    matriz = df_str_base.pivot(
+        index="nome_base", columns="id_string", values="alcance_total_unicos"
+    ).fillna(0).astype(int)
+
+    fig, ax = plt.subplots(figsize=(max(7.5, len(matriz.columns) * 1.15), max(4.2, len(matriz.index) * 0.75)))
+    im = ax.imshow(matriz.values, cmap="Blues", aspect="auto")
+
+    ax.set_xticks(range(len(matriz.columns)))
+    ax.set_xticklabels(matriz.columns, rotation=30, ha="right")
+    ax.set_yticks(range(len(matriz.index)))
+    ax.set_yticklabels(matriz.index)
+    ax.set_title("Obras Únicas Identificadas por String × Base de Busca (Alcance)")
+
+    limite_cor = matriz.values.max() * 0.55 if matriz.values.max() > 0 else 0
+    for i in range(len(matriz.index)):
+        for j in range(len(matriz.columns)):
+            val = matriz.values[i, j]
+            ax.text(
+                j, i, str(val),
+                ha="center", va="center",
+                color="white" if val > limite_cor else "#111111",
+                fontsize=9, fontweight="bold",
+            )
+
+    fig.colorbar(im, ax=ax, label="Obras Únicas (Alcance)")
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_strings_por_base.png")
+    plt.close(fig)
+
 
 def plotar_prisma_bases(df_bases: pd.DataFrame) -> None:
     df_plot = df_bases.sort_values("registros_brutos", ascending=True)
@@ -1012,6 +1047,7 @@ def gerar_relatorio_markdown(
     df_kw: pd.DataFrame,
     stats_bases: dict[str, float | int],
     stats_strings: dict[str, float | int],
+    df_str_base: pd.DataFrame,
 ) -> None:
     total_bruto = len(df_bruta)
     total_unico = len(df_comp)
@@ -1042,9 +1078,16 @@ def gerar_relatorio_markdown(
           "",
       ])
 
+    if not df_str_base.empty:
+      linhas.extend([
+          "### 1.3 Strings com Obras Identificadas por Base de Busca",
+          df_str_base.to_markdown(index=False),
+          "",
+      ])
+
     if not df_dedup_resumo.empty:
         linhas.extend([
-            "### 1.3 Critérios de Remoção de Duplicatas (`01_deduplicacao_log.csv`)",
+            "### 1.4 Critérios de Remoção de Duplicatas (`01_deduplicacao_log.csv`)",
             df_dedup_resumo.to_markdown(index=False),
             "",
         ])
@@ -1137,6 +1180,8 @@ def gerar_relatorio_markdown(
         "- `dados/resumo_01_veiculos_publicacao.csv`",
         "- `dados/resumo_01_distribuicao_anual.csv`",
         "- `dados/resumo_01_autores_recorrentes.csv`",
+        "- `dados/resumo_01_strings_por_base.csv`",
+        "- `figuras/01_strings_por_base.png`",
         "- `figuras/01_prisma_identificacao_bases.png`",
         "- `figuras/01_rendimento_strings.png`",
         "- `figuras/01_evolucao_temporal.png`",
@@ -1166,6 +1211,10 @@ def main() -> None:
     df_tempo, stats_tempo = analisar_distribuicao_anual(dados["completa"])
     df_autores, stats_autores = analisar_autores_recorrentes(dados["completa"], top_n=15)
     df_kw = extrair_top_palavras_chave(dados["completa"], top_n=20)
+    df_str_base = analisar_strings_por_base(dados)
+    if not df_str_base.empty:
+        df_str_base.to_csv(DATA_DIR / "resumo_01_strings_por_base.csv", index=False)
+    plotar_strings_por_base(df_str_base)
 
     df_bases.to_csv(DATA_DIR / "resumo_01_prisma_bases.csv", index=False)
     if not df_strings.empty:
@@ -1206,7 +1255,8 @@ def main() -> None:
         stats_autores=stats_autores,
         df_kw=df_kw,
         stats_bases=stats_bases,
-        stats_strings=stats_strings
+        stats_strings=stats_strings,
+        df_str_base=df_str_base,
     )
     print("Análise da Família 01 concluída: report/analise_familia_01.md")
 
