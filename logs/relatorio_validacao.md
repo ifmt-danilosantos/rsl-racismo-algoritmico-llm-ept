@@ -1,6 +1,6 @@
 # Relatório de Auditoria de Integridade (Portão de Entrada)
 
-- **Data/Hora da Execução:** `2026-12-08 03:26:38 UTC`
+- **Data/Hora da Execução:** `2026-12-08 03:32:26 UTC`
 - **Status Geral:** **REPROVADO**
 
 ## 1. Inventário de Datasets (Arquitetura 00–04)
@@ -8,6 +8,8 @@
 | Arquivo | Registros | Colunas | Situação |
 | :--- | :---: | :---: | :--- |
 | `00_criterios_inclusao_exclusao.csv` | 8 | 5 | OK |
+| `00_base_busca.csv` | 3 | 6 | OK |
+| `00_string_busca.csv` | 7 | 6 | OK |
 | `01_identificacao_bruta.csv` | 234 | 11 | OK |
 | `02_triagem_decisao.csv` | 234 | 6 | OK |
 | `03_elegibilidade_eixos_tematicos.csv` | 186 | 10 | OK |
@@ -21,7 +23,9 @@
 
 | Etapa do Fluxo | Quantidade |
 | :--- | :---: |
-| 0. Critérios protocolados (`00`) | 8 |
+| 0a. Critérios protocolados (`00_criterios_inclusao_exclusao`) | 8 |
+| 0b. Bases de busca catalogadas (`00_base_busca`) | 3 |
+| 0c. Strings de busca catalogadas (`00_string_busca`) | 7 |
 | 1a. Identificação bruta nas bases (`01_identificacao_bruta`) | 234 |
 | 1b. Duplicatas removidas antes da triagem (`01_deduplicacao_log`) | 2 |
 | 1c. Registros únicos elegíveis para triagem (`01_identificacao_unica`) | 232 |
@@ -46,6 +50,7 @@
 - [ERRO] Esquema FAIR dessincronizado em `dados/01_identificacao_completa.csv`: faltando no datapackage=[], sobrando no datapackage=['data_coleta', 'origem_dados', 'bases_encontradas', 'ids_duplicados_agrupados'].
 - [ERRO] Esquema FAIR dessincronizado em `dados/03_elegibilidade_eixos_tematicos.csv`: faltando no datapackage=['aderencia_problema', 'justificativa'], sobrando no datapackage=[].
 - [ERRO] Esquema FAIR dessincronizado em `dados/04_corpus_final_extracao.csv`: faltando no datapackage=['citacao_abnt', 'eixo_principal', 'natureza_estudo', 'dim_1_representatividade', 'dim_2_descolonizacao', 'dim_3_vieses_alucinacoes', 'dim_4_mediacao_docente', 'sintese_achados'], sobrando no datapackage=['titulo', 'autores', 'ano', 'veiculo_publicacao', 'doi_ou_url'].
+- [ERRO] Registros com `codigo_criterio` vazio em `00_criterios_inclusao_exclusao.csv`.
 - [ERRO] Registro `REF001` (linha 2): formato de `ano` inválido (`2026.0`).
 - [ERRO] Registro `REF002` (linha 3): formato de `ano` inválido (`2026.0`).
 - [ERRO] Registro `REF003` (linha 4): formato de `ano` inválido (`2025.0`).
