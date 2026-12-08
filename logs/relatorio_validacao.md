@@ -1,6 +1,6 @@
 # Relatório de Auditoria de Integridade (Portão de Entrada)
 
-- **Data/Hora da Execução:** `2026-12-08 00:23:56 UTC`
+- **Data/Hora da Execução:** `2026-12-08 00:26:45 UTC`
 - **Status Geral:** **REPROVADO**
 
 ## 1. Inventário de Datasets (Arquitetura 00–04)
@@ -280,6 +280,5 @@
 
 - [AVISO] Artefato derivado `01_identificacao_unica.csv` ainda não existe (será gerado pelo pipeline).
 - [AVISO] Artefato derivado `01_deduplicacao_log.csv` ainda não existe (será gerado pelo pipeline).
-- [AVISO] Possível erro de codificação (mojibake) detectado em `01_identificacao_bruta.csv`: ['REF001', 'REF002', 'REF003', 'REF004', 'REF005', 'REF006', 'REF007', 'REF008', 'REF009', 'REF010', 'REF011', 'REF012', 'REF013', 'REF014', 'REF015']
-- [AVISO] Mojibake residual detectado em `01_identificacao_bruta_enriquecido.csv`: ['REF001', 'REF002', 'REF003', 'REF004', 'REF005', 'REF006', 'REF007', 'REF008', 'REF009', 'REF010', 'REF011', 'REF012', 'REF013', 'REF014', 'REF015']
-- [AVISO] Mojibake residual detectado em `01_identificacao_completa.csv`: ['REF001', 'REF002', 'REF003', 'REF004', 'REF005', 'REF006', 'REF007', 'REF008', 'REF009', 'REF010', 'REF011', 'REF012', 'REF013', 'REF014', 'REF015']
+- [AVISO] DOIs fora do padrão canonicalizado `https://doi.org/10.xxxx/...` em `01_identificacao_bruta_enriquecido.csv`: ['REF004', 'REF026', 'REF041', 'REF076', 'REF085', 'REF087', 'REF089', 'REF129', 'REF136', 'REF144', 'REF156', 'REF163', 'REF172', 'REF176', 'REF179']
+- [AVISO] DOIs fora do padrão canonicalizado `https://doi.org/10.xxxx/...` em `01_identificacao_completa.csv`: ['REF004', 'REF026', 'REF041', 'REF076', 'REF085', 'REF087', 'REF089', 'REF129', 'REF136', 'REF144', 'REF156', 'REF163', 'REF172', 'REF176', 'REF179']
