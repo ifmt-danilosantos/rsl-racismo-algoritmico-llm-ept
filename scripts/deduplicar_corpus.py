@@ -1,32 +1,72 @@
+import argparse
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
+import json
+import os
 from pathlib import Path
 import re
+import sys
 import unicodedata
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from normalizacao_campos import (
+    extrair_doi_puro,
+    limpar_texto_bibliografico,
+    normalizar_ano,
+)
+
 # Caminhos do repositório
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
-ARQUIVO_ENTRADA = DIRETORIO_RAIZ / "dados" / "01_identificacao_completa.csv"
-ARQUIVO_TRIAGEM = DIRETORIO_RAIZ / "dados" / "02_triagem_decisao.csv"
+DATAPACKAGE_PATH = DIRETORIO_RAIZ / "datapackage.json"
+ARQUIVO_ENTRADA_PADRAO = DIRETORIO_RAIZ / "dados" / "01_identificacao_completa.csv"
+ARQUIVO_TRIAGEM_PADRAO = DIRETORIO_RAIZ / "dados" / "02_triagem_decisao.csv"
 ARQUIVO_RELATORIO = DIRETORIO_RAIZ / "logs" / "relatorio_duplicatas.md"
 
-LIMIAR_SIMILARIDADE_TITULO = 0.88
+LIMIAR_SIMILARIDADE_TITULO_PADRAO = 0.88
 
 
-def carregar_mapa_triagem() -> dict[str, str]:
-    """Mapeia id_ref -> status_triagem a partir de 02_triagem_decisao.csv."""
-    if not ARQUIVO_TRIAGEM.exists():
+def resolver_caminhos_datapackage(entrada_cli: str | None = None) -> tuple[Path, Path]:
+    """Resolve caminhos de 01_identificacao_completa e 02_triagem_decisao via datapackage.json."""
+    arq_entrada = ARQUIVO_ENTRADA_PADRAO
+    arq_triagem = ARQUIVO_TRIAGEM_PADRAO
+
+    if DATAPACKAGE_PATH.exists():
+        try:
+            dp = json.loads(DATAPACKAGE_PATH.read_text(encoding="utf-8"))
+            for res in dp.get("resources", []):
+                nome = res.get("name", "")
+                caminho = res.get("path", "")
+                if nome == "01_identificacao_completa" and caminho:
+                    arq_entrada = DIRETORIO_RAIZ / caminho
+                elif nome == "02_triagem_decisao" and caminho:
+                    arq_triagem = DIRETORIO_RAIZ / caminho
+        except Exception:
+            pass
+
+    if entrada_cli:
+        p = Path(entrada_cli)
+        arq_entrada = p if p.is_absolute() else DIRETORIO_RAIZ / p
+
+    return arq_entrada, arq_triagem
+
+
+def carregar_mapa_triagem(arq_triagem: Path) -> dict[str, dict[str, str]]:
+    """Mapeia id_ref -> {status_triagem, motivo_exclusao} a partir de 02_triagem_decisao.csv."""
+    if not arq_triagem.exists():
         return {}
     try:
-        df_tri = pd.read_csv(ARQUIVO_TRIAGEM, dtype=str).fillna("")
+        df_tri = pd.read_csv(arq_triagem, dtype=str).fillna("")
         if "id_ref" in df_tri.columns and "status_triagem" in df_tri.columns:
-            return dict(
-                zip(
-                    df_tri["id_ref"].str.strip(),
-                    df_tri["status_triagem"].str.strip(),
-                )
-            )
+            mapa = {}
+            for _, row in df_tri.iterrows():
+                id_ref = row["id_ref"].strip()
+                if id_ref:
+                    mapa[id_ref] = {
+                        "status_triagem": row["status_triagem"].strip(),
+                        "motivo_exclusao": row.get("motivo_exclusao", "").strip(),
+                    }
+            return mapa
     except Exception:
         pass
     return {}
@@ -40,11 +80,40 @@ def normalizar_texto(texto: str) -> str:
     return re.sub(r"[^a-z0-9\s]", " ", sem_acento).strip()
 
 
-def extrair_doi(valor: str) -> str:
-    if not valor or pd.isna(valor):
-        return ""
-    match = re.search(r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", str(valor).strip())
-    return match.group(1).lower().rstrip(".") if match else ""
+def extrair_marcadores_seriados(titulo: str) -> set[str]:
+    """Detecta indicadores de partes, volumes, edições ou anos embutidos no título."""
+    t = normalizar_texto(titulo)
+    padroes = [
+        r"\b(?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+)\b",
+        r"\b([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao)\b",
+        r"\b(20\d{2})\b",
+    ]
+    marcadores = set()
+    for padrao in padroes:
+        for m in re.finditer(padrao, t):
+            marcadores.add(m.group(0).strip())
+    return marcadores
+
+
+def extrair_sobrenomes(autores_str: str) -> set[str]:
+    """Extrai o conjunto de sobrenomes normalizados para evitar colisões entre homônimos."""
+    if not autores_str or pd.isna(autores_str):
+        return set()
+    sobrenomes = set()
+    lista = re.split(r";|\band\b", str(autores_str), flags=re.IGNORECASE)
+    for autor in lista:
+        autor = autor.strip()
+        if not autor:
+            continue
+        if "," in autor:
+            sobrenome = autor.split(",")[0].strip()
+        else:
+            partes = autor.split()
+            sobrenome = partes[-1] if partes else ""
+        norm = normalizar_texto(sobrenome)
+        if len(norm) >= 3:
+            sobrenomes.add(norm)
+    return sobrenomes
 
 
 def normalizar_url(valor: str) -> str:
@@ -53,8 +122,11 @@ def normalizar_url(valor: str) -> str:
     u = str(valor).strip().lower()
     if not u.startswith("http"):
         return ""
-    u = re.sub(r"^https?://(www\.)?", "", u)
-    return u.rstrip("/")
+    u = re.sub(r"^https?://(www\.)?", "", u).rstrip("/")
+    # Ignora URLs raiz sem caminho específico (evita agrupar links genéricos de portais)
+    if "/" not in u:
+        return ""
+    return u
 
 
 def similaridade(t1: str, t2: str) -> float:
@@ -66,22 +138,53 @@ def similaridade(t1: str, t2: str) -> float:
 
 
 def limpar_md(texto: str, limite: int = 90) -> str:
-    limpo = str(texto).replace("|", "\\|").replace("\n", " ").strip()
+    limpo = limpar_texto_bibliografico(texto).replace("|", "\\|").replace("\n", " ").strip()
     return (limpo[:limite] + "...") if len(limpo) > limite else limpo
 
 
-def main():
-    if not ARQUIVO_ENTRADA.exists():
-        raise FileNotFoundError(f"Arquivo não encontrado: {ARQUIVO_ENTRADA}")
+def salvar_texto_atomico(conteudo: str, destino: Path) -> None:
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = destino.with_suffix(f"{destino.suffix}.tmp")
+    tmp_path.write_text(conteudo, encoding="utf-8")
+    os.replace(tmp_path, destino)
 
-    df = pd.read_csv(ARQUIVO_ENTRADA, dtype=str).fillna("")
-    mapa_triagem = carregar_mapa_triagem()
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Audita duplicatas remanescentes no corpus enriquecido (Protocolo PRISMA)."
+    )
+    parser.add_argument(
+        "--entrada",
+        type=str,
+        default=None,
+        help="Caminho alternativo para o CSV completo (padrão: dados/01_identificacao_completa.csv).",
+    )
+    parser.add_argument(
+        "--limiar",
+        type=float,
+        default=LIMIAR_SIMILARIDADE_TITULO_PADRAO,
+        help="Limiar mínimo de similaridade lexical de título (padrão: 0.88).",
+    )
+    args = parser.parse_args()
+
+    arq_entrada, arq_triagem = resolver_caminhos_datapackage(args.entrada)
+    if not arq_entrada.exists():
+        raise FileNotFoundError(f"Arquivo não encontrado: {arq_entrada}")
+
+    df = pd.read_csv(arq_entrada, dtype=str).fillna("")
+    mapa_triagem = carregar_mapa_triagem(arq_triagem)
 
     registros = df.to_dict(orient="records")
     for reg in registros:
         id_ref = reg["id_ref"].strip()
         reg["id_ref"] = id_ref
-        reg["status_triagem"] = mapa_triagem.get(id_ref) or reg.get("status_triagem", "").strip() or "Pendente"
+        info_tri = mapa_triagem.get(id_ref, {})
+        reg["status_triagem"] = (
+            info_tri.get("status_triagem")
+            or reg.get("status_triagem", "").strip()
+            or "Pendente"
+        )
+        reg["motivo_exclusao"] = info_tri.get("motivo_exclusao", "")
 
     total = len(registros)
     pares_duplicados = []
@@ -92,7 +195,7 @@ def main():
     mapa_url: dict[str, list[dict]] = {}
 
     for reg in registros:
-        doi = extrair_doi(reg.get("doi_ou_url", ""))
+        doi = extrair_doi_puro(reg.get("doi_ou_url", ""))
         url = normalizar_url(reg.get("doi_ou_url", ""))
         if doi:
             mapa_doi.setdefault(doi, []).append(reg)
@@ -137,7 +240,7 @@ def main():
                         "titulo_2": limpar_md(dup.get("titulo", "")),
                     })
 
-    # 3. Duplicatas por similaridade lexical de título
+    # 3. Duplicatas por similaridade lexical de título (com salvaguarda de séries, ano e autoria)
     for i in range(total):
         for j in range(i + 1, total):
             r1, r2 = registros[i], registros[j]
@@ -145,14 +248,24 @@ def main():
             if chave in pares_vistos:
                 continue
 
-            if "corrompida" in r1.get("titulo", "").lower() or "corrompida" in r2.get("titulo", "").lower():
+            tit1 = limpar_texto_bibliografico(r1.get("titulo", ""))
+            tit2 = limpar_texto_bibliografico(r2.get("titulo", ""))
+            if "corrompida" in tit1.lower() or "corrompida" in tit2.lower():
                 continue
 
-            sim = similaridade(r1.get("titulo", ""), r2.get("titulo", ""))
-            if sim >= LIMIAR_SIMILARIDADE_TITULO:
-                ano1 = r1.get("ano", "").strip()
-                ano2 = r2.get("ano", "").strip()
+            if extrair_marcadores_seriados(tit1) != extrair_marcadores_seriados(tit2):
+                continue
+
+            sim = similaridade(tit1, tit2)
+            if sim >= args.limiar:
+                ano1 = normalizar_ano(r1.get("ano", ""))
+                ano2 = normalizar_ano(r2.get("ano", ""))
                 if ano1.isdigit() and ano2.isdigit() and abs(int(ano1) - int(ano2)) > 1:
+                    continue
+
+                sob1 = extrair_sobrenomes(r1.get("autores", ""))
+                sob2 = extrair_sobrenomes(r2.get("autores", ""))
+                if sob1 and sob2 and not sob1.intersection(sob2):
                     continue
 
                 pares_vistos.add(chave)
@@ -163,8 +276,8 @@ def main():
                     "status_duplicado": r2["status_triagem"],
                     "criterio": f"Similaridade de título ({sim*100:.1f}%)",
                     "score": sim,
-                    "titulo_1": limpar_md(r1.get("titulo", "")),
-                    "titulo_2": limpar_md(r2.get("titulo", "")),
+                    "titulo_1": limpar_md(tit1),
+                    "titulo_2": limpar_md(tit2),
                 })
 
     conflitos_aprovados = [
@@ -172,14 +285,14 @@ def main():
         if p["status_principal"] == "Aprovado" and p["status_duplicado"] == "Aprovado"
     ]
 
-    ARQUIVO_RELATORIO.parent.mkdir(parents=True, exist_ok=True)
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
     linhas = [
         "# Relatório de Auditoria de Duplicatas (Protocolo PRISMA)",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
-        "- **Bases Auditadas:** `dados/01_identificacao_completa.csv` × `dados/02_triagem_decisao.csv`",
+        f"- **Bases Auditadas:** `dados/{arq_entrada.name}` × `dados/{arq_triagem.name}`",
+        f"- **Limiar de Similaridade de Título:** `{args.limiar*100:.0f}%`",
         f"- **Total de Registros Analisados:** `{total}`",
         f"- **Pares Potencialmente Duplicados Detectados:** `{len(pares_duplicados)}`",
         f"- **Conflitos Críticos (Ambos 'Aprovado'):** `{len(conflitos_aprovados)}`",
@@ -221,8 +334,11 @@ def main():
     else:
         linhas.append("_Nenhuma duplicata detectada na base._\n")
 
-    ARQUIVO_RELATORIO.write_text("\n".join(linhas), encoding="utf-8")
-    print(f"Auditoria de duplicatas concluída: {len(pares_duplicados)} par(es) encontrado(s).")
+    salvar_texto_atomico("\n".join(linhas), ARQUIVO_RELATORIO)
+    print(
+        f"Auditoria de duplicatas concluída: {len(pares_duplicados)} par(es) encontrado(s) "
+        f"({len(conflitos_aprovados)} conflito(s) crítico(s))."
+    )
     print(f"[LOG] Relatório salvo em: {ARQUIVO_RELATORIO}")
 
 
