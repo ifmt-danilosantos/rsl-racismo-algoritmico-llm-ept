@@ -190,7 +190,7 @@ def calcular_metricas_bases(dados: dict[str, pd.DataFrame]) -> tuple[pd.DataFram
     return tabela[colunas_ordem].sort_values(by="registros_brutos", ascending=False), stats_bases
 
 
-def calcular_rendimento_strings(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
+def calcular_rendimento_strings(dados: dict[str, pd.DataFrame]) -> tuple[pd.DataFrame, dict[str, float | int]]:
     df_bruta = dados["bruta"]
     df_comp = dados["completa"]
     df_strings = dados["strings"]
@@ -199,12 +199,36 @@ def calcular_rendimento_strings(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
     col_sc = detectar_coluna(df_comp, ["id_string", "string_busca", "codigo_string"], obrigatoria=False)
 
     if not col_sb or not col_sc:
-        return pd.DataFrame()
+        return pd.DataFrame(), {}
 
+    # 1. Contagem bruta por string
     bruta_cnt = df_bruta.groupby(col_sb).size().rename("registros_brutos")
-    comp_cnt = df_comp.groupby(col_sc).size().rename("registros_unicos")
 
-    tabela = pd.concat([bruta_cnt, comp_cnt], axis=1).fillna(0).astype(int).reset_index()
+    # 2. Atribuição primária na base completa (primeiro ID da célula)
+    primaria_serie = df_comp[col_sc].apply(
+        lambda v: re.split(r"[;|,]", str(v))[0].strip() if str(v).strip() else ""
+    )
+    comp_primaria_cnt = primaria_serie[primaria_serie.ne("")].value_counts().rename("registros_unicos_primarios")
+
+    # 3. Alcance total (coocorrência entre strings)
+    contador_alcance: Counter[str] = Counter()
+    obras_multi_string = 0
+    for val in df_comp[col_sc]:
+        tokens = [t.strip() for t in re.split(r"[;|,]", str(val)) if t.strip()]
+        unicos_linha = list(dict.fromkeys(tokens))
+        if len(unicos_linha) > 1:
+            obras_multi_string += 1
+        for str_id in unicos_linha:
+            contador_alcance[str_id] += 1
+
+    comp_alcance_cnt = pd.Series(contador_alcance, name="alcance_total_unicos", dtype="int64")
+
+    tabela = (
+        pd.concat([bruta_cnt, comp_primaria_cnt, comp_alcance_cnt], axis=1)
+        .fillna(0)
+        .astype(int)
+        .reset_index()
+    )
     tabela.rename(columns={tabela.columns[0]: "id_string"}, inplace=True)
 
     col_id_s = detectar_coluna(df_strings, ["id_string", "codigo", "id"], obrigatoria=False)
@@ -219,25 +243,30 @@ def calcular_rendimento_strings(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
     else:
         tabela["descricao_string"] = tabela["id_string"]
 
-    tabela["duplicatas_removidas"] = (tabela["registros_brutos"] - tabela["registros_unicos"]).clip(lower=0)
-    tabela["precisao_unica_pct"] = (
-        (tabela["registros_unicos"] / tabela["registros_brutos"].replace(0, pd.NA)) * 100
+    total_comp = max(len(df_comp), 1)
+    tabela["duplicatas_removidas"] = (tabela["registros_brutos"] - tabela["registros_unicos_primarios"]).clip(lower=0)
+    tabela["precisao_primaria_pct"] = (
+        (tabela["registros_unicos_primarios"] / tabela["registros_brutos"].replace(0, pd.NA)) * 100
     ).fillna(0).round(2)
-    tabela["participacao_corpus_pct"] = (
-        (tabela["registros_unicos"] / max(len(df_comp), 1)) * 100
-    ).round(2)
+    tabela["participacao_primaria_pct"] = ((tabela["registros_unicos_primarios"] / total_comp) * 100).round(2)
+    tabela["alcance_corpus_pct"] = ((tabela["alcance_total_unicos"] / total_comp) * 100).round(2)
 
     colunas_ordem = [
         "id_string",
         "descricao_string",
         "registros_brutos",
         "duplicatas_removidas",
-        "registros_unicos",
-        "precisao_unica_pct",
-        "participacao_corpus_pct",
+        "registros_unicos_primarios",
+        "precisao_primaria_pct",
+        "participacao_primaria_pct",
+        "alcance_total_unicos",
+        "alcance_corpus_pct",
     ]
-    return tabela[colunas_ordem].sort_values(by="registros_unicos", ascending=False)
-
+    stats_strings = {
+        "obras_multi_string": obras_multi_string,
+        "taxa_sobreposicao_pct": round((obras_multi_string / total_comp) * 100, 2),
+    }
+    return tabela[colunas_ordem].sort_values(by="registros_unicos_primarios", ascending=False), stats_strings
 
 def calcular_completude(df_bruta: pd.DataFrame, df_comp: pd.DataFrame) -> pd.DataFrame:
     campos_candidatos = [
@@ -631,12 +660,12 @@ def plotar_prisma_bases(df_bases: pd.DataFrame) -> None:
 def plotar_rendimento_strings(df_strings: pd.DataFrame) -> None:
     if df_strings.empty:
         return
-    df_plot = df_strings.sort_values("registros_unicos", ascending=True)
+    df_plot = df_strings.sort_values("registros_unicos_primarios", ascending=True)
     fig, ax = plt.subplots(figsize=(9.2, 4.6))
 
     y = range(len(df_plot))
     ax.barh(y, df_plot["registros_brutos"], color="#D9E1F2", label="Brutos")
-    ax.barh(y, df_plot["registros_unicos"], color="#2F5597", label="Únicos")
+    ax.barh(y, df_plot["registros_unicos_primarios"], color="#2F5597", label="Únicos (Atribuição Primária)")
 
     ax.set_yticks(list(y))
     ax.set_yticklabels(df_plot["id_string"])
@@ -649,7 +678,7 @@ def plotar_rendimento_strings(df_strings: pd.DataFrame) -> None:
         ax.text(
             row["registros_brutos"] + 1.5,
             idx,
-            f"{row['registros_unicos']}/{row['registros_brutos']} ({row['precisao_unica_pct']}%)",
+            f"{row['registros_unicos_primarios']}/{row['registros_brutos']} ({row['precisao_primaria_pct']}% | alcance: {row['alcance_total_unicos']})",
             va="center",
             fontsize=8.5,
             color="#222222",
@@ -877,6 +906,7 @@ def gerar_relatorio_markdown(
     stats_autores: dict[str, float | int],
     df_kw: pd.DataFrame,
     stats_bases: dict[str, float | int],
+    stats_strings: dict[str, float | int],
 ) -> None:
     total_bruto = len(df_bruta)
     total_unico = len(df_comp)
@@ -899,11 +929,13 @@ def gerar_relatorio_markdown(
     ]
 
     if not df_strings.empty:
-        linhas.extend([
-            "### 1.2 Rendimento por String de Busca",
-            df_strings.to_markdown(index=False),
-            "",
-        ])
+      linhas.extend([
+          "### 1.2 Rendimento e Alcance por String de Busca",
+          f"- **Obras recuperadas por múltiplas strings simultaneamente:** {stats_strings['obras_multi_string']} ({stats_strings['taxa_sobreposicao_pct']}% do corpus único)",
+          "",
+          df_strings.to_markdown(index=False),
+          "",
+      ])
 
     if not df_dedup_resumo.empty:
         linhas.extend([
@@ -1018,7 +1050,7 @@ def main() -> None:
     dados = carregar_dados()
 
     df_bases, stats_bases = calcular_metricas_bases(dados)
-    df_strings = calcular_rendimento_strings(dados)
+    df_strings, stats_strings = calcular_rendimento_strings(dados)
     df_dedup_resumo = auditar_deduplicacao_log(dados["dedup"])
     df_completude = calcular_completude(dados["bruta"], dados["completa"])
     df_oa = analisar_acesso_aberto(dados["completa"])
@@ -1069,6 +1101,7 @@ def main() -> None:
         stats_autores=stats_autores,
         df_kw=df_kw,
         stats_bases=stats_bases,
+        stats_strings=stats_strings
     )
     print("Análise da Família 01 concluída: report/analise_familia_01.md")
 
