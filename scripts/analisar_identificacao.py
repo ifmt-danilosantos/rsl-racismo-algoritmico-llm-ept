@@ -17,7 +17,7 @@ Saídas:
   - dados/resumo_01_veiculos_publicacao.csv
   - dados/resumo_01_distribuicao_anual.csv
   - dados/resumo_01_autores_recorrentes.csv
-  - dados/resumo_01_strings_por_base.csv,
+  - dados/resumo_01_strings_por_base.csv
   - figuras/01_strings_por_base.png,
   - figuras/01_prisma_identificacao_bases.png
   - figuras/01_rendimento_strings.png
