@@ -1,1 +1,4 @@
-
+base_busca,tipo_fonte,url_acesso,acesso_restrito,ativa,observacao
+Google Scholar,Agregador Acadêmico,https://scholar.google.com,Não,Sim,Recuperação ampla de literatura revisada por pares e cinzenta
+SciELO,Base Indexadora,https://www.scielo.br,Não,Sim,Periódicos científicos ibero-americanos de acesso aberto
+CAPES,Portal de Periódicos,https://www-periodicos-capes-gov-br.ezl.periodicos.capes.gov.br,Sim,Sim,Consulta via autenticação institucional CAFe
