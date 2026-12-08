@@ -1483,24 +1483,11 @@ def main() -> None:
     df_veiculos, stats_veiculos = analisar_veiculos_publicacao(dados["completa"], top_n=15)
     df_tempo, stats_tempo = analisar_distribuicao_anual(dados["completa"])
     df_autores, df_autores_multiplas, stats_autores = analisar_autores_recorrentes(dados["completa"], top_n=15)
-    if not df_autores.empty:
-        df_autores.to_csv(DATA_DIR / "resumo_01_autores_recorrentes.csv", index=False)
-    if not df_autores_multiplas.empty:
-        df_autores_multiplas.to_csv(DATA_DIR / "resumo_01_autores_multiplas_obras.csv", index=False)
     df_kw = extrair_top_palavras_chave(dados["completa"], top_n=20)
     df_str_base = analisar_strings_por_base(dados)
-    if not df_str_base.empty:
-        df_str_base.to_csv(DATA_DIR / "resumo_01_strings_por_base.csv", index=False)
-    plotar_strings_por_base(df_str_base)
     df_titulos_kw = analisar_frequencia_palavras_titulos(dados["completa"], top_n=20)
-    if not df_titulos_kw.empty:
-        df_titulos_kw.to_csv(DATA_DIR / "resumo_01_palavras_titulos.csv", index=False)
-    plotar_palavras_titulos(df_titulos_kw)
     df_resumos_kw = analisar_frequencia_palavras_resumos(dados["completa"], top_n=20)
-    if not df_resumos_kw.empty:
-        df_resumos_kw.to_csv(DATA_DIR / "resumo_01_palavras_resumos.csv", index=False)
-    plotar_palavras_resumos(df_resumos_kw)
-
+  
     df_bases.to_csv(DATA_DIR / "resumo_01_prisma_bases.csv", index=False)
     if not df_strings.empty:
         df_strings.to_csv(DATA_DIR / "resumo_01_rendimento_strings.csv", index=False)
@@ -1510,6 +1497,14 @@ def main() -> None:
         df_tempo.to_csv(DATA_DIR / "resumo_01_distribuicao_anual.csv", index=False)
     if not df_autores.empty:
         df_autores.to_csv(DATA_DIR / "resumo_01_autores_recorrentes.csv", index=False)
+    if not df_autores_multiplas.empty:
+        df_autores_multiplas.to_csv(DATA_DIR / "resumo_01_autores_multiplas_obras.csv", index=False)
+    if not df_str_base.empty:
+        df_str_base.to_csv(DATA_DIR / "resumo_01_strings_por_base.csv", index=False)
+    if not df_titulos_kw.empty:
+        df_titulos_kw.to_csv(DATA_DIR / "resumo_01_palavras_titulos.csv", index=False)
+    if not df_resumos_kw.empty:
+        df_resumos_kw.to_csv(DATA_DIR / "resumo_01_palavras_resumos.csv", index=False)
 
     plotar_prisma_bases(df_bases)
     plotar_rendimento_strings(df_strings)
@@ -1520,6 +1515,9 @@ def main() -> None:
     plotar_veiculos_publicacao(df_veiculos)
     plotar_autores_recorrentes(df_autores)
     plotar_palavras_chave(df_kw)
+    plotar_strings_por_base(df_str_base)
+    plotar_palavras_titulos(df_titulos_kw)
+    plotar_palavras_resumos(df_resumos_kw)
 
     gerar_relatorio_markdown(
         df_bruta=dados["bruta"],
