@@ -297,28 +297,28 @@ Para auditar os conjuntos de dados, regenerar os gráficos ou exportar as refer�
    ```
 
 4. **Execute o pipeline completo de auditoria, enriquecimento e artefatos:**
-   ```bash
- # Etapa 1 a 4: Deduplicação PRISMA, validação inicial, normalização e auditoria de links
-python scripts/deduplicar_identificacao.py
-python scripts/validar_dados.py
-python scripts/normalizar_csv.py
-python scripts/verificar_links.py
-
-# Etapa 5 a 6: Enriquecimento de metadados e extração de resumos/palavras-chave
-python scripts/enriquecer_metadados.py
-python scripts/extrair_resumos_palavras_chave.py
-
-# Etapa 7 a 11: Auditoria de falsos positivos, deduplicação pós-enriquecimento, sincronização e validação FAIR
-python scripts/auditar_falsos_positivos.py
-python scripts/deduplicar_corpus.py
-python scripts/sincronizar_metadados_derivados.py
-python scripts/validar_dados.py --pos-enriquecimento
-frictionless validate datapackage.json
-
-# Etapa 12 a 13: Artefatos finais — Figuras (300 DPI) e arquivo BibTeX
-python scripts/gerar_graficos.py
-python scripts/gerar_bibtex.py
-   ```
+    ```bash
+    # Etapa 1 a 4: Deduplicação PRISMA, validação inicial, normalização e auditoria de links
+    python scripts/deduplicar_identificacao.py
+    python scripts/validar_dados.py
+    python scripts/normalizar_csv.py
+    python scripts/verificar_links.py
+    
+    # Etapa 5 a 6: Enriquecimento de metadados e extração de resumos/palavras-chave
+    python scripts/enriquecer_metadados.py
+    python scripts/extrair_resumos_palavras_chave.py
+    
+    # Etapa 7 a 11: Auditoria de falsos positivos, deduplicação pós-enriquecimento, sincronização e validação FAIR
+    python scripts/auditar_falsos_positivos.py
+    python scripts/deduplicar_corpus.py
+    python scripts/sincronizar_metadados_derivados.py
+    python scripts/validar_dados.py --pos-enriquecimento
+    frictionless validate datapackage.json
+    
+    # Etapa 12 a 13: Artefatos finais — Figuras (300 DPI) e arquivo BibTeX
+    python scripts/gerar_graficos.py
+    python scripts/gerar_bibtex.py
+    ```
    Os relatórios detalhados de cada etapa serão gravados na pasta logs/.
    
 ---
