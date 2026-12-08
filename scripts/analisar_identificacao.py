@@ -15,6 +15,7 @@ Saídas:
   - dados/resumo_01_prisma_bases.csv
   - dados/resumo_01_rendimento_strings.csv
   - dados/resumo_01_veiculos_publicacao.csv
+  - dados/resumo_01_distribuicao_anual.csv
   - figuras/01_prisma_identificacao_bases.png
   - figuras/01_rendimento_strings.png
   - figuras/01_evolucao_temporal.png
@@ -236,6 +237,71 @@ def calcular_completude(df_bruta: pd.DataFrame, df_comp: pd.DataFrame) -> pd.Dat
             "ganho_pp": round(pct_comp - pct_bruta, 2),
         })
     return pd.DataFrame(linhas)
+
+
+def analisar_distribuicao_anual(df_comp: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Calcula a distribuição anual das obras na base completa com participação e crescimento YoY."""
+    col_ano = detectar_coluna(df_comp, ["ano", "year", "ano_publicacao"])
+    anos_num = pd.to_numeric(df_comp[col_ano], errors="coerce")
+
+    total_corpus = len(df_comp)
+    sem_ano = int(anos_num.isna().sum())
+    anos_validos = anos_num.dropna().astype(int)
+    anos_validos = anos_validos[(anos_validos >= 2000) & (anos_validos <= 2026)]
+
+    if anos_validos.empty:
+        return pd.DataFrame(), {"total_validos": 0, "sem_ano": sem_ano, "ano_pico": 0, "qtd_pico": 0}
+
+    serie = anos_validos.value_counts().sort_index()
+    df_tempo = serie.reset_index()
+    df_tempo.columns = ["ano", "publicacoes"]
+
+    total_validos = int(df_tempo["publicacoes"].sum())
+    df_tempo["participacao_validos_pct"] = ((df_tempo["publicacoes"] / max(total_validos, 1)) * 100).round(2)
+    df_tempo["acumulado_pct"] = df_tempo["participacao_validos_pct"].cumsum().round(2)
+    df_tempo["variacao_anual_pct"] = (
+        df_tempo["publicacoes"].pct_change().mul(100).round(1).apply(
+            lambda x: f"{x:+.1f}%" if pd.notna(x) else "-"
+        )
+    )
+
+    idx_pico = df_tempo["publicacoes"].idxmax()
+    stats_tempo = {
+        "total_corpus": total_corpus,
+        "total_validos": total_validos,
+        "sem_ano": total_corpus - total_validos,
+        "ano_pico": int(df_tempo.loc[idx_pico, "ano"]),
+        "qtd_pico": int(df_tempo.loc[idx_pico, "publicacoes"]),
+    }
+    return df_tempo, stats_tempo
+
+
+def plotar_evolucao_temporal(df_tempo: pd.DataFrame) -> None:
+    if df_tempo.empty:
+        return
+
+    fig, ax = plt.subplots(figsize=(8.8, 4.4))
+    bars = ax.bar(df_tempo["ano"].astype(str), df_tempo["publicacoes"], color="#2E75B6", width=0.6)
+    ax.set_title("Distribuição Anual das Obras na Base Completa (Família 01)")
+    ax.set_xlabel("Ano de Publicação")
+    ax.set_ylabel("Quantidade de Obras")
+    ax.grid(axis="y", linestyle="--", alpha=0.4)
+
+    for bar, (_, row) in zip(bars, df_tempo.iterrows()):
+        h = bar.get_height()
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            h + 0.4,
+            f"{int(h)}\n({row['participacao_validos_pct']}%)",
+            ha="center",
+            va="bottom",
+            fontsize=8.2,
+        )
+
+    ax.set_ylim(0, df_tempo["publicacoes"].max() * 1.22)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_evolucao_temporal.png")
+    plt.close(fig)
 
 
 def analisar_acesso_aberto(df_comp: pd.DataFrame) -> pd.DataFrame:
@@ -734,10 +800,20 @@ def gerar_relatorio_markdown(
     linhas.extend([
         "## 3. Perfil Bibliométrico Descritivo do Corpus Identificado",
         "",
-        "### 3.1 Distribuição Temporal",
-        df_tempo.to_markdown(index=False) if not df_tempo.empty else "_Sem dados temporais válidos._",
-        "",
+        "### 3.1 Distribuição Anual das Obras (Base Completa)",
     ])
+    
+    if not df_tempo.empty:
+        linhas.extend([
+            f"- **Obras com ano de publicação válido:** {stats_tempo['total_validos']} (sem ano informado/fora do intervalo: {stats_tempo['sem_ano']})",
+            f"- **Intervalo temporal identificado:** {int(df_tempo['ano'].min())} a {int(df_tempo['ano'].max())}",
+            f"- **Ano de maior produção (pico):** {stats_tempo['ano_pico']} ({stats_tempo['qtd_pico']} obras)",
+            "",
+            df_tempo.to_markdown(index=False),
+            "",
+        ])
+    else:
+        linhas.extend(["_Sem dados temporais válidos._", ""])
 
     if not df_idiomas.empty:
         linhas.extend([
@@ -811,7 +887,10 @@ def main() -> None:
 
     plotar_prisma_bases(df_bases)
     plotar_rendimento_strings(df_strings)
-    df_tempo = plotar_evolucao_temporal(dados["completa"])
+    df_tempo, stats_tempo = analisar_distribuicao_anual(dados["completa"])
+    if not df_tempo.empty:
+        df_tempo.to_csv(DATA_DIR / "resumo_01_distribuicao_anual.csv", index=False)
+    plotar_evolucao_temporal(df_tempo)
     plotar_completude(df_completude)
     plotar_acesso_aberto(df_oa)
     plotar_resolucao_links_doi(df_links)
