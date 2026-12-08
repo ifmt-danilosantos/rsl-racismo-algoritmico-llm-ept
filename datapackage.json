@@ -166,7 +166,7 @@
             "description": "Método pelo qual o registro foi incorporado à base bruta (Manual [qualquer caixa], Online ou Arquivo Fonte).",
             "constraints": {
               "required": true,
-              "pattern": "^([Mm][Aa][Nn][Uu][Aa][Ll]|Online|Arquivo Fonte)$"
+              "pattern": "^([Mm][Aa][Nn][Uu][Aa][Ll]|[Oo][Nn][Ll][Ii][Nn][Ee]|[Aa][Rr][Qq][Uu][Ii][Vv][Oo] [Ff][Oo][Nn][Tt][Ee])$"
             }
           }
         ],
