@@ -8,6 +8,7 @@ Entradas:
   - dados/00_string_busca.csv
   - dados/01_identificacao_bruta.csv
   - dados/01_identificacao_completa.csv
+  - dados/resumo_01_veiculos_publicacao.csv
   - logs/01_deduplicacao_log.csv (opcional)
 
 Saídas:
@@ -21,6 +22,7 @@ Saídas:
   - figuras/01_acesso_aberto.png
   - figuras/01_resolucao_links_doi.png
   - figuras/01_top_palavras_chave.png
+  - figuras/01_top_veiculos_publicacao.png
 """
 
 from __future__ import annotations
@@ -48,6 +50,128 @@ plt.rcParams.update({
     "axes.linewidth": 0.8,
     "figure.dpi": 300,
 })
+
+
+def analisar_veiculos_publicacao(df_comp: pd.DataFrame, top_n: int = 15) -> tuple[pd.DataFrame, dict[str, float | int]]:
+    """
+    Analisa os principais veículos de publicação em 01_identificacao_completa.csv,
+    normalizando variações de caixa/espaço e calculando concentração acumulada.
+    """
+    col_veiculo = detectar_coluna(
+        df_comp,
+        ["periodico", "veiculo", "journal", "fonte_publicacao", "evento", "publisher", "revista"],
+        obrigatoria=False,
+    )
+    if not col_veiculo:
+        return pd.DataFrame(), {}
+
+    col_ano = detectar_coluna(df_comp, ["ano", "year", "ano_publicacao"], obrigatoria=False)
+
+    df_aux = df_comp.copy()
+    df_aux["_veiculo_raw"] = df_aux[col_veiculo].str.strip()
+    df_validos = df_aux[df_aux["_veiculo_raw"].ne("")].copy()
+
+    total_corpus = max(len(df_comp), 1)
+    total_validos = len(df_validos)
+    sem_veiculo = len(df_comp) - total_validos
+
+    if total_validos == 0:
+        return pd.DataFrame(), {
+            "total_validos": 0,
+            "sem_veiculo": sem_veiculo,
+            "veiculos_distintos": 0,
+            "taxa_dispersao_pct": 0.0,
+        }
+
+    # Agrupa ignorando diferenças de maiúsculas/minúsculas e espaços duplicados
+    df_validos["_chave_norm"] = df_validos["_veiculo_raw"].str.lower().str.replace(r"\s+", " ", regex=True)
+
+    # Preserva a grafia mais frequente como rótulo oficial
+    mapa_nomes = (
+        df_validos.groupby("_chave_norm")["_veiculo_raw"]
+        .agg(lambda s: s.value_counts().index[0])
+        .to_dict()
+    )
+
+    contagem = df_validos["_chave_norm"].value_counts()
+    veiculos_distintos = len(contagem)
+    veiculos_unicos_1_artigo = int((contagem == 1).sum())
+
+    top = contagem.head(top_n).reset_index()
+    top.columns = ["_chave_norm", "registros"]
+    top["veiculo_publicacao"] = top["_chave_norm"].map(mapa_nomes)
+    top["participacao_validos_pct"] = ((top["registros"] / total_validos) * 100).round(2)
+    top["participacao_corpus_pct"] = ((top["registros"] / total_corpus) * 100).round(2)
+    top["acumulado_validos_pct"] = top["participacao_validos_pct"].cumsum().round(2)
+
+    if col_ano:
+        anos_num = pd.to_numeric(df_validos[col_ano], errors="coerce")
+        df_validos["_ano_num"] = anos_num
+        faixas = (
+            df_validos.dropna(subset=["_ano_num"])
+            .groupby("_chave_norm")["_ano_num"]
+            .agg(lambda s: f"{int(s.min())}" if s.min() == s.max() else f"{int(s.min())}–{int(s.max())}")
+            .to_dict()
+        )
+        top["periodo_publicacao"] = top["_chave_norm"].map(faixas).fillna("-")
+        colunas_finais = [
+            "veiculo_publicacao",
+            "registros",
+            "participacao_validos_pct",
+            "acumulado_validos_pct",
+            "participacao_corpus_pct",
+            "periodo_publicacao",
+        ]
+    else:
+        colunas_finais = [
+            "veiculo_publicacao",
+            "registros",
+            "participacao_validos_pct",
+            "acumulado_validos_pct",
+            "participacao_corpus_pct",
+        ]
+
+    resumo_dispersao = {
+        "total_validos": total_validos,
+        "sem_veiculo": sem_veiculo,
+        "veiculos_distintos": veiculos_distintos,
+        "veiculos_unicos_1_artigo": veiculos_unicos_1_artigo,
+        "taxa_dispersao_pct": round((veiculos_unicos_1_artigo / max(veiculos_distintos, 1)) * 100, 2),
+    }
+
+    return top[colunas_finais], resumo_dispersao
+
+
+def plotar_veiculos_publicacao(df_veiculos: pd.DataFrame) -> None:
+    if df_veiculos.empty:
+        return
+    df_plot = df_veiculos.head(15).iloc[::-1]
+    fig, ax = plt.subplots(figsize=(9.5, 5.4))
+
+    # Trunca nomes muito longos apenas no rótulo visual do gráfico
+    labels = [
+        (nome[:52] + "...") if len(nome) > 55 else nome
+        for nome in df_plot["veiculo_publicacao"]
+    ]
+    bars = ax.barh(labels, df_plot["registros"], color="#1F4E78", height=0.6)
+    ax.set_xlabel("Número de Estudos Publicados")
+    ax.set_title("Top 15 Veículos de Publicação na Base Completa (Família 01)")
+    ax.grid(axis="x", linestyle="--", alpha=0.4)
+
+    for bar, (_, row) in zip(bars, df_plot.iterrows()):
+        w = bar.get_width()
+        ax.text(
+            w + 0.25,
+            bar.get_y() + bar.get_height() / 2,
+            f"{int(w)} ({row['participacao_validos_pct']}%)",
+            va="center",
+            fontsize=8.2,
+        )
+
+    ax.set_xlim(0, max(df_plot["registros"].max(), 1) * 1.22)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_top_veiculos_publicacao.png")
+    plt.close(fig)
 
 
 def resolver_caminhos() -> dict[str, Path]:
@@ -630,12 +754,20 @@ def gerar_relatorio_markdown(
             "",
         ])
 
-    if not df_periodicos.empty:
-        linhas.extend([
-            "### 3.4 Top 10 Periódicos / Veículos de Publicação",
-            df_periodicos.to_markdown(index=False),
-            "",
-        ])
+    if not df_veiculos.empty:
+      linhas.extend([
+        "### 3.4 Principais Veículos de Publicação e Padrões de Concentração",
+        f"- **Registros com veículo identificado:** {stats_veiculos['total_validos']} (sem informação: {stats_veiculos['sem_veiculo']})",
+        f"- **Total de veículos distintos:** {stats_veiculos['veiculos_distintos']}",
+        f"- **Veículos com apenas 1 registro (dispersão):** {stats_veiculos['veiculos_unicos_1_artigo']} ({stats_veiculos['taxa_dispersao_pct']}% dos veículos)",
+        "",
+        df_veiculos.to_markdown(index=False),
+        "",
+        "* **Como interpretar os padrões gerados por essa tabela**",
+        "  * **Concentração** (acumulado_validos_pct): Mostra rapidamente se os 5 ou 10 primeiros veículos concentram uma parcela relevante do corpus (ex.: >30%) ou se a produção acadêmica está pulverizada entre conferências, repositórios de preprints (arXiv) e periódicos.",
+        "  * **Taxa de dispersão** (taxa_dispersao_pct): Indica a proporção de veículos que aparecem uma única vez — valores altos (>75%) confirmam que o tema ainda é emergente e multidisciplinar, sem periódicos-âncora consolidados.",
+        "",
+    ])
 
     linhas.extend([
         "### 3.5 Top 20 Palavras-Chave / Descritores",
@@ -667,9 +799,10 @@ def main() -> None:
     df_links = analisar_resolucao_links_doi(dados["completa"])
     df_idiomas = resumir_distribuicao_categorica(dados["completa"], ["idioma", "language"], top_n=10)
     df_tipos = resumir_distribuicao_categorica(dados["completa"], ["tipo_documento", "tipo", "type"], top_n=10)
-    df_periodicos = resumir_distribuicao_categorica(
-        dados["completa"], ["periodico", "journal", "veiculo", "fonte_publicacao"], top_n=10
-    )
+    df_veiculos, stats_veiculos = analisar_veiculos_publicacao(dados["completa"], top_n=15)
+    if not df_veiculos.empty:
+      df_veiculos.to_csv(DATA_DIR / "resumo_01_veiculos_publicacao.csv", index=False)
+    plotar_veiculos_publicacao(df_veiculos)
     df_kw = extrair_top_palavras_chave(dados["completa"], top_n=20)
 
     df_bases.to_csv(DATA_DIR / "resumo_01_prisma_bases.csv", index=False)
