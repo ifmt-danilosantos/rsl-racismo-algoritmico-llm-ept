@@ -1,19 +1,21 @@
-import json
-import re
+import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+import json
 from pathlib import Path
+import re
+import threading
 from urllib.parse import quote
 import pandas as pd
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-# Caminhos dos arquivos relativos à raiz do repositório
+from normalizacao_campos import extrair_doi_puro
+
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
 DATAPACKAGE_PATH = DIRETORIO_RAIZ / "datapackage.json"
-ARQUIVO_BRUTO_PADRAO = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta.csv"
-ARQUIVO_TRIAGEM_PADRAO = DIRETORIO_RAIZ / "dados" / "02_triagem_decisao.csv"
+PASTA_DADOS = DIRETORIO_RAIZ / "dados"
 PASTA_LOGS = DIRETORIO_RAIZ / "logs"
 RELATORIO_LOG_MD = PASTA_LOGS / "relatorio_links.md"
 
@@ -28,67 +30,83 @@ HEADERS = {
 }
 
 TIMEOUT_SEGUNDOS = 12
-MAX_WORKERS = 8  # Equilíbrio entre velocidade e prevenção de rate-limit (HTTP 429)
+MAX_WORKERS = 8
+_THREAD_LOCAL = threading.local()
 
 
-def resolver_caminhos_datapackage() -> tuple[Path, Path]:
-    """Lê os caminhos de 01_identificacao_bruta e 02_triagem_decisao do datapackage.json."""
-    arq_bruto = ARQUIVO_BRUTO_PADRAO
-    arq_triagem = ARQUIVO_TRIAGEM_PADRAO
+def resolver_arquivos_alvo(caminho_customizado: str | None = None) -> tuple[Path, Path]:
+    """Seleciona o artefato mais completo da Família 01 disponível e o arquivo de triagem (02)."""
+    arq_triagem = PASTA_DADOS / "02_triagem_decisao.csv"
 
-    if DATAPACKAGE_PATH.exists():
-        try:
-            dp = json.loads(DATAPACKAGE_PATH.read_text(encoding="utf-8"))
-            for res in dp.get("resources", []):
-                nome = res.get("name", "")
-                caminho = res.get("path", "")
-                if nome == "01_identificacao_bruta" and caminho:
-                    arq_bruto = DIRETORIO_RAIZ / caminho
-                elif nome == "02_triagem_decisao" and caminho:
-                    arq_triagem = DIRETORIO_RAIZ / caminho
-        except Exception:
-            pass
+    if caminho_customizado:
+        p = Path(caminho_customizado)
+        return (p if p.is_absolute() else DIRETORIO_RAIZ / p), arq_triagem
 
-    return arq_bruto, arq_triagem
+    # Ordem de prioridade: mais enriquecido e deduplicado primeiro
+    candidatos_01 = [
+        PASTA_DADOS / "01_identificacao_completa.csv",
+        PASTA_DADOS / "01_identificacao_bruta_enriquecido.csv",
+        PASTA_DADOS / "01_identificacao_unica.csv",
+        PASTA_DADOS / "01_identificacao_bruta.csv",
+    ]
+    arq_01 = next((c for c in candidatos_01 if c.exists()), candidatos_01[-1])
+    return arq_01, arq_triagem
 
 
-def criar_sessao_http() -> requests.Session:
-    """Cria sessão HTTP com política de retentativas para falhas transitórias."""
-    sessao = requests.Session()
-    retry = Retry(
-        total=2,
-        backoff_factor=1.0,
-        status_forcelist=[429, 502, 503, 504],
-        allowed_methods=["HEAD", "GET"],
-    )
-    adapter = HTTPAdapter(max_retries=retry, pool_connections=MAX_WORKERS, pool_maxsize=MAX_WORKERS)
-    sessao.mount("http://", adapter)
-    sessao.mount("https://", adapter)
-    sessao.headers.update(HEADERS)
+def obter_sessao_thread() -> requests.Session:
+    """Cria e reutiliza uma sessão HTTP isolada por thread (thread-safe)."""
+    sessao = getattr(_THREAD_LOCAL, "sessao", None)
+    if sessao is None:
+        sessao = requests.Session()
+        retry = Retry(
+            total=2,
+            backoff_factor=1.0,
+            status_forcelist=[429, 502, 503, 504],
+            allowed_methods=["HEAD", "GET"],
+        )
+        adapter = HTTPAdapter(max_retries=retry, pool_connections=4, pool_maxsize=4)
+        sessao.mount("http://", adapter)
+        sessao.mount("https://", adapter)
+        sessao.headers.update(HEADERS)
+        _THREAD_LOCAL.sessao = sessao
     return sessao
 
 
-def verificar_doi_crossref(sessao: requests.Session, url: str) -> bool:
-    """Confirma via API da Crossref se um DOI bloqueado por anti-bot (403) existe oficialmente."""
-    match = re.search(r"doi\.org/(10\.\d{4,9}/.+)$", url, flags=re.IGNORECASE)
-    if not match:
-        return False
-    doi = match.group(1)
-    api_url = f"https://api.crossref.org/works/{quote(doi, safe='')}"
+def verificar_doi_APIs(sessao: requests.Session, doi_puro: str) -> str | None:
+    """Confirma via Crossref ou OpenAlex se um DOI existe oficialmente."""
+    if not doi_puro:
+        return None
+
+    # 1. Crossref
     try:
-        resp = sessao.head(api_url, timeout=8)
-        return resp.status_code == 200
+        api_crossref = f"https://api.crossref.org/works/{quote(doi_puro, safe='')}"
+        resp = sessao.head(api_crossref, timeout=8)
+        if resp.status_code == 200:
+            return "Crossref"
     except Exception:
-        return False
+        pass
+
+    # 2. Fallback OpenAlex (cobre repositórios/preprints fora da Crossref, como Zenodo/arXiv)
+    try:
+        api_openalex = f"https://api.openalex.org/works/https://doi.org/{quote(doi_puro, safe='')}"
+        resp = sessao.head(api_openalex, timeout=8)
+        if resp.status_code == 200:
+            return "OpenAlex"
+    except Exception:
+        pass
+
+    return None
 
 
-def testar_url(sessao: requests.Session, registro: dict) -> dict:
+def testar_url(registro: dict) -> dict:
     """Testa a disponibilidade de um DOI ou URL individual."""
+    sessao = obter_sessao_thread()
     id_ref = registro.get("id_ref", "")
     titulo = registro.get("titulo", "")
     status_triagem = registro.get("status_triagem", "N/A") or "N/A"
     origem_dados = registro.get("origem_dados", "N/A") or "N/A"
     url = str(registro.get("doi_ou_url", "")).strip()
+    doi_puro = extrair_doi_puro(url)
 
     resultado = {
         "id_ref": id_ref,
@@ -110,7 +128,7 @@ def testar_url(sessao: requests.Session, registro: dict) -> dict:
 
     try:
         resp = sessao.head(url, allow_redirects=True, timeout=TIMEOUT_SEGUNDOS)
-        if resp.status_code in (403, 404, 405, 500):
+        if resp.status_code in (403, 404, 405, 418, 429, 500):
             resp = sessao.get(
                 url,
                 allow_redirects=True,
@@ -122,20 +140,30 @@ def testar_url(sessao: requests.Session, registro: dict) -> dict:
         resultado["codigo_http"] = str(resp.status_code)
 
         if 200 <= resp.status_code < 400:
-            resultado["situacao"] = "OK"
-        elif resp.status_code == 403:
-            if "doi.org/" in url.lower() and verificar_doi_crossref(sessao, url):
-                resultado["situacao"] = "OK (DOI validado via Crossref; portal bloqueia bot 403)"
+            url_final = (resp.url or "").rstrip("/")
+            if re.search(r"/index\.php/[^/]+(?:/index)?$", url_final, flags=re.IGNORECASE):
+                resultado["situacao"] = "ALERTA SOFT-404 (redirecionou para home do periódico)"
             else:
-                resultado["situacao"] = "BLOQUEIO ANTI-BOT (403 - verificar manualmente)"
+                resultado["situacao"] = "OK"
+        elif resp.status_code in (403, 418, 429):
+            fonte_api = verificar_doi_APIs(sessao, doi_puro)
+            if fonte_api:
+                resultado["situacao"] = f"OK (DOI validado via {fonte_api}; portal bloqueia bot {resp.status_code})"
+            else:
+                resultado["situacao"] = f"BLOQUEIO ANTI-BOT ({resp.status_code} - verificar manualmente)"
         elif resp.status_code == 404:
-            resultado["situacao"] = "QUEBRADO (404 Not Found)"
+            fonte_api = verificar_doi_APIs(sessao, doi_puro)
+            if fonte_api:
+                resultado["situacao"] = f"OK (DOI ativo na {fonte_api}; landing page retornou 404)"
+            else:
+                resultado["situacao"] = "QUEBRADO (404 Not Found)"
         else:
             resultado["situacao"] = f"ERRO HTTP ({resp.status_code})"
 
     except requests.exceptions.Timeout:
-        if "doi.org/" in url.lower() and verificar_doi_crossref(sessao, url):
-            resultado["situacao"] = "OK (DOI validado via Crossref; portal lento)"
+        fonte_api = verificar_doi_APIs(sessao, doi_puro)
+        if fonte_api:
+            resultado["situacao"] = f"OK (DOI validado via {fonte_api}; portal lento)"
         else:
             resultado["situacao"] = "TIMEOUT (demorou demais para responder)"
     except requests.exceptions.SSLError:
@@ -148,7 +176,7 @@ def testar_url(sessao: requests.Session, registro: dict) -> dict:
     return resultado
 
 
-def gerar_relatorio_markdown(df_res: pd.DataFrame) -> None:
+def gerar_relatorio_markdown(df_res: pd.DataFrame, nome_arquivo_auditado: str) -> None:
     """Salva o relatório estruturado de verificação de links em logs/relatorio_links.md."""
     PASTA_LOGS.mkdir(parents=True, exist_ok=True)
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -164,7 +192,7 @@ def gerar_relatorio_markdown(df_res: pd.DataFrame) -> None:
         "# Relatório de Auditoria de Links e DOIs",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
-        "- **Arquivos Auditados:** `dados/01_identificacao_bruta.csv` + `dados/02_triagem_decisao.csv`",
+        f"- **Arquivos Auditados:** `dados/{nome_arquivo_auditado}` + `dados/02_triagem_decisao.csv`",
         f"- **Status Geral:** **{status_geral}**",
         "",
         "## 1. Resumo Quantitativo",
@@ -178,7 +206,6 @@ def gerar_relatorio_markdown(df_res: pd.DataFrame) -> None:
     ]
 
     if not problemas.empty:
-        # Ordena colocando 'Aprovado' no topo por prioridade
         problemas["prioridade"] = problemas["status_triagem"].apply(lambda s: 0 if s == "Aprovado" else 1)
         problemas = problemas.sort_values(by=["prioridade", "id_ref"])
 
@@ -207,18 +234,30 @@ def gerar_relatorio_markdown(df_res: pd.DataFrame) -> None:
     print(f"[LOG] Relatório Markdown salvo em '{RELATORIO_LOG_MD}'.")
 
 
-def main():
-    arq_bruto, arq_triagem = resolver_caminhos_datapackage()
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Auditor HTTP/DOI dos registros bibliográficos da RSL.")
+    parser.add_argument(
+        "--arquivo",
+        type=str,
+        default=None,
+        help="Caminho alternativo para o CSV da Família 01 (padrão: o mais enriquecido disponível).",
+    )
+    parser.add_argument(
+        "--apenas-aprovados",
+        action="store_true",
+        help="Verifica somente os registros marcados como 'Aprovado' em 02_triagem_decisao.csv.",
+    )
+    args = parser.parse_args()
 
-    if not arq_bruto.exists():
-        print(f"[ERRO] Arquivo não encontrado: {arq_bruto}")
+    arq_01, arq_triagem = resolver_arquivos_alvo(args.arquivo)
+    if not arq_01.exists():
+        print(f"[ERRO] Arquivo não encontrado: {arq_01}")
         return
 
-    print(f"Lendo registros de: {arq_bruto.name}...")
-    df = pd.read_csv(arq_bruto, sep=",", encoding="utf-8", dtype=str).fillna("")
+    print(f"Lendo registros de: {arq_01.name}...")
+    df = pd.read_csv(arq_01, sep=",", encoding="utf-8", dtype=str).fillna("")
     df["id_ref"] = df["id_ref"].str.strip()
 
-    # Enriquece com status_triagem de 02_triagem_decisao.csv para priorização no relatório
     if arq_triagem.exists():
         df_triagem = pd.read_csv(arq_triagem, sep=",", encoding="utf-8", dtype=str).fillna("")
         if {"id_ref", "status_triagem"}.issubset(df_triagem.columns):
@@ -226,22 +265,28 @@ def main():
             df = df.merge(df_triagem[["id_ref", "status_triagem"]], on="id_ref", how="left")
             df["status_triagem"] = df["status_triagem"].fillna("N/A")
 
+    if args.apenas_aprovados and "status_triagem" in df.columns:
+        df = df[df["status_triagem"].str.strip() == "Aprovado"].copy()
+        print(f"Filtro ativo (--apenas-aprovados): {len(df)} registros selecionados.")
+
+    if df.empty:
+        print("Nenhum registro encontrado para verificação.")
+        return
+
     registros = df.to_dict(orient="records")
     total = len(registros)
     print(f"Verificando {total} links com pool de {MAX_WORKERS} workers...\n")
 
-    sessao = criar_sessao_http()
     resultados = []
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        futuros = {executor.submit(testar_url, sessao, reg): reg for reg in registros}
+        futuros = {executor.submit(testar_url, reg): reg for reg in registros}
         for i, futuro in enumerate(as_completed(futuros), start=1):
-            res = futuro.result()
-            resultados.append(res)
+            resultados.append(futuro.result())
             if i % 25 == 0 or i == total:
                 print(f"Progresso: {i}/{total} links verificados...")
 
     df_res = pd.DataFrame(resultados).sort_values(by="id_ref")
-    gerar_relatorio_markdown(df_res)
+    gerar_relatorio_markdown(df_res, arq_01.name)
 
     ok_count = int(df_res["situacao"].str.startswith("OK").sum())
     print(f"\n=== Auditoria de links concluída: {ok_count}/{total} válidos ===")
