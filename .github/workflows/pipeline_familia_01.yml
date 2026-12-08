@@ -6,8 +6,16 @@ on:
     branches:
       - main
     paths:
-      - 'dados/**'
-      - 'scripts/**'
+      - 'dados/00_*.csv'
+      - 'dados/01_identificacao_bruta.csv'
+      - 'scripts/deduplicar_identificacao.py'
+      - 'scripts/validar_dados.py'
+      - 'scripts/normalizar_csv.py'
+      - 'scripts/enriquecer_metadados.py'
+      - 'scripts/verificar_links.py'
+      - 'scripts/extrair_resumos_palavras_chave.py'
+      - 'scripts/auditar_falsos_positivos.py'
+      - 'scripts/deduplicar_corpus.py'
       - 'protocolo/**'
       - 'datapackage.json'
       - 'requirements.txt'
@@ -35,92 +43,80 @@ jobs:
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
-      - name: 4. Verificar arquivo bruto de entrada
+      - name: 4. Verificar arquivos de entrada (Família 00 e 01 Bruta)
         run: |
-          test -f dados/01_identificacao_bruta.csv || (echo "Arquivo bruto ausente!" && exit 1)
+          for file in \
+            dados/01_identificacao_bruta.csv \
+            dados/00_base_busca.csv \
+            dados/00_string_busca.csv \
+            dados/00_criterios_inclusao_exclusao.csv; do
+            test -f "$file" || (echo "Arquivo obrigatório ausente: $file" && exit 1)
+          done
 
-      - name: 5. Verificar arquivo com as bases de busca
-        run: |
-          test -f dados/00_base_busca.csv || (echo "Arquivo com as base de busca está ausente!" && exit 1)
-
-      - name: 6. Verificar arquivo com as string de busca
-        run: |
-          test -f dados/00_string_busca.csv || (echo "Arquivo com as string de busca está ausente!" && exit 1)
-
-      - name: 7. Verificar arquivo com as string de busca
-        run: |
-          test -f dados/00_criterios_inclusao_exclusao.csv || (echo "Arquivo com as string de busca está ausente!" && exit 1)
-
-      - name: 8. Executa deduplicação padrão resolvendo caminhos via datapackage.json
+      - name: 5. Deduplicação inicial (gera 01_deduplicacao_log.csv)
         run: |
           python scripts/deduplicar_identificacao.py
 
-      - name: 9. Valida integridade referencial, chaves primárias e regras de negócio antes de qualquer transformação.
+      - name: 6. Validação pré-enriquecimento (integridade referencial e chaves)
         run: |
           python scripts/validar_dados.py
 
-      - name: 10. Padroniza codificação UTF-8, datas, DOIs, autores e remoção de mojibake.
+      - name: 7. Normalização (UTF-8, datas, DOIs, autores e mojibake)
         run: |
           python scripts/normalizar_csv.py
 
-      - name: 11. Audita acessibilidade HTTP e resolução de identificadores digitais.
+      - name: 8. Enriquecimento de metadados (Crossref, OpenAlex, Semantic Scholar e CORE)
         run: |
           python scripts/enriquecer_metadados.py
 
-      - name: 12. Consulta Crossref, OpenAlex, Semantic Scholar e CORE
+      - name: 9. Verificação de links (audita acessibilidade HTTP e resolução de DOIs)
         run: |
           python scripts/verificar_links.py
 
-      - name: 13. Recupera abstracts e descritores via APIs e scraping acadêmico controlado, gerando 01_identificacao_completa.csv.
+      - name: 10. Extração de resumos e palavras-chave (gera 01_identificacao_completa.csv)
         run: |
           python scripts/extrair_resumos_palavras_chave.py
 
-      - name: 14. Verifica coerência lexical entre título e resumo e sugere candidatos para protocolo/blacklist_enriquecimento.json.
+      - name: 11. Auditoria de falsos positivos (coerência lexical título/resumo)
         run: |
           python scripts/auditar_falsos_positivos.py
 
-      - name: 15. Detecta duplicatas reveladas após o enriquecimento e isola conflitos críticos entre registros "Aprovado".
+      - name: 12. Deduplicação pós-enriquecimento do corpus
         run: |
           python scripts/deduplicar_corpus.py
 
-      - name: 16. Propaga metadados enriquecidos da Etapa 01 para as planilhas derivadas (02_triagem_decisao.csv e 03_extracao_dados.csv).
-        run: |
-          python scripts/sincronizar_metadados_derivados.py
-
-      - name: 17. Garante que todas as tabelas estejam consistentes após enriquecimento e sincronização.
+      - name: 13. Validação pós-enriquecimento
         run: |
           python scripts/validar_dados.py --pos-enriquecimento
 
-      - name: 18. Publicar resumo dos logs no painel do GitHub Actions
+      - name: 14. Publicar resumo dos logs no painel do GitHub Actions
         if: always()
         run: |
           for log_file in \
             logs/relatorio_deduplicacao_prisma.md \
             logs/relatorio_validacao.md \
             logs/relatorio_normalizacao.md \
-            logs/relatorio_links.md \
             logs/relatorio_enriquecimento.md \
+            logs/relatorio_links.md \
             logs/relatorio_resumos.md \
             logs/relatorio_falsos_positivos.md \
-            logs/relatorio_duplicatas.md \
-            logs/relatorio_sincronizacao.md; do
+            logs/relatorio_duplicatas.md; do
             if [ -f "$log_file" ]; then
               cat "$log_file" >> "$GITHUB_STEP_SUMMARY"
               echo -e "\n---\n" >> "$GITHUB_STEP_SUMMARY"
             fi
           done
 
-      - name: 19. Salvar logs, CSVs atualizados e artefatos no repositorio
+      - name: 15. Salvar logs e CSVs da Família 01 no repositório
         if: always() && github.event_name != 'pull_request'
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           git add -f logs/
-          git add dados/ figuras/
-          git add -f *.bib 2>/dev/null || true
+          git add dados/01_*.csv
           if ! git diff --staged --quiet; then
-            git commit -m "chore: atualiza logs, dados completos e artefatos PRISMA [skip ci]"
+            git commit -m "chore(familia-01): atualiza logs e dados completos de identificação [skip ci]"
             git push
           else
-            echo "Nenhuma alteracao detectada nos logs, dados ou artefatos."
+            echo "Nenhuma alteração detectada nos logs ou dados da Família 01."
           fi
