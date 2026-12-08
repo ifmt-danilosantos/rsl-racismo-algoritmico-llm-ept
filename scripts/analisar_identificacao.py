@@ -2079,7 +2079,8 @@ def gerar_relatorio_markdown(
             df_links.to_markdown(index=False),
             "",
         ])
-      if not df_doi_str.empty:
+
+    if not df_doi_str.empty:
         linhas.extend([
             "### 2.2.1 Disponibilidade de DOI e URL por String de Busca (Base Completa)",
             df_doi_str.to_markdown(index=False),
@@ -2325,7 +2326,8 @@ def main() -> None:
         df_ano_str=df_ano_str,
         df_ano_base=df_ano_base,
         df_veic_str=df_veic_str,
-        df_veic_base=df_veic_base
+        df_veic_base=df_veic_base,
+        df_doi_str=df_doi_str,
     )
     print("Análise da Família 01 concluída: report/analise_familia_01.md")
 
