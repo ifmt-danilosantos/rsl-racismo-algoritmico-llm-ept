@@ -1,18 +1,75 @@
+import argparse
 from collections import defaultdict
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 import json
+import os
 from pathlib import Path
 import re
+import sys
 import unicodedata
 
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from normalizacao_campos import (
+    extrair_doi_puro,
+    limpar_texto_bibliografico,
+    normalizar_ano,
+)
+
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
-ARQUIVO_BRUTO = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta.csv"
-ARQUIVO_UNICO = DIRETORIO_RAIZ / "dados" / "01_identificacao_unica.csv"
-ARQUIVO_LOG_CSV = DIRETORIO_RAIZ / "dados" / "01_deduplicacao_log.csv"
+DATAPACKAGE_PATH = DIRETORIO_RAIZ / "datapackage.json"
+ARQUIVO_BRUTO_PADRAO = DIRETORIO_RAIZ / "dados" / "01_identificacao_bruta.csv"
+ARQUIVO_UNICO_PADRAO = DIRETORIO_RAIZ / "dados" / "01_identificacao_unica.csv"
+ARQUIVO_LOG_CSV_PADRAO = DIRETORIO_RAIZ / "dados" / "01_deduplicacao_log.csv"
 ARQUIVO_RELATORIO_MD = DIRETORIO_RAIZ / "logs" / "relatorio_deduplicacao_prisma.md"
+
+COLUNAS_LOG_DEDUP = [
+    "id_ref_duplicado",
+    "id_ref_canonico",
+    "tipo_duplicata",
+    "base_duplicado",
+    "base_canonico",
+    "regra_match",
+    "similaridade_titulo",
+    "titulo_duplicado",
+    "titulo_canonico",
+]
+
+
+def resolver_caminhos_datapackage(
+    entrada_cli: str | None = None,
+    saida_cli: str | None = None,
+) -> tuple[Path, Path, Path]:
+    """Resolve caminhos de entrada, saída única e log de deduplicação via datapackage.json."""
+    arq_bruto = ARQUIVO_BRUTO_PADRAO
+    arq_unico = ARQUIVO_UNICO_PADRAO
+    arq_log = ARQUIVO_LOG_CSV_PADRAO
+
+    if DATAPACKAGE_PATH.exists():
+        try:
+            dp = json.loads(DATAPACKAGE_PATH.read_text(encoding="utf-8"))
+            for res in dp.get("resources", []):
+                nome = res.get("name", "")
+                caminho = res.get("path", "")
+                if nome == "01_identificacao_bruta" and caminho:
+                    arq_bruto = DIRETORIO_RAIZ / caminho
+                elif nome == "01_identificacao_unica" and caminho:
+                    arq_unico = DIRETORIO_RAIZ / caminho
+                elif nome == "01_deduplicacao_log" and caminho:
+                    arq_log = DIRETORIO_RAIZ / caminho
+        except Exception:
+            pass
+
+    if entrada_cli:
+        p = Path(entrada_cli)
+        arq_bruto = p if p.is_absolute() else DIRETORIO_RAIZ / p
+    if saida_cli:
+        p = Path(saida_cli)
+        arq_unico = p if p.is_absolute() else DIRETORIO_RAIZ / p
+
+    return arq_bruto, arq_unico, arq_log
 
 
 def _norm_basico(texto: str) -> str:
@@ -24,18 +81,14 @@ def _norm_basico(texto: str) -> str:
 
 
 def _limpar_str(val: str) -> str:
-    if not val or pd.isna(val):
-        return ""
-    s = re.sub(r"\s+", " ", str(val)).strip()
-    return "" if s.lower() in {"n/a", "nan", "none", "null", "xxxx"} else s
+    return limpar_texto_bibliografico(val)
 
 
-def extrair_doi_puro(link: str) -> str:
-    s = _limpar_str(link)
-    if not s:
-        return ""
-    m = re.search(r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", s, flags=re.IGNORECASE)
-    return m.group(1).rstrip(".,;").lower() if m else ""
+def _chave_prefixo_titulo(titulo: str) -> str:
+    """Gera chave de blocagem removendo artigos iniciais comuns para evitar perda por prefixo."""
+    norm = re.sub(r"\s+", " ", _norm_basico(titulo))
+    norm_sem_artigo = re.sub(r"^(?:o|a|os|as|um|uma|the|an|el|la|los|las)\s+", "", norm)
+    return norm_sem_artigo[:18]
 
 
 def extrair_marcadores_seriados(titulo: str) -> set[str]:
@@ -73,7 +126,8 @@ def extrair_sobrenomes(autores_str: str) -> set[str]:
 
 
 def calcular_similaridade(t1: str, t2: str) -> float:
-    s1, s2 = _norm_basico(t1), _norm_basico(t2)
+    s1 = re.sub(r"\s+", " ", _norm_basico(t1))
+    s2 = re.sub(r"\s+", " ", _norm_basico(t2))
     if not s1 or not s2:
         return 0.0
     if s1 == s2:
@@ -94,9 +148,8 @@ def pontuar_completude(row: dict) -> tuple[int, str]:
         score += 2
     if _limpar_str(row.get("veiculo_publicacao", "")):
         score += 1
-    if len(re.sub(r"\D", "", _limpar_str(row.get("ano", "")))) == 4:
+    if len(re.sub(r"\D", "", normalizar_ano(row.get("ano", "")))) == 4:
         score += 1
-    # Desempate determinístico pelo id_ref (mantém o primeiro coletado)
     return (score, row.get("id_ref", ""))
 
 
@@ -109,7 +162,6 @@ def verificar_duplicata(r1: dict, r2: dict) -> tuple[bool, str, float]:
     if doi1 and doi2:
         if doi1 == doi2:
             return True, "DOI_EXATO", 1.0
-        # DOIs explicitamente diferentes indicam obras diferentes
         return False, "", 0.0
 
     t1 = _limpar_str(r1.get("titulo", ""))
@@ -122,8 +174,8 @@ def verificar_duplicata(r1: dict, r2: dict) -> tuple[bool, str, float]:
         return False, "", 0.0
 
     # Verificação de ano (±1 ano de tolerância)
-    ano1 = re.sub(r"\D", "", _limpar_str(r1.get("ano", "")))
-    ano2 = re.sub(r"\D", "", _limpar_str(r2.get("ano", "")))
+    ano1 = re.sub(r"\D", "", normalizar_ano(r1.get("ano", "")))
+    ano2 = re.sub(r"\D", "", normalizar_ano(r2.get("ano", "")))
     if len(ano1) == 4 and len(ano2) == 4:
         if abs(int(ano1) - int(ano2)) > 1:
             return False, "", 0.0
@@ -161,19 +213,57 @@ class UnionFind:
             self.pai[ry] = rx
 
 
-def main() -> None:
-    if not ARQUIVO_BRUTO.exists():
-        raise FileNotFoundError(f"Arquivo bruto não encontrado: {ARQUIVO_BRUTO}")
+def salvar_csv_atomico(df: pd.DataFrame, destino: Path) -> None:
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = destino.with_suffix(f"{destino.suffix}.tmp")
+    df.to_csv(tmp_path, index=False, encoding="utf-8")
+    os.replace(tmp_path, destino)
 
-    df = pd.read_csv(ARQUIVO_BRUTO, sep=",", encoding="utf-8", dtype=str).fillna("")
-    df["id_ref"] = df["id_ref"].str.strip()
+
+def salvar_texto_atomico(conteudo: str, destino: Path) -> None:
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = destino.with_suffix(f"{destino.suffix}.tmp")
+    tmp_path.write_text(conteudo, encoding="utf-8")
+    os.replace(tmp_path, destino)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Deduplica 01_identificacao_bruta.csv gerando 01_identificacao_unica.csv e log PRISMA."
+    )
+    parser.add_argument(
+        "--entrada",
+        type=str,
+        default=None,
+        help="Caminho alternativo para o CSV bruto (padrão: dados/01_identificacao_bruta.csv).",
+    )
+    parser.add_argument(
+        "--saida",
+        type=str,
+        default=None,
+        help="Caminho alternativo para o CSV único (padrão: dados/01_identificacao_unica.csv).",
+    )
+    args = parser.parse_args()
+
+    arq_bruto, arq_unico, arq_log_csv = resolver_caminhos_datapackage(args.entrada, args.saida)
+    if not arq_bruto.exists():
+        raise FileNotFoundError(f"Arquivo bruto não encontrado: {arq_bruto}")
+
+    df = pd.read_csv(arq_bruto, sep=",", encoding="utf-8", dtype=str).fillna("")
+    if "id_ref" in df.columns:
+        df["id_ref"] = df["id_ref"].str.strip()
+
+    colunas_base = list(df.columns)
+    for col_extra in ["bases_encontradas", "ids_duplicados_agrupados"]:
+        if col_extra not in colunas_base:
+            colunas_base.append(col_extra)
+
     registros = df.to_dict(orient="records")
     n = len(registros)
 
     uf = UnionFind(n)
     pares_detectados: dict[tuple[int, int], tuple[str, float]] = {}
 
-    # Indexação rápida por DOI e por prefixo normalizado de título para evitar O(n²) cego
     indice_doi: dict[str, list[int]] = defaultdict(list)
     indice_prefixo: dict[str, list[int]] = defaultdict(list)
 
@@ -181,9 +271,9 @@ def main() -> None:
         doi = extrair_doi_puro(r.get("doi_ou_url", ""))
         if doi:
             indice_doi[doi].append(i)
-        norm_t = _norm_basico(r.get("titulo", ""))
-        if len(norm_t) >= 12:
-            indice_prefixo[norm_t[:18]].append(i)
+        chave_pref = _chave_prefixo_titulo(r.get("titulo", ""))
+        if len(chave_pref) >= 12:
+            indice_prefixo[chave_pref].append(i)
 
     candidatos_pares: set[tuple[int, int]] = set()
     for grupo in indice_doi.values():
@@ -196,14 +286,12 @@ def main() -> None:
             for idx_b in range(idx_a + 1, len(grupo)):
                 candidatos_pares.add((grupo[idx_a], grupo[idx_b]))
 
-    # Compara pares candidatos
     for i, j in sorted(candidatos_pares):
         eh_dup, regra, sim = verificar_duplicata(registros[i], registros[j])
         if eh_dup:
             uf.union(i, j)
             pares_detectados[(i, j)] = (regra, sim)
 
-    # Agrupa clusters
     clusters: dict[int, list[int]] = defaultdict(list)
     for i in range(n):
         clusters[uf.find(i)].append(i)
@@ -213,12 +301,11 @@ def main() -> None:
     campos_herdaveis = ["autores", "ano", "veiculo_publicacao", "doi_ou_url", "resumo"]
 
     for _, indices in sorted(clusters.items(), key=lambda item: item[1][0]):
-        # Elege o melhor registro do cluster como canônico
         indices_ordenados = sorted(
             indices,
             key=lambda idx: (
                 pontuar_completude(registros[idx])[0],
-                -idx,  # em caso de empate, mantém o que apareceu primeiro no CSV
+                -idx,
             ),
             reverse=True,
         )
@@ -237,12 +324,10 @@ def main() -> None:
             dup = registros[idx_dup]
             ids_duplicados.append(dup["id_ref"])
 
-            # Herda metadados complementares da duplicata para o canônico
             for campo in campos_herdaveis:
                 if not _limpar_str(canon.get(campo, "")) and _limpar_str(dup.get(campo, "")):
                     canon[campo] = dup[campo]
 
-            # Recupera regra/similaridade registrada
             par_key = (min(idx_canon, idx_dup), max(idx_canon, idx_dup))
             regra_usada, sim_usada = pares_detectados.get(par_key, ("TRANSITIVO_CLUSTER", 1.0))
             mesma_base = (
@@ -266,25 +351,12 @@ def main() -> None:
         canon["ids_duplicados_agrupados"] = "; ".join(ids_duplicados)
         registros_unicos.append(canon)
 
-    df_unico = pd.DataFrame(registros_unicos)
-    df_unico.to_csv(ARQUIVO_UNICO, index=False, encoding="utf-8")
+    df_unico = pd.DataFrame(registros_unicos, columns=colunas_base)
+    salvar_csv_atomico(df_unico, arq_unico)
 
-    colunas_log = [
-        "id_ref_duplicado",
-        "id_ref_canonico",
-        "tipo_duplicata",
-        "base_duplicado",
-        "base_canonico",
-        "regra_match",
-        "similaridade_titulo",
-        "titulo_duplicado",
-        "titulo_canonico",
-    ]
-    df_log = pd.DataFrame(logs_duplicatas, columns=colunas_log)
-    df_log.to_csv(ARQUIVO_LOG_CSV, index=False, encoding="utf-8")
+    df_log = pd.DataFrame(logs_duplicatas, columns=COLUNAS_LOG_DEDUP)
+    salvar_csv_atomico(df_log, arq_log_csv)
 
-    # Gera relatório PRISMA em Markdown
-    ARQUIVO_RELATORIO_MD.parent.mkdir(parents=True, exist_ok=True)
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     total_bruto = len(df)
     total_unicos = len(df_unico)
@@ -292,24 +364,31 @@ def main() -> None:
     qtd_intra = sum(1 for x in logs_duplicatas if x["tipo_duplicata"] == "INTRA_BASE")
     qtd_inter = sum(1 for x in logs_duplicatas if x["tipo_duplicata"] == "INTER_BASES")
 
-    contagem_por_base = df["base_busca"].apply(_limpar_str).value_counts().to_dict()
+    contagem_por_base = (
+        df["base_busca"].apply(_limpar_str).value_counts().to_dict()
+        if "base_busca" in df.columns and not df.empty
+        else {}
+    )
 
     linhas_md = [
         "# Relatório Auditável de Deduplicação (Fluxograma PRISMA)",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
-        f"- **Total de registros identificados nas bases (`01_identificacao_bruta.csv`):** `{total_bruto}`",
+        f"- **Total de registros identificados nas bases (`{arq_bruto.name}`):** `{total_bruto}`",
         f"- **Registros duplicados removidos antes da triagem:** `{total_removidos}` "
         f"(`{qtd_inter}` inter-bases | `{qtd_intra}` intra-base)",
-        f"- **Registros únicos rastreados (`01_identificacao_unica.csv`):** `{total_unicos}`",
+        f"- **Registros únicos rastreados (`{arq_unico.name}`):** `{total_unicos}`",
         "",
         "## 1. Identificação por Base de Dados (Topo do Fluxograma PRISMA)",
         "",
         "| Base de Busca | Registros Identificados (`n`) |",
         "| :--- | :---: |",
     ]
-    for base, qtd in contagem_por_base.items():
-        linhas_md.append(f"| {base or 'Não informada'} | {qtd} |")
+    if contagem_por_base:
+        for base, qtd in contagem_por_base.items():
+            linhas_md.append(f"| {base or 'Não informada'} | {qtd} |")
+    else:
+        linhas_md.append("| _Nenhum registro na base bruta_ | 0 |")
 
     linhas_md.extend([
         "",
@@ -319,13 +398,16 @@ def main() -> None:
         "| :--- | :---: |",
     ])
     contagem_regras = df_log["regra_match"].value_counts().to_dict() if not df_log.empty else {}
-    for regra, qtd in contagem_regras.items():
-        linhas_md.append(f"| `{regra}` | {qtd} |")
+    if contagem_regras:
+        for regra, qtd in contagem_regras.items():
+            linhas_md.append(f"| `{regra}` | {qtd} |")
+    else:
+        linhas_md.append("| _Nenhuma duplicata detectada_ | 0 |")
 
-    ARQUIVO_RELATORIO_MD.write_text("\n".join(linhas_md) + "\n", encoding="utf-8")
+    salvar_texto_atomico("\n".join(linhas_md) + "\n", ARQUIVO_RELATORIO_MD)
 
     print(f"Deduplicação concluída: {total_bruto} brutos -> {total_unicos} únicos ({total_removidos} duplicatas removidas).")
-    print(f"Arquivos gerados:\n - {ARQUIVO_UNICO}\n - {ARQUIVO_LOG_CSV}\n - {ARQUIVO_RELATORIO_MD}")
+    print(f"Arquivos gerados:\n - {arq_unico}\n - {arq_log_csv}\n - {ARQUIVO_RELATORIO_MD}")
 
 
 if __name__ == "__main__":
