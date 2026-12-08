@@ -2,7 +2,7 @@
   "$schema": "https://datapackage.org/profiles/2.0/datapackage.json",
   "name": "rsl-prisma-racismo-algoritmico-ia-ept",
   "title": "Revisão Sistemática da Literatura (PRISMA 2020): Racismo Algorítmico, Inteligência Artificial e Educação Profissional e Tecnológica",
-  "description": "Conjunto de dados estruturado segundo os princípios FAIR e o protocolo PRISMA 2020, organizado no ciclo de vida 00–04 (Critérios do Protocolo, Identificação Bruta/Única/Enriquecida/Completa, Log de Deduplicação, Decisões de Triagem, Elegibilidade Temática e Extração do Corpus Final).",
+  "description": "Conjunto de dados estruturado segundo os princípios FAIR e o protocolo PRISMA 2020, organizado no ciclo de vida 00–04 (Configuração e Critérios do Protocolo, Identificação Bruta/Única/Enriquecida/Completa, Log de Deduplicação, Decisões de Triagem, Elegibilidade Temática e Extração do Corpus Final).",
   "version": "2.0.0",
   "profile": "tabular-data-package",
   "homepage": "https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept",
@@ -26,7 +26,7 @@
     {
       "name": "00_criterios_inclusao_exclusao",
       "path": "dados/00_criterios_inclusao_exclusao.csv",
-      "title": "00 - Critérios Formais de Inclusão e Exclusão do Protocolo",
+      "title": "00a - Critérios Formais de Inclusão e Exclusão do Protocolo",
       "description": "Definições operacionais e códigos padronizados (CI/CE) aplicados nas etapas de triagem e elegibilidade.",
       "profile": "tabular-data-resource",
       "encoding": "utf-8",
@@ -84,6 +84,147 @@
           }
         ],
         "primaryKey": "codigo_criterio"
+      }
+    },
+    {
+      "name": "00_base_busca",
+      "path": "dados/00_base_busca.csv",
+      "title": "00b - Catálogo de Bases de Dados e Fontes de Busca",
+      "description": "Registro mestre das bases indexadoras, agregadores e portais consultados no protocolo PRISMA, utilizando o identificador exato presente na coleta bruta como chave primária.",
+      "profile": "tabular-data-resource",
+      "encoding": "utf-8",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "dialect": {
+        "delimiter": ",",
+        "header": true
+      },
+      "schema": {
+        "fields": [
+          {
+            "name": "base_busca",
+            "type": "string",
+            "title": "Identificador da Base de Busca",
+            "description": "Nome exato armazenado em 01_identificacao_bruta.csv (ex.: Google Scholar, SciELO, CAPES).",
+            "constraints": {
+              "required": true,
+              "unique": true
+            }
+          },
+          {
+            "name": "tipo_fonte",
+            "type": "string",
+            "title": "Natureza Metodológica da Fonte",
+            "constraints": {
+              "required": true,
+              "enum": [
+                "Base Indexadora",
+                "Agregador Acadêmico",
+                "Portal de Periódicos",
+                "Repositório",
+                "Busca Manual"
+              ]
+            }
+          },
+          {
+            "name": "url_acesso",
+            "type": "string",
+            "format": "uri",
+            "title": "URL de Acesso Principal"
+          },
+          {
+            "name": "acesso_restrito",
+            "type": "string",
+            "title": "Exige Autenticação Institucional",
+            "constraints": {
+              "required": true,
+              "enum": ["Sim", "Não"]
+            }
+          },
+          {
+            "name": "ativa",
+            "type": "string",
+            "title": "Base Ativa no Protocolo Corrente",
+            "constraints": {
+              "required": true,
+              "enum": ["Sim", "Não"]
+            }
+          },
+          {
+            "name": "observacao",
+            "type": "string",
+            "title": "Notas de Cobertura e Operação"
+          }
+        ],
+        "primaryKey": "base_busca"
+      }
+    },
+    {
+      "name": "00_string_busca",
+      "path": "dados/00_string_busca.csv",
+      "title": "00c - Catálogo de Strings e Expressões Booleanas de Busca",
+      "description": "Mapeamento auditável entre os rótulos de busca registrados em 01_identificacao_bruta.csv e as expressões booleanas completas executadas.",
+      "profile": "tabular-data-resource",
+      "encoding": "utf-8",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "dialect": {
+        "delimiter": ",",
+        "header": true
+      },
+      "schema": {
+        "fields": [
+          {
+            "name": "string_busca",
+            "type": "string",
+            "title": "Identificador da String de Busca",
+            "description": "Rótulo exato armazenado em 01_identificacao_bruta.csv (ex.: String 1, String 4a).",
+            "constraints": {
+              "required": true,
+              "unique": true
+            }
+          },
+          {
+            "name": "expressao_booleana",
+            "type": "string",
+            "title": "Expressão Booleana Completa",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "idioma",
+            "type": "string",
+            "title": "Idioma dos Descritores",
+            "constraints": {
+              "required": true,
+              "enum": ["Português", "Inglês", "Espanhol", "Multilíngue"]
+            }
+          },
+          {
+            "name": "eixo_conceitual",
+            "type": "string",
+            "title": "Interseção Conceitual Visada",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "ativa",
+            "type": "string",
+            "title": "String Ativa no Protocolo Corrente",
+            "constraints": {
+              "required": true,
+              "enum": ["Sim", "Não"]
+            }
+          },
+          {
+            "name": "observacao",
+            "type": "string",
+            "title": "Adaptações Sintáticas e Notas"
+          }
+        ],
+        "primaryKey": "string_busca"
       }
     },
     {
@@ -166,11 +307,27 @@
             "description": "Método pelo qual o registro foi incorporado à base bruta (Manual [qualquer caixa], Online ou Arquivo Fonte).",
             "constraints": {
               "required": true,
-              "pattern": "^([Mm][Aa][Nn][Uu][Aa][Ll]|[Oo][Nn][Ll][Ii][Nn][Ee]|[Aa][Rr][Qq][Uu][Ii][Vv][Oo] [Ff][Oo][Nn][Tt][Ee])$"
+              "pattern": "^([Mm][Aa][Nn][Uu][Aa][Ll]|Online|Arquivo Fonte)$"
             }
           }
         ],
-        "primaryKey": "id_ref"
+        "primaryKey": "id_ref",
+        "foreignKeys": [
+          {
+            "fields": "base_busca",
+            "reference": {
+              "resource": "00_base_busca",
+              "fields": "base_busca"
+            }
+          },
+          {
+            "fields": "string_busca",
+            "reference": {
+              "resource": "00_string_busca",
+              "fields": "string_busca"
+            }
+          }
+        ]
       }
     },
     {
