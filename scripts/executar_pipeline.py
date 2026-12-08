@@ -108,9 +108,10 @@ def main() -> None:
     tempos.append(("6. Sincronização relacional", t))
 
     # 7. Validação estrutural e integridade referencial (Frictionless Data)
-    t = rodar_etapa(
+   t = rodar_etapa(
         "validar_dados.py",
         "ETAPA 7/7: Validação de esquemas e integridade referencial (Frictionless Data)",
+        ["--pos-enriquecimento"],
     )
     tempos.append(("7. Validação final", t))
 
