@@ -532,7 +532,7 @@
       "name": "01_identificacao_bruta_enriquecido",
       "path": "dados/01_identificacao_bruta_enriquecido.csv",
       "title": "01d - Identificação Enriquecida (APIs Bibliográficas)",
-      "description": "Camada derivada com preenchimento incremental de ano, veículo, DOI e preservação dos resumos originais e rastreabilidade de deduplicação.",
+      "description": "Camada derivada com preenchimento incremental de ano, veículo e DOI via APIs bibliográficas.",
       "profile": "tabular-data-resource",
       "encoding": "utf-8",
       "format": "csv",
@@ -548,12 +548,6 @@
               "unique": true,
               "pattern": "^REF[0-9]{3,}$"
             }
-          },
-          {
-            "name": "data_coleta",
-            "type": "string",
-            "title": "Data/Hora da Coleta (UTC)",
-            "description": "Timestamp ISO-8601 da execução da busca para auditabilidade PRISMA."
           },
           {
             "name": "base_busca",
@@ -594,31 +588,6 @@
             "name": "doi_ou_url",
             "type": "string",
             "title": "DOI Canônico ou URL"
-          },
-          {
-            "name": "resumo",
-            "type": "string",
-            "title": "Resumo Recuperado na Origem",
-            "description": "Abstract preservado da identificação ou enriquecido nas etapas subsequentes."
-          },
-          {
-            "name": "origem_dados",
-            "type": "string",
-            "title": "Origem da Aquisição dos Dados",
-            "constraints": {
-              "required": true,
-              "pattern": "^([Mm][Aa][Nn][Uu][Aa][Ll]|Online|Arquivo Fonte)$"
-            }
-          },
-          {
-            "name": "bases_encontradas",
-            "type": "string",
-            "title": "Bases Onde a Obra Foi Localizada"
-          },
-          {
-            "name": "ids_duplicados_agrupados",
-            "type": "string",
-            "title": "IDs Duplicados Agrupados"
           }
         ],
         "primaryKey": "id_ref",
@@ -637,7 +606,7 @@
       "name": "01_identificacao_completa",
       "path": "dados/01_identificacao_completa.csv",
       "title": "01e - Identificação Completa (Com Resumos e Palavras-Chave)",
-      "description": "Base consolidada da etapa de identificação preservando metadados de proveniência (data_coleta, origem_dados, bases_encontradas) acrescida de resumo consolidado e palavras-chave.",
+      "description": "Base consolidada da etapa de identificação acrescida de resumo consolidado e palavras-chave.",
       "profile": "tabular-data-resource",
       "encoding": "utf-8",
       "format": "csv",
@@ -653,12 +622,6 @@
               "unique": true,
               "pattern": "^REF[0-9]{3,}$"
             }
-          },
-          {
-            "name": "data_coleta",
-            "type": "string",
-            "title": "Data/Hora da Coleta (UTC)",
-            "description": "Timestamp ISO-8601 da execução da busca para auditabilidade PRISMA."
           },
           {
             "name": "base_busca",
@@ -704,25 +667,6 @@
             "name": "resumo",
             "type": "string",
             "title": "Resumo Consolidado"
-          },
-          {
-            "name": "origem_dados",
-            "type": "string",
-            "title": "Origem da Aquisição dos Dados",
-            "constraints": {
-              "required": true,
-              "pattern": "^([Mm][Aa][Nn][Uu][Aa][Ll]|Online|Arquivo Fonte)$"
-            }
-          },
-          {
-            "name": "bases_encontradas",
-            "type": "string",
-            "title": "Bases Onde a Obra Foi Localizada"
-          },
-          {
-            "name": "ids_duplicados_agrupados",
-            "type": "string",
-            "title": "IDs Duplicados Agrupados"
           },
           {
             "name": "palavras_chave",
@@ -812,7 +756,9 @@
             "type": "string",
             "constraints": { "enum": ["Sim", "Não", ""] }
           },
-          { "name": "motivo_exclusao_qualitativa", "type": "string" }
+          { "name": "motivo_exclusao_qualitativa", "type": "string" },
+          { "name": "aderencia_problema", "type": "string" },
+          { "name": "justificativa", "type": "string" }
         ],
         "primaryKey": "id_ref",
         "foreignKeys": [
@@ -838,11 +784,14 @@
       "schema": {
         "fields": [
           { "name": "id_ref", "type": "string", "constraints": { "required": true, "unique": true } },
-          { "name": "titulo", "type": "string" },
-          { "name": "autores", "type": "string" },
-          { "name": "ano", "type": "string" },
-          { "name": "veiculo_publicacao", "type": "string" },
-          { "name": "doi_ou_url", "type": "string" }
+          { "name": "citacao_abnt", "type": "string" },
+          { "name": "eixo_principal", "type": "string" },
+          { "name": "natureza_estudo", "type": "string" },
+          { "name": "dim_1_representatividade", "type": "string" },
+          { "name": "dim_2_descolonizacao", "type": "string" },
+          { "name": "dim_3_vieses_alucinacoes", "type": "string" },
+          { "name": "dim_4_mediacao_docente", "type": "string" },
+          { "name": "sintese_achados", "type": "string" }
         ],
         "primaryKey": "id_ref",
         "foreignKeys": [
