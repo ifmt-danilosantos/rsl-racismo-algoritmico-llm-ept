@@ -1,5 +1,5 @@
 codigo_criterio,tipo,rotulo,descricao,etapa_aplicacao
-N/A,Em análise,Pendente,"Registros pendentes de avaliação",Triagem
+NA,Em análise,Pendente,"Registros pendentes de avaliação",Triagem
 CI01,Inclusão,Aprovado na triagem,"Atende ao recorte temporal, idioma, tipo de documento e articula temática relevante para a RSL.",Triagem
 CE01,Exclusão,Fora do escopo,"Estudo não aborda Educação Profissional e Tecnológica (EPT), inteligência artificial/LLMs ou educação.",Triagem
 CE02,Exclusão,Sem recorte étnico-racial/viés,"Não discute racismo algorítmico, vieses raciais, relações étnico-raciais ou ações afirmativas.",Triagem
