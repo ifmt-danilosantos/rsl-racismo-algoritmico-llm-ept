@@ -42,11 +42,11 @@
             "name": "codigo_criterio",
             "type": "string",
             "title": "Código do Critério",
-            "description": "Identificador único do critério (ex.: CI01, CE01).",
+            "description": "Identificador único do critério (ex.: CI01, CE01 ou N/A para pendentes).",
             "constraints": {
               "required": true,
               "unique": true,
-              "pattern": "^(CI|CE)[0-9]{2}$"
+              "pattern": "^((CI|CE)[0-9]{2}|N/A|NA|na|Na|nA)$"
             }
           },
           {
@@ -55,7 +55,7 @@
             "title": "Tipo de Critério",
             "constraints": {
               "required": true,
-              "enum": ["Inclusão", "Exclusão"]
+              "enum": ["Inclusão", "Exclusão", "Em análise"]
             }
           },
           {
