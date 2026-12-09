@@ -16,8 +16,19 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# Garante que a pasta de utilitários seja encontrada independente de onde o script é chamado
+DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
+
+# Localiza automaticamente qualquer subpasta que contenha os módulos utilitários
+for modulo in ("cache_negativo.py", "normalizacao_campos.py"):
+    for caminho_mod in DIRETORIO_RAIZ.rglob(modulo):
+        pasta_mod = str(caminho_mod.parent)
+        if pasta_mod not in sys.path:
+            sys.path.insert(0, pasta_mod)
+        
 from cache_negativo import CacheNegativo, gerar_assinatura_registro
+
 from normalizacao_campos import (
     extrair_doi_puro,
     limpar_texto_bibliografico,
@@ -25,7 +36,6 @@ from normalizacao_campos import (
 )
 
 # Caminhos dos arquivos
-DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
 DATAPACKAGE_PATH = DIRETORIO_RAIZ / "datapackage.json"
 PASTA_DADOS = DIRETORIO_RAIZ / "dados"
 ARQUIVO_ENRIQUECIDO_PADRAO = PASTA_DADOS / "01_identificacao_bruta_enriquecido.csv"
