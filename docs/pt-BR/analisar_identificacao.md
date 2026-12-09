@@ -27,8 +27,14 @@ Em uma RSL, após a deduplicação, uma única obra pode ter sido recuperada por
 
 1. **Atribuição Primária (`registros_unicos_primarios`):**
    * Considera apenas o **primeiro identificador** listado na célula multivalorada (`re.split(r"[;|,]", str(v))[0].strip()`).
-   * Garante propriedade aditiva estrita: $\sum \text{registros\_unicos\_primarios} = N_{\text{completa}}$ (100% do corpus único).
-   * **Duplicatas Removidas por Base/String:** $\max(0, \text{registros\_brutos} - \text{registros\_unicos\_primarios})$.
+   * Garante propriedade aditiva estrita:
+     ```math
+         \sum \text{registros\_unicos\_primarios} = N_{\text{completa}}$ (100% do corpus único).
+     ```
+   * **Duplicatas Removidas por Base/String:**
+     ```math
+         \max(0, \text{registros\_brutos} - \text{registros\_unicos\_primarios})
+     ```
    * **Taxa de Duplicação da Base:** $\left(\frac{\text{duplicatas\_removidas}}{\text{registros\_brutos}}\right) \times 100$.
    * **Precisão Primária da String:** $\left(\frac{\text{registros\_unicos\_primarios}}{\text{registros\_brutos}}\right) \times 100$.
 
