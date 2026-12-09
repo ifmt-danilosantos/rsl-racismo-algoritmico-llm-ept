@@ -28,6 +28,8 @@ Saídas:
   - dados/resumo_01_doi_url_por_string.csv
   - dados/resumo_01_doi_url_por_base.csv
   - dados/resumo_01_idioma_estimado_titulos.csv
+  - dados/resumo_01_perfil_coautoria.csv,
+  - figuras/01_perfil_coautoria.png
   - figuras/01_idioma_estimado_titulos.png
   - figuras/01_doi_url_por_base.png
   - figuras/01_doi_url_por_string.png
@@ -345,6 +347,87 @@ def calcular_rendimento_strings(dados: dict[str, pd.DataFrame]) -> tuple[pd.Data
         "taxa_sobreposicao_pct": round((obras_multi_string / total_comp) * 100, 2),
     }
     return tabela[colunas_ordem].sort_values(by="registros_unicos_primarios", ascending=False), stats_strings
+
+
+def analisar_perfil_coautoria(
+    df_comp: pd.DataFrame,
+) -> tuple[pd.DataFrame, dict[str, float | int]]:
+    """
+    Calcula o perfil de coautoria e tamanho das equipes na base completa (01_identificacao_completa.csv):
+      - Média, mediana e máximo de autores por obra (entre obras com autoria identificada);
+      - Distribuição por configuração de autoria (Autoria única, Coautoria pequena, Coautoria ampliada).
+    """
+    col_autores = detectar_coluna(
+        df_comp, ["autores", "authors", "autor", "author", "criadores"], obrigatoria=False
+    )
+    if not col_autores:
+        return pd.DataFrame(), {}
+
+    tamanhos_equipe: list[int] = []
+    sem_autor = 0
+
+    for bruto in df_comp[col_autores]:
+        texto = str(bruto).strip()
+        if not texto:
+            sem_autor += 1
+            continue
+
+        if ";" in texto:
+            lista_bruta = [a.strip() for a in texto.split(";") if a.strip()]
+        else:
+            lista_bruta = [
+                a.strip()
+                for a in re.split(r"\s+and\s+|,\s*(?=[A-ZÀ-Ú][a-zà-ú]+\s+[A-ZÀ-Ú])", texto)
+                if a.strip()
+            ]
+
+        autores_unicos_obra: set[str] = set()
+        for nome_raw in lista_bruta:
+            nome_limpo = re.sub(r"\s+", " ", nome_raw).strip(" ,.;")
+            if len(nome_limpo) < 3 or nome_limpo.lower() in {"et al", "et al.", "anon", "anonymous"}:
+                continue
+            autores_unicos_obra.add(nome_limpo.lower())
+
+        if not autores_unicos_obra:
+            sem_autor += 1
+            continue
+
+        tamanhos_equipe.append(len(autores_unicos_obra))
+
+    if not tamanhos_equipe:
+        return pd.DataFrame(), {}
+
+    serie_tam = pd.Series(tamanhos_equipe, dtype="int64")
+    total_validas = len(serie_tam)
+    total_corpus = max(len(df_comp), 1)
+
+    qtd_unica = int((serie_tam == 1).sum())
+    qtd_pequena = int(((serie_tam >= 2) & (serie_tam <= 3)).sum())
+    qtd_ampliada = int((serie_tam >= 4).sum())
+
+    categorias = [
+        ("Autoria única (1 autor)", qtd_unica),
+        ("Coautoria pequena (2 a 3 autores)", qtd_pequena),
+        ("Coautoria ampliada (4 ou mais autores)", qtd_ampliada),
+    ]
+
+    linhas = []
+    for rotulo, qtd in categorias:
+        linhas.append({
+            "configuracao_autoria": rotulo,
+            "obras": qtd,
+            "participacao_obras_validas_pct": round((qtd / max(total_validas, 1)) * 100, 2),
+            "participacao_corpus_pct": round((qtd / total_corpus) * 100, 2),
+        })
+
+    stats_coautoria = {
+        "obras_com_autor": total_validas,
+        "sem_autor": sem_autor,
+        "media_autores_obra": round(float(serie_tam.mean()), 2),
+        "mediana_autores_obra": round(float(serie_tam.median()), 1),
+        "max_autores_obra": int(serie_tam.max()),
+    }
+    return pd.DataFrame(linhas), stats_coautoria
 
 
 def analisar_doi_url_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
@@ -1635,6 +1718,41 @@ def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
     resumo["participacao_pct"] = ((resumo["ocorrencias"] / max(len(df_dedup), 1)) * 100).round(2)
     return resumo
 
+
+def plotar_perfil_coautoria(df_coautoria: pd.DataFrame) -> None:
+    if df_coautoria.empty:
+        return
+
+    df_plot = df_coautoria.iloc[::-1]
+    fig, ax = plt.subplots(figsize=(8.6, 3.8))
+
+    cores = ["#2F5597", "#2E75B6", "#1F4E78"]
+    bars = ax.barh(
+        df_plot["configuracao_autoria"],
+        df_plot["obras"],
+        color=cores[: len(df_plot)],
+        height=0.52,
+    )
+    ax.set_xlabel("Número de Obras na Base Completa")
+    ax.set_title("Perfil de Coautoria e Tamanho das Equipes (Família 01)")
+    ax.grid(axis="x", linestyle="--", alpha=0.4)
+
+    for bar, (_, row) in zip(bars, df_plot.iterrows()):
+        w = bar.get_width()
+        ax.text(
+            w + 0.5,
+            bar.get_y() + bar.get_height() / 2,
+            f"{int(w)} ({row['participacao_obras_validas_pct']}%)",
+            va="center",
+            fontsize=8.5,
+        )
+
+    ax.set_xlim(0, max(df_plot["obras"].max(), 1) * 1.24)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_perfil_coautoria.png")
+    plt.close(fig)
+
+
 def plotar_idioma_estimado_titulos(df_idioma_est: pd.DataFrame) -> None:
     if df_idioma_est.empty:
         return
@@ -2329,7 +2447,9 @@ def gerar_relatorio_markdown(
     df_doi_str: pd.DataFrame,
     df_doi_base: pd.DataFrame,
     df_idioma_est: pd.DataFrame,
-    stats_idioma_est: dict[str, float | int]
+    stats_idioma_est: dict[str, float | int],
+    df_coautoria: pd.DataFrame,
+    stats_coautoria: dict[str, float | int],
 ) -> None:
     total_bruto = len(df_bruta)
     total_unico = len(df_comp)
@@ -2513,6 +2633,17 @@ def gerar_relatorio_markdown(
             "",
         ])
 
+    if not df_coautoria.empty:
+      linhas.extend([
+          "### 3.5.2 Perfil de Coautoria e Tamanho das Equipes (Base Completa)",
+          f"- **Média de autores por obra:** {stats_coautoria['media_autores_obra']}",
+          f"- **Mediana de autores por obra:** {stats_coautoria['mediana_autores_obra']}",
+          f"- **Número máximo de autores em uma obra:** {stats_coautoria['max_autores_obra']}",
+          "",
+          df_coautoria.to_markdown(index=False),
+          "",
+      ])
+  
     linhas.extend([
         "### 3.6 Top 20 Palavras-Chave / Descritores",
         df_kw.to_markdown(index=False) if not df_kw.empty else "_Sem palavras-chave disponíveis._",
@@ -2541,6 +2672,8 @@ def gerar_relatorio_markdown(
         "- `dados/resumo_01_doi_url_por_string.csv`",
         "- `dados/resumo_01_doi_url_por_base.csv`",
         "- `dados/resumo_01_idioma_estimado_titulos.csv`",
+        "- `dados/resumo_01_perfil_coautoria.csv`",
+        "- `figuras/01_perfil_coautoria.png`",
         "- `figuras/01_idioma_estimado_titulos.png`",
         "- `figuras/01_doi_url_por_base.png`",
         "- `figuras/01_doi_url_por_string.png`",
@@ -2589,6 +2722,7 @@ def main() -> None:
     df_doi_str = analisar_doi_url_por_string(dados)
     df_doi_base = analisar_doi_url_por_base(dados)
     df_idioma_est, stats_idioma_est = analisar_idioma_estimado_titulos(dados["completa"])
+    df_coautoria, stats_coautoria = analisar_perfil_coautoria(dados["completa"])
   
     df_bases.to_csv(DATA_DIR / "resumo_01_prisma_bases.csv", index=False)
     if not df_strings.empty:
@@ -2621,6 +2755,8 @@ def main() -> None:
       df_doi_base.to_csv(DATA_DIR / "resumo_01_doi_url_por_base.csv", index=False)
     if not df_idioma_est.empty:
       df_idioma_est.to_csv(DATA_DIR / "resumo_01_idioma_estimado_titulos.csv", index=False)
+    if not df_coautoria.empty:
+      df_coautoria.to_csv(DATA_DIR / "resumo_01_perfil_coautoria.csv", index=False)
 
     plotar_prisma_bases(df_bases)
     plotar_rendimento_strings(df_strings)
@@ -2641,6 +2777,7 @@ def main() -> None:
     plotar_doi_url_por_string(df_doi_str)
     plotar_doi_url_por_base(df_doi_base)
     plotar_idioma_estimado_titulos(df_idioma_est)
+    plotar_perfil_coautoria(df_coautoria)
 
     gerar_relatorio_markdown(
         df_bruta=dados["bruta"],
@@ -2674,6 +2811,8 @@ def main() -> None:
         df_doi_base=df_doi_base,
         df_idioma_est=df_idioma_est,
         stats_idioma_est=stats_idioma_est,
+        df_coautoria=df_coautoria,
+        stats_coautoria=stats_coautoria,
     )
     print("Análise da Família 01 concluída: report/analise_familia_01.md")
 
