@@ -60,7 +60,7 @@ jobs:
 
       - name: 6. Validação pré-enriquecimento (integridade referencial e chaves)
         run: |
-          python scripts/validar_dados.py
+          python scripts/validar_dados.py --familia 01
 
       - name: 7. Normalização (UTF-8, datas, DOIs, autores e mojibake)
         run: |
@@ -88,7 +88,7 @@ jobs:
 
       - name: 13. Validação pós-enriquecimento
         run: |
-          python scripts/validar_dados.py --pos-enriquecimento
+          python scripts/validar_dados.py --familia 01 --pos-enriquecimento
 
       - name: 14. Executar análise PRISMA e bibliométrica da Família 01
         run: |
