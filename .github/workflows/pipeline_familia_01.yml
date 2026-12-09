@@ -67,6 +67,8 @@ jobs:
           python scripts/normalizar_csv.py
 
       - name: 8. Enriquecimento de metadados (Crossref, OpenAlex, Semantic Scholar e CORE)
+        env:
+          PYTHONPATH: utilitários:utilitarios:scripts
         run: |
           python scripts/enriquecer_metadados.py
 
