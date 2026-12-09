@@ -17,9 +17,20 @@ PADRAO_TAG_HTML = re.compile(
 )
 PADRAO_DOI_CRU = re.compile(r"^(?:doi:\s*|https?://(?:dx\.)?doi\.org/)?10\.\d{4,9}/", re.IGNORECASE)
 
+ORDEM_FAMILIAS = ["00", "01", "02", "03", "04"]
+
+
+def familias_ativas(familia_alvo: str) -> set[str]:
+    """Retorna o conjunto cumulativo de famílias a validar até à família especificada."""
+    if familia_alvo == "all":
+        return set(ORDEM_FAMILIAS)
+    idx = ORDEM_FAMILIAS.index(familia_alvo)
+    return set(ORDEM_FAMILIAS[: idx + 1])
+
 
 def gravar_relatorio(
     etapa: str,
+    familia_alvo: str,
     resumo_arquivos: list[tuple[str, int, int, str]],
     metricas_prisma: dict[str, int],
     contagem_origens: dict[str, int],
@@ -32,12 +43,13 @@ def gravar_relatorio(
     status_geral = "APROVADO" if not erros else "REPROVADO"
 
     linhas = [
-        f"# Relatório de Auditoria de Integridade ({etapa})",
+        f"# Relatório de Auditoria de Integridade ({etapa} | Escopo: Família {familia_alvo})",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
+        f"- **Escopo Cumulativo:** `{sorted(familias_ativas(familia_alvo))}`",
         f"- **Status Geral:** **{status_geral}**",
         "",
-        "## 1. Inventário de Datasets (Arquitetura 00–04)",
+        "## 1. Inventário de Datasets Auditados",
         "",
         "| Arquivo | Registros | Colunas | Situação |",
         "| :--- | :---: | :---: | :--- |",
@@ -49,21 +61,29 @@ def gravar_relatorio(
     if metricas_prisma:
         linhas.extend([
             "",
-            "## 2. Resumo do Fluxo PRISMA",
+            "## 2. Resumo do Fluxo PRISMA (Até a Etapa Atual)",
             "",
             "| Etapa do Fluxo | Quantidade |",
             "| :--- | :---: |",
             f"| 0a. Critérios protocolados (`00_criterios_inclusao_exclusao`) | {metricas_prisma.get('total_00_criterios', 0)} |",
             f"| 0b. Bases de busca catalogadas (`00_base_busca`) | {metricas_prisma.get('total_00_bases', 0)} |",
             f"| 0c. Strings de busca catalogadas (`00_string_busca`) | {metricas_prisma.get('total_00_strings', 0)} |",
-            f"| 1a. Identificação bruta nas bases (`01_identificacao_bruta`) | {metricas_prisma.get('total_01_bruta', 0)} |",
-            f"| 1b. Duplicatas removidas antes da triagem (`01_deduplicacao_log`) | {metricas_prisma.get('duplicatas_pre_triagem', 0)} |",
-            f"| 1c. Registros únicos elegíveis para triagem (`01_identificacao_unica`) | {metricas_prisma.get('total_01_unica', 0)} |",
-            f"| 2a. Excluídos/Duplicados na triagem (`02`) | {metricas_prisma.get('excluidos', 0)} |",
-            f"| 2b. Pendentes na triagem (`02`) | {metricas_prisma.get('pendentes', 0)} |",
-            f"| 3. Elegibilidade temática (`03`) | {metricas_prisma.get('total_03', 0)} |",
-            f"| 4. Corpus final incluído (`04`) | {metricas_prisma.get('total_04', 0)} |",
         ])
+        if "total_01_bruta" in metricas_prisma:
+            linhas.extend([
+                f"| 1a. Identificação bruta nas bases (`01_identificacao_bruta`) | {metricas_prisma.get('total_01_bruta', 0)} |",
+                f"| 1b. Duplicatas removidas antes da triagem (`01_deduplicacao_log`) | {metricas_prisma.get('duplicatas_pre_triagem', 0)} |",
+                f"| 1c. Registros únicos elegíveis para triagem (`01_identificacao_unica`) | {metricas_prisma.get('total_01_unica', 0)} |",
+            ])
+        if "excluidos" in metricas_prisma:
+            linhas.extend([
+                f"| 2a. Excluídos/Duplicados na triagem (`02`) | {metricas_prisma.get('excluidos', 0)} |",
+                f"| 2b. Pendentes na triagem (`02`) | {metricas_prisma.get('pendentes', 0)} |",
+            ])
+        if "total_03" in metricas_prisma:
+            linhas.append(f"| 3. Elegibilidade temática (`03`) | {metricas_prisma.get('total_03', 0)} |")
+        if "total_04" in metricas_prisma:
+            linhas.append(f"| 4. Corpus final incluído (`04`) | {metricas_prisma.get('total_04', 0)} |")
 
     if contagem_origens:
         linhas.extend([
@@ -95,7 +115,7 @@ def gravar_relatorio(
         linhas.append("")
 
     if not erros and not avisos:
-        linhas.append("_Nenhuma inconsistência estrutural ou referencial encontrada._\n")
+        linhas.append("_Nenhuma inconsistência estrutural ou referencial encontrada neste escopo._\n")
 
     tmp_path = ARQUIVO_LOG.with_suffix(f"{ARQUIVO_LOG.suffix}.tmp")
     tmp_path.write_text("\n".join(linhas), encoding="utf-8")
@@ -103,8 +123,22 @@ def gravar_relatorio(
     print(f"[LOG] Relatório salvo em: {ARQUIVO_LOG}")
 
 
-def validar_datapackage(base_dir: Path, erros: list[str], avisos: list[str]) -> None:
-    """Garante que datapackage.json está sincronizado com os arquivos e colunas reais de dados/."""
+def _prefixo_pertence_escopo(nome_arquivo: str, escopo: set[str]) -> bool:
+    """Verifica se um CSV (ex: 01_identificacao_bruta.csv) pertence às famílias ativas."""
+    m = re.match(r"^(\d{2})_", nome_arquivo)
+    if not m:
+        return True
+    return m.group(1) in escopo
+
+
+def validar_datapackage(
+    base_dir: Path,
+    escopo: set[str],
+    pos_enriquecimento: bool,
+    erros: list[str],
+    avisos: list[str],
+) -> None:
+    """Valida o contrato FAIR do datapackage.json apenas para os recursos pertencentes ao escopo ativo."""
     caminho_dp = DIRETORIO_RAIZ / "datapackage.json"
     if not caminho_dp.exists():
         avisos.append("[AVISO] Arquivo `datapackage.json` não encontrado na raiz para validação FAIR.")
@@ -121,14 +155,26 @@ def validar_datapackage(base_dir: Path, erros: list[str], avisos: list[str]) -> 
         erros.append("[ERRO] `datapackage.json` não possui recursos definidos em `resources`.")
         return
 
+    derivados_pos_enriquecimento = {
+        "01_identificacao_bruta_enriquecido.csv",
+        "01_identificacao_completa.csv",
+    }
+
     caminhos_declarados = set()
     for res in recursos:
         rel_path = res.get("path", "")
         caminhos_declarados.add(rel_path)
         arq_csv = DIRETORIO_RAIZ / rel_path
+        nome_arq = arq_csv.name
+
+        if not _prefixo_pertence_escopo(nome_arq, escopo):
+            continue
 
         if not arq_csv.exists():
-            erros.append(f"[ERRO] Recurso declarado em `datapackage.json` não existe: `{rel_path}`")
+            if nome_arq in derivados_pos_enriquecimento and not pos_enriquecimento:
+                avisos.append(f"[AVISO] Recurso derivado `{rel_path}` ainda não gerado (etapa pré-enriquecimento).")
+            else:
+                erros.append(f"[ERRO] Recurso declarado em `datapackage.json` não existe: `{rel_path}`")
             continue
 
         campos_dp = [f.get("name", "").strip() for f in res.get("schema", {}).get("fields", [])]
@@ -138,12 +184,21 @@ def validar_datapackage(base_dir: Path, erros: list[str], avisos: list[str]) -> 
         if campos_dp != colunas_csv:
             faltando_no_dp = [c for c in colunas_csv if c not in campos_dp]
             sobrando_no_dp = [c for c in campos_dp if c not in colunas_csv]
-            erros.append(
-                f"[ERRO] Esquema FAIR dessincronizado em `{rel_path}`: "
+            msg = (
+                f"Esquema FAIR dessincronizado em `{rel_path}`: "
                 f"faltando no datapackage={faltando_no_dp}, sobrando no datapackage={sobrando_no_dp}."
             )
+            # Antes do enriquecimento/extração de resumos, os derivados da Família 01 ainda podem ter colunas antigas
+            if nome_arq in derivados_pos_enriquecimento and not pos_enriquecimento:
+                avisos.append(f"[AVISO] (Pré-enriquecimento) {msg}")
+            else:
+                erros.append(f"[ERRO] {msg}")
 
     for csv_real in sorted(base_dir.glob("*.csv")):
+        if not _prefixo_pertence_escopo(csv_real.name, escopo):
+            continue
+        if csv_real.name.startswith("resumo_"):
+            continue
         rel_real = f"dados/{csv_real.name}"
         if rel_real not in caminhos_declarados:
             avisos.append(f"[AVISO] CSV `{rel_real}` existe em `dados/`, mas não está catalogado no `datapackage.json`.")
@@ -161,8 +216,12 @@ def validar_familia_00(
         erros.append("[ERRO] Coluna `codigo_criterio` ausente em `00_criterios_inclusao_exclusao.csv`.")
         codigos_validos: set[str] = set()
     else:
-        if (df_00_criterios["codigo_criterio"] == "").any():
-            erros.append("[ERRO] Registros com `codigo_criterio` vazio em `00_criterios_inclusao_exclusao.csv`.")
+        vazios_idx = df_00_criterios[df_00_criterios["codigo_criterio"] == ""].index.tolist()
+        if vazios_idx:
+            linhas_vazias = [i + 2 for i in vazios_idx]
+            erros.append(
+                f"[ERRO] Registros com `codigo_criterio` vazio em `00_criterios_inclusao_exclusao.csv` (linhas: {linhas_vazias})."
+            )
         if df_00_criterios["codigo_criterio"].duplicated().any():
             dups = df_00_criterios[df_00_criterios["codigo_criterio"].duplicated()]["codigo_criterio"].tolist()
             erros.append(f"[ERRO] Chaves `codigo_criterio` duplicadas em `00_criterios_inclusao_exclusao.csv`: {dups}")
@@ -223,12 +282,14 @@ def validar_regras_identificacao_bruta(
     df_01: pd.DataFrame,
     bases_validas: set[str],
     strings_validas: set[str],
+    pos_enriquecimento: bool,
     erros: list[str],
     avisos: list[str],
 ) -> dict[str, int]:
     """Valida restrições de domínio, integridade referencial com Família 00 e codificação de 01_identificacao_bruta.csv."""
     contagem_origens = {"Manual": 0, "Online": 0, "Arquivo Fonte": 0}
     ids_mojibake = []
+    ids_ano_float = []
     bases_orfas: set[str] = set()
     strings_orfas: set[str] = set()
 
@@ -258,8 +319,15 @@ def validar_regras_identificacao_bruta(
             ids_mojibake.append(id_ref)
 
         ano = row.get("ano", "").strip()
-        if ano and not re.match(r"^([0-9]{4}|XXXX)$", ano):
-            erros.append(f"[ERRO] Registro `{id_ref}` (linha {linha_num}): formato de `ano` inválido (`{ano}`).")
+        if ano:
+            if re.match(r"^[0-9]{4}\.0+$", ano):
+                # Antes da normalização (normalizar_csv.py), pandas exporta anos com NaN como float (ex: 2026.0)
+                if pos_enriquecimento:
+                    erros.append(f"[ERRO] Registro `{id_ref}` (linha {linha_num}): formato de `ano` inválido (`{ano}`).")
+                else:
+                    ids_ano_float.append(id_ref)
+            elif not re.match(r"^([0-9]{4}|XXXX)$", ano):
+                erros.append(f"[ERRO] Registro `{id_ref}` (linha {linha_num}): formato de `ano` inválido (`{ano}`).")
 
         origem = row.get("origem_dados", "").strip()
         if origem.lower() == "manual":
@@ -273,6 +341,11 @@ def validar_regras_identificacao_bruta(
                 f"[ERRO] Registro `{id_ref}` (linha {linha_num}): `origem_dados` inválido (`{origem}`). "
                 "Valores aceitos: Manual, Online ou Arquivo Fonte."
             )
+
+    if ids_ano_float:
+        avisos.append(
+            f"[AVISO] {len(ids_ano_float)} registro(s) com `ano` em formato decimal (ex: `2026.0`) serão convertidos para inteiro na etapa de normalização."
+        )
 
     if bases_orfas:
         erros.append(
@@ -294,8 +367,13 @@ def validar_regras_identificacao_bruta(
     return contagem_origens
 
 
-def auditar_qualidade_textual_derivados(dfs: dict[str, pd.DataFrame], avisos: list[str]) -> None:
-    """Verifica presença residual de tags HTML/JATS, mojibake ou DOIs não canonicalizados."""
+def auditar_qualidade_textual_derivados(
+    dfs: dict[str, pd.DataFrame],
+    pos_enriquecimento: bool,
+    erros: list[str],
+    avisos: list[str],
+) -> None:
+    """Verifica presença residual de tags HTML/JATS, mojibake, anos decimais ou DOIs não canonicalizados."""
     for nome, nome_arq in [
         ("enriquecido", "01_identificacao_bruta_enriquecido.csv"),
         ("completa", "01_identificacao_completa.csv"),
@@ -306,6 +384,7 @@ def auditar_qualidade_textual_derivados(dfs: dict[str, pd.DataFrame], avisos: li
         ids_html = []
         ids_moji = []
         ids_doi_nao_canonico = []
+        ids_ano_invalido = []
 
         for _, row in df.iterrows():
             id_ref = row.get("id_ref", "")
@@ -315,10 +394,16 @@ def auditar_qualidade_textual_derivados(dfs: dict[str, pd.DataFrame], avisos: li
             if PADRAO_MOJIBAKE.search(bloco):
                 ids_moji.append(id_ref)
 
-            doi_val = str(row.get("doi_ou_url", "")).strip()
+            ano = str(row.get("ano", "")).strip()
+            if ano and not re.match(r"^([0-9]{4}|XXXX)$", ano):
+                ids_ano_invalido.append(f"{id_ref}({ano})")
+
+            doi_val = str(row.get("doi_ou_url", row.get("doi", ""))).strip()
             if doi_val and PADRAO_DOI_CRU.match(doi_val) and not doi_val.startswith("https://doi.org/10."):
                 ids_doi_nao_canonico.append(id_ref)
 
+        if ids_ano_invalido and pos_enriquecimento:
+            erros.append(f"[ERRO] Formato de `ano` inválido em `{nome_arq}` após normalização: {ids_ano_invalido[:15]}")
         if ids_html:
             avisos.append(f"[AVISO] Tags HTML/JATS residuais detectadas em `{nome_arq}`: {ids_html[:15]}")
         if ids_moji:
@@ -330,10 +415,12 @@ def auditar_qualidade_textual_derivados(dfs: dict[str, pd.DataFrame], avisos: li
 
 
 def validar_regras_elegibilidade_e_corpus(
-    df_03: pd.DataFrame, df_04: pd.DataFrame, erros: list[str], avisos: list[str]
+    df_03: pd.DataFrame | None,
+    df_04: pd.DataFrame | None,
+    avisos: list[str],
 ) -> None:
     """Verifica completude de campos críticos em 03_elegibilidade_eixos_tematicos e 04_corpus_final_extracao."""
-    if not df_03.empty:
+    if df_03 is not None and not df_03.empty:
         colunas_03_verificar = [
             c for c in ("decisao_elegibilidade", "status_elegibilidade", "eixo_tematico") if c in df_03.columns
         ]
@@ -344,7 +431,7 @@ def validar_regras_elegibilidade_e_corpus(
                     f"[AVISO] Registros em `03_elegibilidade_eixos_tematicos.csv` com `{col}` vazio: {vazios[:15]}"
                 )
 
-    if not df_04.empty:
+    if df_04 is not None and not df_04.empty:
         for col in df_04.columns:
             if col == "id_ref":
                 continue
@@ -355,21 +442,33 @@ def validar_regras_elegibilidade_e_corpus(
                 )
 
 
-def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool = False) -> None:
+def validar_repositorio(
+    diretorio_dados: str = "dados",
+    familia: str = "all",
+    pos_enriquecimento: bool = False,
+) -> None:
     base_dir = DIRETORIO_RAIZ / diretorio_dados
+    escopo = familias_ativas(familia)
     etapa_nome = "Pós-Enriquecimento" if pos_enriquecimento else "Portão de Entrada"
 
-    arquivos_obrigatorios = {
-        "criterios": base_dir / "00_criterios_inclusao_exclusao.csv",
-        "bases": base_dir / "00_base_busca.csv",
-        "strings": base_dir / "00_string_busca.csv",
-        "identificacao": base_dir / "01_identificacao_bruta.csv",
-        "triagem": base_dir / "02_triagem_decisao.csv",
-        "elegibilidade": base_dir / "03_elegibilidade_eixos_tematicos.csv",
-        "corpus": base_dir / "04_corpus_final_extracao.csv",
+    # Mapeamento de arquivos obrigatórios por família
+    catalogo_obrigatorios: dict[str, tuple[str, Path]] = {
+        "criterios": ("00", base_dir / "00_criterios_inclusao_exclusao.csv"),
+        "bases": ("00", base_dir / "00_base_busca.csv"),
+        "strings": ("00", base_dir / "00_string_busca.csv"),
+        "identificacao": ("01", base_dir / "01_identificacao_bruta.csv"),
+        "triagem": ("02", base_dir / "02_triagem_decisao.csv"),
+        "elegibilidade": ("03", base_dir / "03_elegibilidade_eixos_tematicos.csv"),
+        "corpus": ("04", base_dir / "04_corpus_final_extracao.csv"),
     }
 
-    arquivos_derivados = {
+    arquivos_obrigatorios = {
+        nome: caminho
+        for nome, (fam, caminho) in catalogo_obrigatorios.items()
+        if fam in escopo
+    }
+
+    arquivos_derivados_01 = {
         "unica": base_dir / "01_identificacao_unica.csv",
         "dedup_log": base_dir / "01_deduplicacao_log.csv",
         "enriquecido": base_dir / "01_identificacao_bruta_enriquecido.csv",
@@ -381,10 +480,10 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
     dfs: dict[str, pd.DataFrame] = {}
     resumo_arquivos: list[tuple[str, int, int, str]] = []
 
-    # 1. Validar contrato datapackage.json
-    validar_datapackage(base_dir, erros, avisos)
+    # 1. Validar contrato datapackage.json apenas para o escopo ativo
+    validar_datapackage(base_dir, escopo, pos_enriquecimento, erros, avisos)
 
-    # 2. Carregar e validar arquivos obrigatórios (00 a 04)
+    # 2. Carregar arquivos obrigatórios do escopo ativo
     for nome, caminho in arquivos_obrigatorios.items():
         if not caminho.exists():
             erros.append(f"[ERRO] Arquivo obrigatório ausente: `{caminho.name}`")
@@ -403,191 +502,228 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
             erros.append(f"[ERRO] Falha ao ler `{caminho.name}` (verifique UTF-8 e vírgulas): {e}")
             resumo_arquivos.append((caminho.name, 0, 0, "Erro de leitura"))
 
-    # 3. Carregar arquivos derivados da família 01
-    for nome, caminho in arquivos_derivados.items():
-        if not caminho.exists():
-            if pos_enriquecimento and nome in {"unica", "dedup_log", "enriquecido", "completa"}:
-                erros.append(f"[ERRO] Artefato derivado esperado não foi gerado: `{caminho.name}`")
-                resumo_arquivos.append((caminho.name, 0, 0, "Não gerado (Erro)"))
-            else:
-                avisos.append(f"[AVISO] Artefato derivado `{caminho.name}` ainda não existe (será gerado pelo pipeline).")
-                resumo_arquivos.append((caminho.name, 0, 0, "Pendente de geração"))
-            continue
+    # 3. Carregar arquivos derivados da Família 01 (se a Família 01 estiver no escopo)
+    if "01" in escopo:
+        for nome, caminho in arquivos_derivados_01.items():
+            if not caminho.exists():
+                if pos_enriquecimento:
+                    erros.append(f"[ERRO] Artefato derivado esperado não foi gerado: `{caminho.name}`")
+                    resumo_arquivos.append((caminho.name, 0, 0, "Não gerado (Erro)"))
+                else:
+                    avisos.append(f"[AVISO] Artefato derivado `{caminho.name}` ainda não existe (será gerado pelo pipeline).")
+                    resumo_arquivos.append((caminho.name, 0, 0, "Pendente de geração"))
+                continue
 
-        try:
-            df_der = pd.read_csv(caminho, sep=",", encoding="utf-8", dtype=str).fillna("")
-            df_der.columns = [c.strip() for c in df_der.columns]
-            for col_id in ("id_ref", "id_ref_duplicado", "id_ref_canonico"):
-                if col_id in df_der.columns:
-                    df_der[col_id] = df_der[col_id].str.strip()
-            dfs[nome] = df_der
-            resumo_arquivos.append((caminho.name, len(df_der), len(df_der.columns), "OK"))
-            print(f"[OK] {caminho.name}: {len(df_der)} registros carregados ({len(df_der.columns)} colunas).")
-        except Exception as e:
-            erros.append(f"[ERRO] Falha ao ler `{caminho.name}`: {e}")
-            resumo_arquivos.append((caminho.name, 0, 0, "Erro de leitura"))
+            try:
+                df_der = pd.read_csv(caminho, sep=",", encoding="utf-8", dtype=str).fillna("")
+                df_der.columns = [c.strip() for c in df_der.columns]
+                for col_id in ("id_ref", "id_ref_duplicado", "id_ref_canonico"):
+                    if col_id in df_der.columns:
+                        df_der[col_id] = df_der[col_id].str.strip()
+                dfs[nome] = df_der
+                resumo_arquivos.append((caminho.name, len(df_der), len(df_der.columns), "OK"))
+                print(f"[OK] {caminho.name}: {len(df_der)} registros carregados ({len(df_der.columns)} colunas).")
+            except Exception as e:
+                erros.append(f"[ERRO] Falha ao ler `{caminho.name}`: {e}")
+                resumo_arquivos.append((caminho.name, 0, 0, "Erro de leitura"))
 
     if len(set(arquivos_obrigatorios.keys()) - set(dfs.keys())) > 0:
-        gravar_relatorio(etapa_nome, resumo_arquivos, {}, {}, erros, avisos)
+        gravar_relatorio(etapa_nome, familia, resumo_arquivos, {}, {}, erros, avisos)
         for err in erros:
             print(err)
         sys.exit(1)
 
-    # Pareamento obrigatório entre 01_identificacao_unica.csv e 01_deduplicacao_log.csv
-    if ("unica" in dfs) != ("dedup_log" in dfs):
-        faltante = "01_deduplicacao_log.csv" if "unica" in dfs else "01_identificacao_unica.csv"
-        erros.append(
-            f"[ERRO] Pareamento de deduplicação quebrado: `{faltante}` está ausente enquanto seu par existe."
-        )
-
-    df_00_criterios = dfs["criterios"]
-    df_00_bases = dfs["bases"]
-    df_00_strings = dfs["strings"]
-    df_01 = dfs["identificacao"]
-    df_02 = dfs["triagem"]
-    df_03 = dfs["elegibilidade"]
-    df_04 = dfs["corpus"]
-
-    # 4. Validar chaves primárias e domínios da Família 00
+    # 4. Validar Família 00 (sempre presente no escopo)
     codigos_validos, bases_validas, strings_validas = validar_familia_00(
-        df_00_criterios, df_00_bases, df_00_strings, erros
+        dfs["criterios"], dfs["bases"], dfs["strings"], erros
     )
 
-    # 5. Validar regras de domínio, integridade referencial (00 -> 01) e origem_dados em 01_identificacao_bruta.csv
-    contagem_origens = validar_regras_identificacao_bruta(
-        df_01, bases_validas, strings_validas, erros, avisos
-    )
-
-    # 6. Validar chaves primárias id_ref
-    for nome in ["identificacao", "unica", "triagem", "elegibilidade", "corpus", "enriquecido", "completa"]:
-        if nome not in dfs:
-            continue
-        df = dfs[nome]
-        if "id_ref" not in df.columns:
-            erros.append(f"[ERRO] Coluna `id_ref` ausente em `{nome}`.")
-            continue
-        if (df["id_ref"] == "").any():
-            erros.append(f"[ERRO] Registros com `id_ref` vazio em `{nome}`.")
-        if df["id_ref"].duplicated().any():
-            dups = df[df["id_ref"].duplicated()]["id_ref"].tolist()
-            erros.append(f"[ERRO] Chaves `id_ref` duplicadas em `{nome}`: {dups}")
-
-    # 7. Definir o universo de IDs canônicos (01_identificacao_unica se existir; senão 01_identificacao_bruta)
-    ids_01_bruta = set(df_01["id_ref"])
+    metricas_prisma: dict[str, int] = {
+        "total_00_criterios": len(dfs["criterios"]),
+        "total_00_bases": len(dfs["bases"]),
+        "total_00_strings": len(dfs["strings"]),
+    }
+    contagem_origens: dict[str, int] = {}
+    ids_base_canonica: set[str] = set()
     ids_duplicados_log: set[str] = set()
 
-    if "dedup_log" in dfs and {"id_ref_duplicado", "id_ref_canonico"}.issubset(dfs["dedup_log"].columns):
-        df_dedup = dfs["dedup_log"]
-        ids_duplicados_log = set(df_dedup["id_ref_duplicado"]) - {""}
-        ids_canonicos_log = set(df_dedup["id_ref_canonico"]) - {""}
-
-        if ids_duplicados_log.intersection(ids_canonicos_log):
-            conflito = sorted(ids_duplicados_log.intersection(ids_canonicos_log))
+    # 5. Validar Família 01 (se ativa)
+    if "01" in escopo:
+        if ("unica" in dfs) != ("dedup_log" in dfs):
+            faltante = "01_deduplicacao_log.csv" if "unica" in dfs else "01_identificacao_unica.csv"
             erros.append(
-                f"[ERRO] IDs marcados simultaneamente como duplicado e canônico em `01_deduplicacao_log.csv`: {conflito}"
+                f"[ERRO] Pareamento de deduplicação quebrado: `{faltante}` está ausente enquanto seu par existe."
             )
 
-        fora_da_bruta = (ids_duplicados_log | ids_canonicos_log) - ids_01_bruta
-        if fora_da_bruta:
-            erros.append(
-                f"[ERRO] `01_deduplicacao_log.csv` referencia IDs inexistentes em `01_identificacao_bruta.csv`: {sorted(fora_da_bruta)}"
-            )
-
-    if "unica" in dfs and "id_ref" in dfs["unica"].columns:
-        ids_base_canonica = set(dfs["unica"]["id_ref"])
-        vazamento_dup = ids_base_canonica.intersection(ids_duplicados_log)
-        if vazamento_dup:
-            erros.append(f"[ERRO] IDs duplicados vazaram para `01_identificacao_unica.csv`: {sorted(vazamento_dup)}")
-
-        if "dedup_log" in dfs and (ids_base_canonica | ids_duplicados_log) != ids_01_bruta:
-            erros.append(
-                "[ERRO] Partição inconsistente: `01_identificacao_unica` + `01_deduplicacao_log` não fecham o total de `01_identificacao_bruta`."
-            )
-    else:
-        ids_base_canonica = ids_01_bruta
-
-    # 8. Validar integridade referencial 00 -> 02 e 01_canonica -> 02 -> 03 -> 04
-    ids_02 = set(df_02["id_ref"])
-    ids_03 = set(df_03["id_ref"])
-    ids_04 = set(df_04["id_ref"])
-
-    if ids_duplicados_log and ids_02.intersection(ids_duplicados_log):
-        dups_na_triagem = sorted(ids_02.intersection(ids_duplicados_log))
-        erros.append(
-            f"[ERRO] Registros duplicados (já removidos na deduplicação) presentes em `02_triagem_decisao.csv`: {dups_na_triagem}"
+        df_01 = dfs["identificacao"]
+        contagem_origens = validar_regras_identificacao_bruta(
+            df_01, bases_validas, strings_validas, pos_enriquecimento, erros, avisos
         )
 
-    orfaos_02 = ids_02 - ids_base_canonica
-    if orfaos_02:
-        erros.append(f"[ERRO] Registros em `02_triagem_decisao` ausentes na base canônica `01`: {sorted(orfaos_02)}")
+        for nome in ["identificacao", "unica", "enriquecido", "completa"]:
+            if nome not in dfs:
+                continue
+            df = dfs[nome]
+            if "id_ref" not in df.columns:
+                erros.append(f"[ERRO] Coluna `id_ref` ausente em `{nome}`.")
+                continue
+            if (df["id_ref"] == "").any():
+                erros.append(f"[ERRO] Registros com `id_ref` vazio em `{nome}`.")
+            if df["id_ref"].duplicated().any():
+                dups = df[df["id_ref"].duplicated()]["id_ref"].tolist()
+                erros.append(f"[ERRO] Chaves `id_ref` duplicadas em `{nome}`: {dups}")
 
-    faltantes_02 = ids_base_canonica - ids_02
-    if faltantes_02:
-        if pos_enriquecimento:
-            erros.append(f"[ERRO] Registros canônicos de `01` ausentes em `02_triagem_decisao`: {sorted(faltantes_02)}")
-        else:
-            avisos.append(
-                f"[AVISO] {len(faltantes_02)} registro(s) canônico(s) novo(s) serão adicionados como 'Pendente' em `02_triagem_decisao.csv`."
-            )
+        ids_01_bruta = set(df_01["id_ref"])
 
-    if "codigo_criterio" in df_02.columns:
-        for _, row in df_02.iterrows():
-            cod = row["codigo_criterio"].strip()
-            st = row.get("status_triagem", "").strip()
-            if st != "Pendente" and cod not in codigos_validos:
+        if "dedup_log" in dfs and {"id_ref_duplicado", "id_ref_canonico"}.issubset(dfs["dedup_log"].columns):
+            df_dedup = dfs["dedup_log"]
+            ids_duplicados_log = set(df_dedup["id_ref_duplicado"]) - {""}
+            ids_canonicos_log = set(df_dedup["id_ref_canonico"]) - {""}
+
+            if ids_duplicados_log.intersection(ids_canonicos_log):
+                conflito = sorted(ids_duplicados_log.intersection(ids_canonicos_log))
                 erros.append(
-                    f"[ERRO] Critério inválido `{cod}` no registro `{row['id_ref']}` de `02_triagem_decisao.csv`."
+                    f"[ERRO] IDs marcados simultaneamente como duplicado e canônico em `01_deduplicacao_log.csv`: {conflito}"
                 )
 
-    if "status_triagem" in df_02.columns:
-        aprovados_02 = set(df_02[df_02["status_triagem"].str.strip() == "Aprovado"]["id_ref"])
-        divergencia_02_03 = aprovados_02.symmetric_difference(ids_03)
-        if divergencia_02_03:
+            fora_da_bruta = (ids_duplicados_log | ids_canonicos_log) - ids_01_bruta
+            if fora_da_bruta:
+                erros.append(
+                    f"[ERRO] `01_deduplicacao_log.csv` referencia IDs inexistentes em `01_identificacao_bruta.csv`: {sorted(fora_da_bruta)}"
+                )
+
+        if "unica" in dfs and "id_ref" in dfs["unica"].columns:
+            ids_base_canonica = set(dfs["unica"]["id_ref"])
+            vazamento_dup = ids_base_canonica.intersection(ids_duplicados_log)
+            if vazamento_dup:
+                erros.append(f"[ERRO] IDs duplicados vazaram para `01_identificacao_unica.csv`: {sorted(vazamento_dup)}")
+
+            if "dedup_log" in dfs and (ids_base_canonica | ids_duplicados_log) != ids_01_bruta:
+                erros.append(
+                    "[ERRO] Partição inconsistente: `01_identificacao_unica` + `01_deduplicacao_log` não fecham o total de `01_identificacao_bruta`."
+                )
+        else:
+            ids_base_canonica = ids_01_bruta
+
+        for nome_der, arq_der in [
+            ("enriquecido", "01_identificacao_bruta_enriquecido.csv"),
+            ("completa", "01_identificacao_completa.csv"),
+        ]:
+            if nome_der in dfs and "id_ref" in dfs[nome_der].columns:
+                diff_der = ids_base_canonica.symmetric_difference(set(dfs[nome_der]["id_ref"]))
+                if diff_der:
+                    if pos_enriquecimento:
+                        erros.append(f"[ERRO] Dessincronização entre base canônica `01` e `{arq_der}`: {sorted(diff_der)}")
+                    else:
+                        avisos.append(f"[AVISO] {len(diff_der)} ID(s) aguardando sincronização em `{arq_der}`.")
+
+        auditar_qualidade_textual_derivados(dfs, pos_enriquecimento, erros, avisos)
+
+        metricas_prisma.update({
+            "total_01_bruta": len(df_01),
+            "duplicatas_pre_triagem": len(ids_duplicados_log),
+            "total_01_unica": len(ids_base_canonica),
+        })
+
+    # 6. Validar Família 02 (se ativa)
+    if "02" in escopo:
+        df_02 = dfs["triagem"]
+        if "id_ref" not in df_02.columns:
+            erros.append("[ERRO] Coluna `id_ref` ausente em `02_triagem_decisao.csv`.")
+        else:
+            if (df_02["id_ref"] == "").any():
+                erros.append("[ERRO] Registros com `id_ref` vazio em `02_triagem_decisao.csv`.")
+            if df_02["id_ref"].duplicated().any():
+                dups = df_02[df_02["id_ref"].duplicated()]["id_ref"].tolist()
+                erros.append(f"[ERRO] Chaves `id_ref` duplicadas em `02_triagem_decisao.csv`: {dups}")
+
+        ids_02 = set(df_02["id_ref"])
+
+        if ids_duplicados_log and ids_02.intersection(ids_duplicados_log):
+            dups_na_triagem = sorted(ids_02.intersection(ids_duplicados_log))
             erros.append(
-                f"[ERRO] Divergência entre 'Aprovado' em `02_triagem_decisao` ({len(aprovados_02)}) "
-                f"e registros em `03_elegibilidade` ({len(ids_03)}): {sorted(divergencia_02_03)}"
+                f"[ERRO] Registros duplicados (já removidos na deduplicação) presentes em `02_triagem_decisao.csv`: {dups_na_triagem}"
             )
 
-    orfaos_04 = ids_04 - ids_03
-    if orfaos_04:
-        erros.append(f"[ERRO] Registros em `04_corpus_final` ausentes em `03_elegibilidade`: {sorted(orfaos_04)}")
+        orfaos_02 = ids_02 - ids_base_canonica
+        if orfaos_02:
+            erros.append(f"[ERRO] Registros em `02_triagem_decisao` ausentes na base canônica `01`: {sorted(orfaos_02)}")
 
-    # 9. Sincronismo dos derivados da família 01 com a base canônica
-    for nome_der, arq_der in [
-        ("enriquecido", "01_identificacao_bruta_enriquecido.csv"),
-        ("completa", "01_identificacao_completa.csv"),
-    ]:
-        if nome_der in dfs and "id_ref" in dfs[nome_der].columns:
-            diff_der = ids_base_canonica.symmetric_difference(set(dfs[nome_der]["id_ref"]))
-            if diff_der:
-                if pos_enriquecimento:
-                    erros.append(f"[ERRO] Dessincronização entre base canônica `01` e `{arq_der}`: {sorted(diff_der)}")
-                else:
-                    avisos.append(f"[AVISO] {len(diff_der)} ID(s) aguardando sincronização em `{arq_der}`.")
+        faltantes_02 = ids_base_canonica - ids_02
+        if faltantes_02:
+            if pos_enriquecimento:
+                erros.append(f"[ERRO] Registros canônicos de `01` ausentes em `02_triagem_decisao`: {sorted(faltantes_02)}")
+            else:
+                avisos.append(
+                    f"[AVISO] {len(faltantes_02)} registro(s) canônico(s) novo(s) serão adicionados como 'Pendente' em `02_triagem_decisao.csv`."
+                )
 
-    # 10. Auditoria de higiene textual pós-APIs e completude 03/04
-    auditar_qualidade_textual_derivados(dfs, avisos)
-    validar_regras_elegibilidade_e_corpus(df_03, df_04, erros, avisos)
+        if "codigo_criterio" in df_02.columns:
+            for _, row in df_02.iterrows():
+                cod = row["codigo_criterio"].strip()
+                st = row.get("status_triagem", "").strip()
+                if st != "Pendente" and cod not in codigos_validos:
+                    erros.append(
+                        f"[ERRO] Critério inválido `{cod}` no registro `{row['id_ref']}` de `02_triagem_decisao.csv`."
+                    )
 
-    # 11. Métricas PRISMA
-    status_02 = df_02["status_triagem"].str.strip() if "status_triagem" in df_02.columns else pd.Series(dtype=str)
-    excluidos = int(status_02.isin(["Excluído", "Duplicado"]).sum()) if not status_02.empty else 0
-    pendentes = int((status_02 == "Pendente").sum()) if not status_02.empty else 0
+        status_02 = df_02["status_triagem"].str.strip() if "status_triagem" in df_02.columns else pd.Series(dtype=str)
+        metricas_prisma.update({
+            "excluidos": int(status_02.isin(["Excluído", "Duplicado"]).sum()) if not status_02.empty else 0,
+            "pendentes": int((status_02 == "Pendente").sum()) if not status_02.empty else 0,
+        })
 
-    metricas_prisma = {
-        "total_00_criterios": len(df_00_criterios),
-        "total_00_bases": len(df_00_bases),
-        "total_00_strings": len(df_00_strings),
-        "total_01_bruta": len(df_01),
-        "duplicatas_pre_triagem": len(ids_duplicados_log),
-        "total_01_unica": len(ids_base_canonica),
-        "excluidos": excluidos,
-        "pendentes": pendentes,
-        "total_03": len(df_03),
-        "total_04": len(df_04),
-    }
+    # 7. Validar Família 03 (se ativa)
+    if "03" in escopo:
+        df_03 = dfs["elegibilidade"]
+        df_02 = dfs["triagem"]
+        if "id_ref" not in df_03.columns:
+            erros.append("[ERRO] Coluna `id_ref` ausente em `03_elegibilidade_eixos_tematicos.csv`.")
+        else:
+            if (df_03["id_ref"] == "").any():
+                erros.append("[ERRO] Registros com `id_ref` vazio em `03_elegibilidade_eixos_tematicos.csv`.")
+            if df_03["id_ref"].duplicated().any():
+                dups = df_03[df_03["id_ref"].duplicated()]["id_ref"].tolist()
+                erros.append(f"[ERRO] Chaves `id_ref` duplicadas em `03_elegibilidade_eixos_tematicos.csv`: {dups}")
 
-    gravar_relatorio(etapa_nome, resumo_arquivos, metricas_prisma, contagem_origens, erros, avisos)
+        ids_03 = set(df_03["id_ref"])
+        if "status_triagem" in df_02.columns:
+            aprovados_02 = set(df_02[df_02["status_triagem"].str.strip() == "Aprovado"]["id_ref"])
+            divergencia_02_03 = aprovados_02.symmetric_difference(ids_03)
+            if divergencia_02_03:
+                erros.append(
+                    f"[ERRO] Divergência entre 'Aprovado' em `02_triagem_decisao` ({len(aprovados_02)}) "
+                    f"e registros em `03_elegibilidade` ({len(ids_03)}): {sorted(divergencia_02_03)}"
+                )
+
+        metricas_prisma["total_03"] = len(df_03)
+
+    # 8. Validar Família 04 (se ativa)
+    if "04" in escopo:
+        df_04 = dfs["corpus"]
+        df_03 = dfs["elegibilidade"]
+        if "id_ref" not in df_04.columns:
+            erros.append("[ERRO] Coluna `id_ref` ausente em `04_corpus_final_extracao.csv`.")
+        else:
+            if (df_04["id_ref"] == "").any():
+                erros.append("[ERRO] Registros com `id_ref` vazio em `04_corpus_final_extracao.csv`.")
+            if df_04["id_ref"].duplicated().any():
+                dups = df_04[df_04["id_ref"].duplicated()]["id_ref"].tolist()
+                erros.append(f"[ERRO] Chaves `id_ref` duplicadas em `04_corpus_final_extracao.csv`: {dups}")
+
+        orfaos_04 = set(df_04["id_ref"]) - set(df_03["id_ref"])
+        if orfaos_04:
+            erros.append(f"[ERRO] Registros em `04_corpus_final` ausentes em `03_elegibilidade`: {sorted(orfaos_04)}")
+
+        metricas_prisma["total_04"] = len(df_04)
+
+    validar_regras_elegibilidade_e_corpus(
+        dfs.get("elegibilidade"),
+        dfs.get("corpus"),
+        avisos,
+    )
+
+    gravar_relatorio(etapa_nome, familia, resumo_arquivos, metricas_prisma, contagem_origens, erros, avisos)
 
     if erros:
         print("\n--- FALHAS ENCONTRADAS ---")
@@ -595,15 +731,21 @@ def validar_repositorio(diretorio_dados: str = "dados", pos_enriquecimento: bool
             print(err)
         sys.exit(1)
     else:
-        print(f"\n[SUCESSO] Auditoria ({etapa_nome}) concluída sem falhas!")
+        print(f"\n[SUCESSO] Auditoria ({etapa_nome} | Família {familia}) concluída sem falhas!")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Validador de integridade dos dados PRISMA (00–04).")
+    parser = argparse.ArgumentParser(description="Validador incremental de integridade dos dados PRISMA (00–04).")
+    parser.add_argument(
+        "--familia",
+        choices=["00", "01", "02", "03", "04", "all"],
+        default="all",
+        help="Escopo cumulativo da validação até a família indicada (padrão: all).",
+    )
     parser.add_argument(
         "--pos-enriquecimento",
         action="store_true",
-        help="Valida também a sincronização completa dos arquivos derivados após o pipeline.",
+        help="Valida também a sincronização completa e formatação estrita dos arquivos derivados após o pipeline.",
     )
     args = parser.parse_args()
-    validar_repositorio(pos_enriquecimento=args.pos_enriquecimento)
+    validar_repositorio(familia=args.familia, pos_enriquecimento=args.pos_enriquecimento)
