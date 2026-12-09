@@ -28,7 +28,7 @@ Saídas:
   - dados/resumo_01_doi_url_por_string.csv
   - dados/resumo_01_doi_url_por_base.csv
   - dados/resumo_01_idioma_estimado_titulos.csv
-  - figuras/01_idioma_estimado_titulos.png`
+  - figuras/01_idioma_estimado_titulos.png
   - figuras/01_doi_url_por_base.png
   - figuras/01_doi_url_por_string.png
   - figuras/01_veiculos_por_base.png
@@ -2540,8 +2540,8 @@ def gerar_relatorio_markdown(
         "- `dados/resumo_01_veiculos_por_base.csv`",
         "- `dados/resumo_01_doi_url_por_string.csv`",
         "- `dados/resumo_01_doi_url_por_base.csv`",
-        " - `dados/resumo_01_idioma_estimado_titulos.csv`",
-        " - `figuras/01_idioma_estimado_titulos.png`",
+        "- `dados/resumo_01_idioma_estimado_titulos.csv`",
+        "- `figuras/01_idioma_estimado_titulos.png`",
         "- `figuras/01_doi_url_por_base.png`",
         "- `figuras/01_doi_url_por_string.png`",
         "- `figuras/01_veiculos_por_base.png`",
