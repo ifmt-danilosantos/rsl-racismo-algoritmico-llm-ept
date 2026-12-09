@@ -29,7 +29,7 @@ Em uma RSL, após a deduplicação, uma única obra pode ter sido recuperada por
    * Considera apenas o **primeiro identificador** listado na célula multivalorada (`re.split(r"[;|,]", str(v))[0].strip()`).
    * Garante propriedade aditiva estrita:
      ```math
-         \sum \text{registros\_unicos\_primarios} = N_{\text{completa}}$ (100% do corpus único).
+         \sum \text{registros_unicos_primarios} = N_{\text{completa}} (100% do corpus único).
      ```
    * **Duplicatas Removidas por Base/String:**
      ```math
