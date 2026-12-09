@@ -27,6 +27,8 @@ Saídas:
   - dados/resumo_01_veiculos_por_base.csv
   - dados/resumo_01_doi_url_por_string.csv
   - dados/resumo_01_doi_url_por_base.csv
+  - dados/resumo_01_idioma_estimado_titulos.csv
+  - figuras/01_idioma_estimado_titulos.png`
   - figuras/01_doi_url_por_base.png
   - figuras/01_doi_url_por_string.png
   - figuras/01_veiculos_por_base.png
@@ -1478,6 +1480,130 @@ def resumir_distribuicao_categorica(df_comp: pd.DataFrame, candidatas: list[str]
     contagem["participacao_pct"] = ((contagem["registros"] / max(len(df_comp), 1)) * 100).round(2)
     return contagem
 
+def analisar_idioma_estimado_titulos(
+    df_comp: pd.DataFrame,
+) -> tuple[pd.DataFrame, dict[str, float | int]]:
+    """
+    Estima o idioma de cada registro em 01_identificacao_completa.csv usando estratégia híbrida:
+      1. Metadado oficial normalizado (coluna idioma/language), quando preenchido;
+      2. Heurística léxica e ortográfica sobre o título (EN, PT, ES), quando o metadado está ausente.
+    """
+    col_titulo = detectar_coluna(df_comp, ["titulo", "title", "nome_obra"], obrigatoria=False)
+    col_idioma = detectar_coluna(df_comp, ["idioma", "language"], obrigatoria=False)
+
+    if not col_titulo and not col_idioma:
+        return pd.DataFrame(), {}
+
+    mapa_iso = {
+        "en": "Inglês", "eng": "Inglês", "english": "Inglês", "inglês": "Inglês", "ingles": "Inglês",
+        "pt": "Português", "por": "Português", "portuguese": "Português", "português": "Português", "portugues": "Português",
+        "es": "Espanhol", "spa": "Espanhol", "spanish": "Espanhol", "espanhol": "Espanhol", "español": "Espanhol",
+        "fr": "Francês", "fra": "Francês", "fre": "Francês", "french": "Francês", "francês": "Francês",
+        "de": "Alemão", "deu": "Alemão", "ger": "Alemão", "german": "Alemão", "alemão": "Alemão",
+    }
+
+    stop_en = {
+        "the", "of", "and", "in", "to", "for", "with", "on", "by", "from",
+        "an", "as", "at", "is", "are", "using", "based", "towards", "toward",
+        "through", "between", "into", "during", "approach", "study", "analysis",
+    }
+    stop_pt = {
+        "de", "da", "do", "das", "dos", "em", "no", "na", "nos", "nas",
+        "um", "uma", "uns", "umas", "para", "com", "por", "como", "sobre",
+        "entre", "pelo", "pela", "pelos", "pelas", "aos", "às", "estudo",
+        "análise", "abordagem", "utilizando", "baseado", "baseada",
+    }
+    stop_es = {
+        "el", "la", "los", "las", "del", "al", "en", "con", "por", "para",
+        "un", "una", "unos", "unas", "sobre", "entre", "desde", "hasta",
+        "mediante", "hacia", "según", "estudio", "análisis", "enfoque",
+    }
+
+    def inferir_pelo_titulo(titulo: str) -> str:
+        t = titulo.strip().lower()
+        if not t:
+            return "Não identificado"
+
+        tokens = re.findall(r"[a-zà-úñç]+", t)
+        if not tokens:
+            return "Não identificado"
+
+        score_en = sum(2 for tok in tokens if tok in stop_en)
+        score_pt = sum(2 for tok in tokens if tok in stop_pt)
+        score_es = sum(2 for tok in tokens if tok in stop_es)
+
+        # Marcadores ortográficos exclusivos
+        if re.search(r"[ãõç]", t):
+            score_pt += 4
+        if re.search(r"[ñ¿¡]", t):
+            score_es += 4
+        # Acentos comuns em PT/ES que raramente ocorrem em EN
+        if re.search(r"[áéíóúâêôà]", t):
+            score_pt += 1
+            score_es += 1
+
+        # Bônus leve para ausência total de acentos com palavras inglesas
+        if not re.search(r"[à-úñç]", t) and score_en >= 2:
+            score_en += 1
+
+        scores = {"Inglês": score_en, "Português": score_pt, "Espanhol": score_es}
+        melhor_idioma, melhor_pontuacao = max(scores.items(), key=lambda x: x[1])
+
+        if melhor_pontuacao < 2:
+            return "Não identificado"
+
+        # Evita classificação forçada em empate exato
+        empates = [k for k, v in scores.items() if v == melhor_pontuacao]
+        if len(empates) > 1:
+            return "Não identificado"
+
+        return melhor_idioma
+
+    cont_total: Counter[str] = Counter()
+    cont_metadado: Counter[str] = Counter()
+    cont_inferido_titulo: Counter[str] = Counter()
+
+    recuperados_via_titulo = 0
+    sem_metadado_oficial = 0
+
+    for _, row in df_comp.iterrows():
+        raw_meta = str(row[col_idioma]).strip().lower() if col_idioma else ""
+        titulo_txt = str(row[col_titulo]).strip() if col_titulo else ""
+
+        if raw_meta and raw_meta not in {"nan", "none", "null", "não informado", "nao informado", "-"}:
+            idioma_final = mapa_iso.get(raw_meta, raw_meta.capitalize())
+            cont_total[idioma_final] += 1
+            cont_metadado[idioma_final] += 1
+        else:
+            sem_metadado_oficial += 1
+            idioma_inf = inferir_pelo_titulo(titulo_txt)
+            cont_total[idioma_inf] += 1
+            cont_inferido_titulo[idioma_inf] += 1
+            if idioma_inf != "Não identificado":
+                recuperados_via_titulo += 1
+
+    total_corpus = max(len(df_comp), 1)
+    linhas = []
+    for idioma, qtd in cont_total.most_common():
+        qtd_meta = int(cont_metadado[idioma])
+        qtd_inf = int(cont_inferido_titulo[idioma])
+        linhas.append({
+            "idioma_estimado": idioma,
+            "registros_totais": int(qtd),
+            "participacao_corpus_pct": round((qtd / total_corpus) * 100, 2),
+            "via_metadado_oficial": qtd_meta,
+            "inferido_pelo_titulo": qtd_inf,
+        })
+
+    stats_idioma_titulo = {
+        "sem_metadado_oficial": sem_metadado_oficial,
+        "recuperados_via_titulo": recuperados_via_titulo,
+        "taxa_recuperacao_lacunas_pct": round(
+            (recuperados_via_titulo / max(sem_metadado_oficial, 1)) * 100, 2
+        ),
+    }
+    return pd.DataFrame(linhas), stats_idioma_titulo
+
 
 def extrair_top_palavras_chave(df_comp: pd.DataFrame, top_n: int = 20) -> pd.DataFrame:
     col_kw = detectar_coluna(df_comp, ["palavras_chave", "keywords", "descritores"], obrigatoria=False)
@@ -1508,6 +1634,53 @@ def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
     resumo.columns = ["criterio_deduplicacao", "ocorrencias"]
     resumo["participacao_pct"] = ((resumo["ocorrencias"] / max(len(df_dedup), 1)) * 100).round(2)
     return resumo
+
+def plotar_idioma_estimado_titulos(df_idioma_est: pd.DataFrame) -> None:
+    if df_idioma_est.empty:
+        return
+
+    df_plot = df_idioma_est.sort_values("registros_totais", ascending=True)
+    fig, ax = plt.subplots(figsize=(8.8, max(3.8, len(df_plot) * 0.65)))
+
+    y = list(range(len(df_plot)))
+    ax.barh(
+        y,
+        df_plot["via_metadado_oficial"],
+        color="#1F4E78",
+        height=0.55,
+        label="Via Metadado Oficial",
+    )
+    ax.barh(
+        y,
+        df_plot["inferido_pelo_titulo"],
+        left=df_plot["via_metadado_oficial"],
+        color="#2E8B57",
+        height=0.55,
+        label="Inferido pelo Título (Heurística)",
+    )
+
+    ax.set_yticks(y)
+    ax.set_yticklabels(df_plot["idioma_estimado"])
+    ax.set_xlabel("Número de Obras na Base Completa")
+    ax.set_title("Distribuição Estimada por Idioma do Título (Metadado + Heurística)")
+    ax.legend(frameon=False, loc="lower right")
+    ax.grid(axis="x", linestyle="--", alpha=0.4)
+
+    for idx, (_, row) in enumerate(df_plot.iterrows()):
+        total_r = int(row["registros_totais"])
+        ax.text(
+            total_r + 1.0,
+            idx,
+            f"{total_r} ({row['participacao_corpus_pct']}%)",
+            va="center",
+            fontsize=8.5,
+        )
+
+    ax.set_xlim(0, max(df_plot["registros_totais"].max(), 1) * 1.22)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_idioma_estimado_titulos.png")
+    plt.close(fig)
+
 
 def plotar_doi_url_por_base(df_doi_base: pd.DataFrame) -> None:
     if df_doi_base.empty:
@@ -2154,7 +2327,9 @@ def gerar_relatorio_markdown(
     df_veic_str: pd.DataFrame,
     df_veic_base: pd.DataFrame,
     df_doi_str: pd.DataFrame,
-    df_doi_base: pd.DataFrame
+    df_doi_base: pd.DataFrame,
+    df_idioma_est: pd.DataFrame,
+    stats_idioma_est: dict[str, float | int]
 ) -> None:
     total_bruto = len(df_bruta)
     total_unico = len(df_comp)
@@ -2272,6 +2447,16 @@ def gerar_relatorio_markdown(
             "",
         ])
 
+    if not df_idioma_est.empty:
+      linhas.extend([
+          "### 3.2.1 Distribuição Estimada por Idioma do Título (Base Completa)",
+          f"- **Registros sem metadado oficial de idioma:** {stats_idioma_est['sem_metadado_oficial']}",
+          f"- **Registros classificados via heurística léxica do título:** {stats_idioma_est['recuperados_via_titulo']} ({stats_idioma_est['taxa_recuperacao_lacunas_pct']}% das lacunas)",
+          "",
+          df_idioma_est.to_markdown(index=False),
+          "",
+      ])
+  
     if not df_tipos.empty:
         linhas.extend([
             "### 3.3 Distribuição por Tipo de Documento",
@@ -2355,6 +2540,8 @@ def gerar_relatorio_markdown(
         "- `dados/resumo_01_veiculos_por_base.csv`",
         "- `dados/resumo_01_doi_url_por_string.csv`",
         "- `dados/resumo_01_doi_url_por_base.csv`",
+        " - `dados/resumo_01_idioma_estimado_titulos.csv`",
+        " - `figuras/01_idioma_estimado_titulos.png`",
         "- `figuras/01_doi_url_por_base.png`",
         "- `figuras/01_doi_url_por_string.png`",
         "- `figuras/01_veiculos_por_base.png`",
@@ -2401,6 +2588,7 @@ def main() -> None:
     df_veic_base = analisar_veiculos_por_base(dados, top_n_veiculos=15)
     df_doi_str = analisar_doi_url_por_string(dados)
     df_doi_base = analisar_doi_url_por_base(dados)
+    df_idioma_est, stats_idioma_est = analisar_idioma_estimado_titulos(dados["completa"])
   
     df_bases.to_csv(DATA_DIR / "resumo_01_prisma_bases.csv", index=False)
     if not df_strings.empty:
@@ -2431,6 +2619,8 @@ def main() -> None:
       df_doi_str.to_csv(DATA_DIR / "resumo_01_doi_url_por_string.csv", index=False)
     if not df_doi_base.empty:
       df_doi_base.to_csv(DATA_DIR / "resumo_01_doi_url_por_base.csv", index=False)
+    if not df_idioma_est.empty:
+      df_idioma_est.to_csv(DATA_DIR / "resumo_01_idioma_estimado_titulos.csv", index=False)
 
     plotar_prisma_bases(df_bases)
     plotar_rendimento_strings(df_strings)
@@ -2450,6 +2640,7 @@ def main() -> None:
     plotar_veiculos_por_base(df_veic_base)
     plotar_doi_url_por_string(df_doi_str)
     plotar_doi_url_por_base(df_doi_base)
+    plotar_idioma_estimado_titulos(df_idioma_est)
 
     gerar_relatorio_markdown(
         df_bruta=dados["bruta"],
@@ -2481,6 +2672,8 @@ def main() -> None:
         df_veic_base=df_veic_base,
         df_doi_str=df_doi_str,
         df_doi_base=df_doi_base,
+        df_idioma_est=df_idioma_est,
+        stats_idioma_est=stats_idioma_est,
     )
     print("Análise da Família 01 concluída: report/analise_familia_01.md")
 
