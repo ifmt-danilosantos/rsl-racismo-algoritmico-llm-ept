@@ -1,6 +1,6 @@
 # Relatório de Auditoria de Integridade (Portão de Entrada | Escopo: Família all)
 
-- **Data/Hora da Execução:** `2026-12-09 15:45:48 UTC`
+- **Data/Hora da Execução:** `2026-12-09 15:51:42 UTC`
 - **Escopo Cumulativo:** `['00', '01', '02', '03', '04']`
 - **Status Geral:** **REPROVADO**
 
@@ -47,8 +47,6 @@
 
 ### Erros Críticos (Bloqueantes)
 
-- [ERRO] Esquema FAIR dessincronizado em `dados/03_elegibilidade_eixos_tematicos.csv`: faltando no datapackage=['aderencia_problema', 'justificativa'], sobrando no datapackage=[].
-- [ERRO] Esquema FAIR dessincronizado em `dados/04_corpus_final_extracao.csv`: faltando no datapackage=['citacao_abnt', 'eixo_principal', 'natureza_estudo', 'dim_1_representatividade', 'dim_2_descolonizacao', 'dim_3_vieses_alucinacoes', 'dim_4_mediacao_docente', 'sintese_achados'], sobrando no datapackage=['titulo', 'autores', 'ano', 'veiculo_publicacao', 'doi_ou_url'].
 - [ERRO] Registros com `codigo_criterio` vazio em `00_criterios_inclusao_exclusao.csv` (linhas: [2]).
 - [ERRO] Registros duplicados (já removidos na deduplicação) presentes em `02_triagem_decisao.csv`: ['REF130', 'REF167']
 - [ERRO] Registros em `02_triagem_decisao` ausentes na base canônica `01`: ['REF130', 'REF167']
@@ -56,8 +54,6 @@
 
 ### Avisos de Atenção
 
-- [AVISO] (Pré-enriquecimento) Esquema FAIR dessincronizado em `dados/01_identificacao_bruta_enriquecido.csv`: faltando no datapackage=[], sobrando no datapackage=['data_coleta', 'resumo', 'origem_dados', 'bases_encontradas', 'ids_duplicados_agrupados'].
-- [AVISO] (Pré-enriquecimento) Esquema FAIR dessincronizado em `dados/01_identificacao_completa.csv`: faltando no datapackage=[], sobrando no datapackage=['data_coleta', 'origem_dados', 'bases_encontradas', 'ids_duplicados_agrupados'].
 - [AVISO] 228 registro(s) com `ano` em formato decimal (ex: `2026.0`) serão convertidos para inteiro na etapa de normalização.
 - [AVISO] 2 ID(s) aguardando sincronização em `01_identificacao_bruta_enriquecido.csv`.
 - [AVISO] 2 ID(s) aguardando sincronização em `01_identificacao_completa.csv`.
