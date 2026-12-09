@@ -105,7 +105,8 @@ jobs:
             logs/relatorio_links.md \
             logs/relatorio_resumos.md \
             logs/relatorio_falsos_positivos.md \
-            logs/relatorio_duplicatas.md; do
+            logs/relatorio_duplicatas.md |
+            report/analise_familia_01.md; do
             if [ -f "$log_file" ]; then
               cat "$log_file" >> "$GITHUB_STEP_SUMMARY"
               echo -e "\n---\n" >> "$GITHUB_STEP_SUMMARY"
@@ -118,7 +119,7 @@ jobs:
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           git add -f logs/ report/analise_familia_01.md
-          git add dados/01_*.csv dados/resumo_01_*.csv figuras/01_*.png
+          git add dados/01_*.csv dados/*.csv figuras/*.png
           if ! git diff --staged --quiet; then
             git commit -m "chore(familia-01): atualiza dados completos, análise PRISMA e figuras [skip ci]"
             git push
