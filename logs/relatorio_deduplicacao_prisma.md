@@ -1,6 +1,6 @@
 # Relatório Auditável de Deduplicação (Fluxograma PRISMA)
 
-- **Data/Hora da Execução:** `2026-12-09 16:21:58 UTC`
+- **Data/Hora da Execução:** `2026-12-09 16:34:21 UTC`
 - **Total de registros identificados nas bases (`01_identificacao_bruta.csv`):** `234`
 - **Registros duplicados removidos antes da triagem:** `2` (`0` inter-bases | `2` intra-base)
 - **Registros únicos rastreados (`01_identificacao_unica.csv`):** `232`
