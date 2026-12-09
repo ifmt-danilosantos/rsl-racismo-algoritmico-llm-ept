@@ -18,10 +18,13 @@ from urllib3.util.retry import Retry
 
 # Garante que a pasta de utilitários seja encontrada independente de onde o script é chamado
 DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
-for pasta_util in ("utilitários", "utilitarios"):
-    caminho_util = DIRETORIO_RAIZ / pasta_util
-    if caminho_util.exists() and str(caminho_util) not in sys.path:
-        sys.path.insert(0, str(caminho_util))
+
+# Localiza automaticamente qualquer subpasta que contenha os módulos utilitários
+for modulo in ("cache_negativo.py", "normalizacao_campos.py"):
+    for caminho_mod in DIRETORIO_RAIZ.rglob(modulo):
+        pasta_mod = str(caminho_mod.parent)
+        if pasta_mod not in sys.path:
+            sys.path.insert(0, pasta_mod)
         
 from cache_negativo import CacheNegativo, gerar_assinatura_registro
 from normalizacao_campos import (
