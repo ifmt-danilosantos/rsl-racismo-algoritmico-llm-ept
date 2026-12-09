@@ -29,6 +29,8 @@ Saídas:
   - dados/resumo_01_doi_url_por_base.csv
   - dados/resumo_01_idioma_estimado_titulos.csv
   - dados/resumo_01_perfil_coautoria.csv,
+  - dados/resumo_01_diagnostico_qualidade_metadados.csv,
+  - figuras/01_diagnostico_qualidade_metadados.png
   - figuras/01_perfil_coautoria.png
   - figuras/01_idioma_estimado_titulos.png
   - figuras/01_doi_url_por_base.png
@@ -1226,6 +1228,190 @@ def calcular_completude(df_bruta: pd.DataFrame, df_comp: pd.DataFrame) -> pd.Dat
         })
     return pd.DataFrame(linhas)
 
+def analisar_diagnostico_qualidade_metadados(
+    dados: dict[str, pd.DataFrame],
+) -> tuple[pd.DataFrame, dict[str, float | int]]:
+    """
+    Executa auditoria granular de qualidade e integridade semântica dos metadados
+    na base completa (01_identificacao_completa.csv), identificando lacunas, valores
+    genéricos e duplicidades residuais.
+    """
+    df_comp = dados["completa"]
+    df_bases = dados["bases"]
+    total = max(len(df_comp), 1)
+
+    # Coleta nomes/IDs das bases para detectar "veículo genérico = nome da base"
+    nomes_bases_norm: set[str] = {
+        "ieee", "ieee xplore", "acm", "acm digital library", "scopus", "web of science",
+        "wos", "sciencedirect", "springer", "springerlink", "wiley", "pubmed", "eric",
+        "google scholar", "scholar", "arxiv", "semantic scholar", "openalex", "crossref",
+        "periodicos capes", "capes", "scielo", "não informado", "nao informado", "n/a",
+        "na", "unknown", "desconhecido", "sem veículo", "sem veiculo", "-",
+    }
+    for col_b in ["id_base", "nome_base", "base", "nome"]:
+        if col_b in df_bases.columns:
+            for val in df_bases[col_b].dropna():
+                v_norm = re.sub(r"\s+", " ", str(val).strip().lower())
+                if len(v_norm) >= 2:
+                    nomes_bases_norm.add(v_norm)
+
+    col_titulo = detectar_coluna(df_comp, ["titulo", "title", "nome_obra"], obrigatoria=False)
+    col_veiculo = detectar_coluna(
+        df_comp,
+        ["periodico", "veiculo", "journal", "fonte_publicacao", "evento", "publisher", "revista"],
+        obrigatoria=False,
+    )
+    col_ano = detectar_coluna(df_comp, ["ano", "year", "ano_publicacao"], obrigatoria=False)
+    col_autores = detectar_coluna(
+        df_comp, ["autores", "authors", "autor", "author", "criadores"], obrigatoria=False
+    )
+    col_resumo = detectar_coluna(df_comp, ["resumo", "abstract", "summary"], obrigatoria=False)
+    col_kw = detectar_coluna(df_comp, ["palavras_chave", "keywords", "descritores"], obrigatoria=False)
+
+    indicadores: list[dict[str, object]] = []
+
+    def registrar(nome: str, categoria: str, qtd: int, severidade: str) -> None:
+        indicadores.append({
+            "indicador_qualidade": nome,
+            "dimensao": categoria,
+            "severidade": severidade,
+            "registros_afetados": int(qtd),
+            "participacao_corpus_pct": round((qtd / total) * 100, 2),
+        })
+
+    # 1. Títulos idênticos/duplicados residuais no conjunto completo
+    if col_titulo:
+        titulos_raw = df_comp[col_titulo].astype(str).str.strip()
+        sem_titulo = int(titulos_raw.eq("").sum())
+        registrar("Título ausente ou vazio", "Completude", sem_titulo, "Alta")
+
+        titulos_norm = (
+            titulos_raw[titulos_raw.ne("")]
+            .str.lower()
+            .str.replace(r"[^\w\s]", "", regex=True)
+            .str.replace(r"\s+", " ", regex=True)
+            .str.strip()
+        )
+        # Conta todos os registros envolvidos em grupos de títulos idênticos (ocorrências >= 2)
+        dup_mask = titulos_norm.duplicated(keep=False)
+        qtd_titulos_dup = int(dup_mask.sum())
+        registrar(
+            "Registros com títulos idênticos/duplicados residuais",
+            "Unicidade",
+            qtd_titulos_dup,
+            "Alta",
+        )
+
+        titulos_curtos = int((titulos_raw[titulos_raw.ne("")].str.len() < 15).sum())
+        registrar(
+            "Título excessivamente curto (< 15 caracteres)",
+            "Consistência",
+            titulos_curtos,
+            "Média",
+        )
+
+    # 2. Veículo de publicação genérico ou ausente
+    if col_veiculo:
+        veic_raw = df_comp[col_veiculo].astype(str).str.strip()
+        veic_norm = veic_raw.str.lower().str.replace(r"\s+", " ", regex=True)
+        veic_invalido = veic_norm.eq("") | veic_norm.isin(nomes_bases_norm)
+        registrar(
+            "Veículo genérico (nome da base) ou não informado",
+            "Consistência",
+            int(veic_invalido.sum()),
+            "Média",
+        )
+
+    # 3. Ano de publicação ausente ou fora do intervalo esperado
+    if col_ano:
+        anos_num = pd.to_numeric(df_comp[col_ano], errors="coerce")
+        ano_invalido = anos_num.isna() | (anos_num < 2000) | (anos_num > 2026)
+        registrar(
+            "Ano de publicação ausente ou inválido",
+            "Completude",
+            int(ano_invalido.sum()),
+            "Alta",
+        )
+
+    # 4. Autoria ausente ou genérica
+    if col_autores:
+        aut_norm = df_comp[col_autores].astype(str).str.strip().str.lower()
+        aut_invalido = aut_norm.isin({"", "et al", "et al.", "anon", "anonymous", "não informado", "nao informado", "n/a"})
+        registrar(
+            "Autoria ausente ou genérica (ex.: anonymous / et al.)",
+            "Completude",
+            int(aut_invalido.sum()),
+            "Média",
+        )
+
+    # 5. Rastreabilidade digital (sem DOI e sem URL simultaneamente)
+    tem_doi = df_comp["doi"].astype(str).str.strip().ne("") if "doi" in df_comp.columns else pd.Series(False, index=df_comp.index)
+    tem_url = df_comp["url"].astype(str).str.strip().ne("") if "url" in df_comp.columns else pd.Series(False, index=df_comp.index)
+    if "doi" in df_comp.columns or "url" in df_comp.columns:
+        sem_identificador = (~tem_doi) & (~tem_url)
+        registrar(
+            "Sem identificador digital (DOI e URL ausentes)",
+            "Rastreabilidade",
+            int(sem_identificador.sum()),
+            "Alta",
+        )
+        if "doi" in df_comp.columns:
+            registrar(
+                "DOI ausente",
+                "Rastreabilidade",
+                int((~tem_doi).sum()),
+                "Baixa",
+            )
+
+    # 6. Resumo e palavras-chave ausentes (impacto direto na triagem)
+    if col_resumo:
+        sem_resumo = df_comp[col_resumo].astype(str).str.strip().eq("")
+        registrar(
+            "Resumo (abstract) ausente",
+            "Completude",
+            int(sem_resumo.sum()),
+            "Média",
+        )
+
+    if col_kw:
+        sem_kw = df_comp[col_kw].astype(str).str.strip().eq("")
+        registrar(
+            "Palavras-chave ausentes",
+            "Completude",
+            int(sem_kw.sum()),
+            "Baixa",
+        )
+
+    df_diag = pd.DataFrame(indicadores).sort_values(
+        by=["registros_afetados", "indicador_qualidade"], ascending=[False, True]
+    )
+
+    # Calcula quantas obras possuem 100% dos campos essenciais íntegros (título, ano, autores, veículo, resumo e DOI/URL)
+    mascara_integra = pd.Series(True, index=df_comp.index)
+    if col_titulo:
+        mascara_integra &= df_comp[col_titulo].astype(str).str.strip().ne("")
+    if col_ano:
+        anos_v = pd.to_numeric(df_comp[col_ano], errors="coerce")
+        mascara_integra &= anos_v.notna() & (anos_v >= 2000) & (anos_v <= 2026)
+    if col_autores:
+        mascara_integra &= ~df_comp[col_autores].astype(str).str.strip().str.lower().isin({"", "anon", "anonymous"})
+    if col_veiculo:
+        v_n = df_comp[col_veiculo].astype(str).str.strip().str.lower().str.replace(r"\s+", " ", regex=True)
+        mascara_integra &= (~v_n.eq("")) & (~v_n.isin(nomes_bases_norm))
+    if col_resumo:
+        mascara_integra &= df_comp[col_resumo].astype(str).str.strip().ne("")
+    if "doi" in df_comp.columns or "url" in df_comp.columns:
+        mascara_integra &= (tem_doi | tem_url)
+
+    obras_integras = int(mascara_integra.sum())
+    stats_diag = {
+        "total_registros": len(df_comp),
+        "obras_metadados_integros": obras_integra,
+        "taxa_integridade_plena_pct": round((obras_integra / total) * 100, 2),
+        "obras_com_alguma_pendencia": len(df_comp) - obras_integra,
+    }
+    return df_diag, stats_diag
+
 
 def analisar_distribuicao_anual(df_comp: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
     """Calcula a distribuição anual das obras na base completa com participação e crescimento YoY."""
@@ -1717,6 +1903,50 @@ def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
     resumo.columns = ["criterio_deduplicacao", "ocorrencias"]
     resumo["participacao_pct"] = ((resumo["ocorrencias"] / max(len(df_dedup), 1)) * 100).round(2)
     return resumo
+
+def plotar_diagnostico_qualidade_metadados(df_diag: pd.DataFrame) -> None:
+    if df_diag.empty:
+        return
+
+    df_plot = df_diag.sort_values("registros_afetados", ascending=True)
+    fig, ax = plt.subplots(figsize=(9.5, max(4.4, len(df_plot) * 0.48)))
+
+    mapa_cores = {"Alta": "#C0392B", "Média": "#E67E22", "Baixa": "#2874A6"}
+    cores = [mapa_cores.get(sev, "#7F8C8D") for sev in df_plot["severidade"]]
+
+    bars = ax.barh(
+        df_plot["indicador_qualidade"],
+        df_plot["registros_afetados"],
+        color=cores,
+        height=0.58,
+    )
+    ax.set_xlabel("Quantidade de Registros Afetados na Base Completa")
+    ax.set_title("Diagnóstico de Qualidade dos Metadados (Base Completa)")
+    ax.grid(axis="x", linestyle="--", alpha=0.4)
+
+    for bar, (_, row) in zip(bars, df_plot.iterrows()):
+        w = bar.get_width()
+        ax.text(
+            w + 0.5,
+            bar.get_y() + bar.get_height() / 2,
+            f"{int(w)} ({row['participacao_corpus_pct']}%)",
+            va="center",
+            fontsize=8.2,
+        )
+
+    # Legenda por severidade
+    from matplotlib.patches import Patch
+    handles = [
+        Patch(facecolor="#C0392B", label="Severidade Alta"),
+        Patch(facecolor="#E67E22", label="Severidade Média"),
+        Patch(facecolor="#2874A6", label="Severidade Baixa"),
+    ]
+    ax.legend(handles=handles, frameon=False, loc="lower right")
+
+    ax.set_xlim(0, max(df_plot["registros_afetados"].max(), 1) * 1.24)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_diagnostico_qualidade_metadados.png")
+    plt.close(fig)
 
 
 def plotar_perfil_coautoria(df_coautoria: pd.DataFrame) -> None:
@@ -2450,6 +2680,8 @@ def gerar_relatorio_markdown(
     stats_idioma_est: dict[str, float | int],
     df_coautoria: pd.DataFrame,
     stats_coautoria: dict[str, float | int],
+    df_diag_qualidade: pd.DataFrame,
+    stats_diag_qualidade: dict[str, float | int],
 ) -> None:
     total_bruto = len(df_bruta)
     total_unico = len(df_comp)
@@ -2528,6 +2760,16 @@ def gerar_relatorio_markdown(
             "",
         ])
 
+    if not df_diag_qualidade.empty:
+      linhas.extend([
+          "### 2.3 Diagnóstico de Qualidade e Integridade dos Metadados (Base Completa)",
+          f"- **Obras com metadados essenciais 100% íntegros:** {stats_diag_qualidade['obras_metadados_integros']} ({stats_diag_qualidade['taxa_integridade_plena_pct']}% do corpus)",
+          f"- **Obras com pelo menos uma pendência ou anomalia:** {stats_diag_qualidade['obras_com_alguma_pendencia']}",
+          "",
+          df_diag_qualidade.to_markdown(index=False),
+          "",
+      ])
+  
     linhas.extend([
         "## 3. Perfil Bibliométrico Descritivo do Corpus Identificado",
         "",
@@ -2673,6 +2915,8 @@ def gerar_relatorio_markdown(
         "- `dados/resumo_01_doi_url_por_base.csv`",
         "- `dados/resumo_01_idioma_estimado_titulos.csv`",
         "- `dados/resumo_01_perfil_coautoria.csv`",
+        "- `dados/resumo_01_diagnostico_qualidade_metadados.csv`",
+        "- `figuras/01_diagnostico_qualidade_metadados.png`",
         "- `figuras/01_perfil_coautoria.png`",
         "- `figuras/01_idioma_estimado_titulos.png`",
         "- `figuras/01_doi_url_por_base.png`",
@@ -2723,6 +2967,7 @@ def main() -> None:
     df_doi_base = analisar_doi_url_por_base(dados)
     df_idioma_est, stats_idioma_est = analisar_idioma_estimado_titulos(dados["completa"])
     df_coautoria, stats_coautoria = analisar_perfil_coautoria(dados["completa"])
+    df_diag_qualidade, stats_diag_qualidade = analisar_diagnostico_qualidade_metadados(dados)
   
     df_bases.to_csv(DATA_DIR / "resumo_01_prisma_bases.csv", index=False)
     if not df_strings.empty:
@@ -2757,6 +3002,8 @@ def main() -> None:
       df_idioma_est.to_csv(DATA_DIR / "resumo_01_idioma_estimado_titulos.csv", index=False)
     if not df_coautoria.empty:
       df_coautoria.to_csv(DATA_DIR / "resumo_01_perfil_coautoria.csv", index=False)
+    if not df_diag_qualidade.empty:
+      df_diag_qualidade.to_csv(DATA_DIR / "resumo_01_diagnostico_qualidade_metadados.csv", index=False)
 
     plotar_prisma_bases(df_bases)
     plotar_rendimento_strings(df_strings)
@@ -2778,6 +3025,7 @@ def main() -> None:
     plotar_doi_url_por_base(df_doi_base)
     plotar_idioma_estimado_titulos(df_idioma_est)
     plotar_perfil_coautoria(df_coautoria)
+    plotar_diagnostico_qualidade_metadados(df_diag_qualidade)
 
     gerar_relatorio_markdown(
         df_bruta=dados["bruta"],
@@ -2813,6 +3061,8 @@ def main() -> None:
         stats_idioma_est=stats_idioma_est,
         df_coautoria=df_coautoria,
         stats_coautoria=stats_coautoria,
+        df_diag_qualidade=df_diag_qualidade,
+        stats_diag_qualidade=stats_diag_qualidade,
     )
     print("Análise da Família 01 concluída: report/analise_familia_01.md")
 
