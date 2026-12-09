@@ -15,7 +15,14 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# Garante que a pasta de utilitários seja encontrada independente de onde o script é chamado
+DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
+for pasta_util in ("utilitários", "utilitarios"):
+    caminho_util = DIRETORIO_RAIZ / pasta_util
+    if caminho_util.exists() and str(caminho_util) not in sys.path:
+        sys.path.insert(0, str(caminho_util))
+        
 from cache_negativo import CacheNegativo, gerar_assinatura_registro
 from normalizacao_campos import (
     extrair_doi_puro,
@@ -25,7 +32,6 @@ from normalizacao_campos import (
 )
 
 # Caminhos do repositório
-DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
 DATAPACKAGE_PATH = DIRETORIO_RAIZ / "datapackage.json"
 PASTA_DADOS = DIRETORIO_RAIZ / "dados"
 ARQUIVO_UNICA_PADRAO = PASTA_DADOS / "01_identificacao_unica.csv"
