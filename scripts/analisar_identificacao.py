@@ -28,8 +28,10 @@ Saídas:
   - dados/resumo_01_doi_url_por_string.csv
   - dados/resumo_01_doi_url_por_base.csv
   - dados/resumo_01_idioma_estimado_titulos.csv
-  - dados/resumo_01_perfil_coautoria.csv,
-  - dados/resumo_01_diagnostico_qualidade_metadados.csv,
+  - dados/resumo_01_perfil_coautoria.csv
+  - dados/resumo_01_diagnostico_qualidade_metadados.csv
+  - dados/resumo_01_tipologia_por_veiculo.csv
+  - figuras/01_tipologia_por_veiculo.png
   - figuras/01_diagnostico_qualidade_metadados.png
   - figuras/01_perfil_coautoria.png
   - figuras/01_idioma_estimado_titulos.png
@@ -1739,6 +1741,100 @@ def analisar_veiculos_publicacao(df_comp: pd.DataFrame, top_n: int = 15) -> tupl
     return top[colunas_finais], resumo_dispersao
 
 
+def analisar_tipologia_por_veiculo(
+    df_comp: pd.DataFrame,
+) -> tuple[pd.DataFrame, dict[str, float | int]]:
+    """
+    Estima e cruza a Tipologia Documental por Veículo de Publicação na base completa
+    (01_identificacao_completa.csv), combinando o metadado oficial (quando disponível)
+    com classificação heurística baseada no nome do veículo.
+    """
+    col_veiculo = detectar_coluna(
+        df_comp,
+        ["periodico", "veiculo", "journal", "fonte_publicacao", "evento", "publisher", "revista"],
+        obrigatoria=False,
+    )
+    if not col_veiculo:
+        return pd.DataFrame(), {}
+
+    col_tipo = detectar_coluna(df_comp, ["tipo_documento", "tipo", "type"], obrigatoria=False)
+
+    def classificar_tipologia(veiculo: str, tipo_oficial: str) -> str:
+        t_of = tipo_oficial.strip().lower()
+        v = veiculo.strip().lower()
+
+        # 1. Prioriza metadado oficial normalizado, se existir
+        if t_of and t_of not in {"não informado", "nao informado", "n/a", "unknown", "-"}:
+            if any(k in t_of for k in ["journal", "article", "periódico", "periodico", "artigo"]):
+                return "Periódico Científico"
+            if any(k in t_of for k in ["conf", "proceeding", "anais", "evento", "workshop", "symposium"]):
+                return "Conferência / Anais de Evento"
+            if any(k in t_of for k in ["preprint", "arxiv", "repository", "repositório"]):
+                return "Repositório / Preprint"
+            if any(k in t_of for k in ["book", "chapter", "livro", "capítulo", "capitulo"]):
+                return "Livro / Capítulo"
+            if any(k in t_of for k in ["thesis", "dissertation", "tese", "dissertação"]):
+                return "Tese / Dissertação"
+
+        # 2. Heurística pelo nome do veículo de publicação
+        if not v or v in {"não informado", "nao informado", "n/a", "unknown", "-"}:
+            return "Não identificado"
+        if any(k in v for k in ["arxiv", "biorxiv", "medrxiv", "ssrn", "preprint", "zenodo", "osf"]):
+            return "Repositório / Preprint"
+        if any(k in v for k in [
+            "proceedings", "conference", "workshop", "symposium", "congress",
+            "anais", "congresso", "simpósio", "simposio", "encontro", "colóquio",
+            "icml", "neurips", "iclr", "acl", "emnlp", "cvpr", "aaai", "ijcai", "sigir", "chi",
+        ]):
+            return "Conferência / Anais de Evento"
+        if any(k in v for k in ["lecture notes", "book", "springer series", "advances in", "handbook"]):
+            return "Livro / Série Editorial"
+        if any(k in v for k in [
+            "journal", "transactions", "magazine", "letters", "review", "revista",
+            "cadernos", "boletim", "acta", "annals", "communications", "access",
+            "sensors", "plos", "nature", "science", "frontiers", "applied sciences",
+        ]):
+            return "Periódico Científico"
+
+        return "Outros / Não classificado"
+
+    registros_tipologia: list[str] = []
+    veiculos_por_tipo: dict[str, set[str]] = {}
+    via_heuristica = 0
+
+    for _, row in df_comp.iterrows():
+        v_raw = str(row[col_veiculo]).strip()
+        t_raw = str(row[col_tipo]).strip() if col_tipo else ""
+        if not t_raw or t_raw.lower() in {"não informado", "nao informado", "n/a", "unknown", "-"}:
+            via_heuristica += 1
+
+        cat = classificar_tipologia(v_raw, t_raw)
+        registros_tipologia.append(cat)
+        if v_raw:
+            v_norm = re.sub(r"\s+", " ", v_raw.lower())
+            veiculos_por_tipo.setdefault(cat, set()).add(v_norm)
+
+    serie = pd.Series(registros_tipologia)
+    contagem = serie.value_counts()
+    total_corpus = max(len(df_comp), 1)
+
+    linhas = []
+    for cat, qtd in contagem.items():
+        linhas.append({
+            "tipologia_documental": cat,
+            "obras": int(qtd),
+            "participacao_corpus_pct": round((qtd / total_corpus) * 100, 2),
+            "veiculos_distintos": len(veiculos_por_tipo.get(cat, set())),
+        })
+
+    stats_tipologia = {
+        "total_obras": len(df_comp),
+        "classificadas_via_heuristica": via_heuristica,
+        "taxa_inferencia_heuristica_pct": round((via_heuristica / total_corpus) * 100, 2),
+    }
+    return pd.DataFrame(linhas), stats_tipologia
+
+
 def resumir_distribuicao_categorica(df_comp: pd.DataFrame, candidatas: list[str], top_n: int = 10) -> pd.DataFrame:
     col = detectar_coluna(df_comp, candidatas, obrigatoria=False)
     if not col:
@@ -1903,6 +1999,39 @@ def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
     resumo.columns = ["criterio_deduplicacao", "ocorrencias"]
     resumo["participacao_pct"] = ((resumo["ocorrencias"] / max(len(df_dedup), 1)) * 100).round(2)
     return resumo
+
+def plotar_tipologia_por_veiculo(df_tipologia: pd.DataFrame) -> None:
+    if df_tipologia.empty:
+        return
+
+    df_plot = df_tipologia.sort_values("obras", ascending=True)
+    fig, ax = plt.subplots(figsize=(8.8, max(3.8, len(df_plot) * 0.6)))
+
+    bars = ax.barh(
+        df_plot["tipologia_documental"],
+        df_plot["obras"],
+        color="#2E75B6",
+        height=0.55,
+    )
+    ax.set_xlabel("Quantidade de Obras na Base Completa")
+    ax.set_title("Tipologia Documental Estimada por Veículo de Publicação")
+    ax.grid(axis="x", linestyle="--", alpha=0.4)
+
+    for bar, (_, row) in zip(bars, df_plot.iterrows()):
+        w = bar.get_width()
+        ax.text(
+            w + 0.5,
+            bar.get_y() + bar.get_height() / 2,
+            f"{int(w)} ({row['participacao_corpus_pct']}% | {int(row['veiculos_distintos'])} veículos)",
+            va="center",
+            fontsize=8.2,
+        )
+
+    ax.set_xlim(0, max(df_plot["obras"].max(), 1) * 1.32)
+    plt.tight_layout()
+    plt.savefig(FIG_DIR / "01_tipologia_por_veiculo.png")
+    plt.close(fig)
+
 
 def plotar_diagnostico_qualidade_metadados(df_diag: pd.DataFrame) -> None:
     if df_diag.empty:
@@ -2682,6 +2811,8 @@ def gerar_relatorio_markdown(
     stats_coautoria: dict[str, float | int],
     df_diag_qualidade: pd.DataFrame,
     stats_diag_qualidade: dict[str, float | int],
+    df_tipologia_veiculo: pd.DataFrame,
+    stats_tipologia_veiculo: dict[str, float | int],
 ) -> None:
     total_bruto = len(df_bruta)
     total_unico = len(df_comp)
@@ -2826,6 +2957,15 @@ def gerar_relatorio_markdown(
             "",
         ])
 
+    if not df_tipologia_veiculo.empty:
+      linhas.extend([
+          "### 3.3.1 Tipologia Documental Estimada por Veículo de Publicação (Base Completa)",
+          f"- **Registros classificados por inferência léxica do veículo:** {stats_tipologia_veiculo['classificadas_via_heuristica']} ({stats_tipologia_veiculo['taxa_inferencia_heuristica_pct']}% do corpus)",
+          "",
+          df_tipologia_veiculo.to_markdown(index=False),
+          "",
+      ])
+  
     if not df_veiculos.empty:
         linhas.extend([
             "### 3.4 Principais Veículos de Publicação e Padrões de Concentração",
@@ -2916,6 +3056,8 @@ def gerar_relatorio_markdown(
         "- `dados/resumo_01_idioma_estimado_titulos.csv`",
         "- `dados/resumo_01_perfil_coautoria.csv`",
         "- `dados/resumo_01_diagnostico_qualidade_metadados.csv`",
+        "- `dados/resumo_01_tipologia_por_veiculo.csv`",
+        "- `figuras/01_tipologia_por_veiculo.png`",
         "- `figuras/01_diagnostico_qualidade_metadados.png`",
         "- `figuras/01_perfil_coautoria.png`",
         "- `figuras/01_idioma_estimado_titulos.png`",
@@ -2968,6 +3110,7 @@ def main() -> None:
     df_idioma_est, stats_idioma_est = analisar_idioma_estimado_titulos(dados["completa"])
     df_coautoria, stats_coautoria = analisar_perfil_coautoria(dados["completa"])
     df_diag_qualidade, stats_diag_qualidade = analisar_diagnostico_qualidade_metadados(dados)
+    df_tipologia_veiculo, stats_tipologia_veiculo = analisar_tipologia_por_veiculo(dados["completa"])
   
     df_bases.to_csv(DATA_DIR / "resumo_01_prisma_bases.csv", index=False)
     if not df_strings.empty:
@@ -3004,6 +3147,8 @@ def main() -> None:
       df_coautoria.to_csv(DATA_DIR / "resumo_01_perfil_coautoria.csv", index=False)
     if not df_diag_qualidade.empty:
       df_diag_qualidade.to_csv(DATA_DIR / "resumo_01_diagnostico_qualidade_metadados.csv", index=False)
+    if not df_tipologia_veiculo.empty:
+      df_tipologia_veiculo.to_csv(DATA_DIR / "resumo_01_tipologia_por_veiculo.csv", index=False)
 
     plotar_prisma_bases(df_bases)
     plotar_rendimento_strings(df_strings)
@@ -3026,6 +3171,7 @@ def main() -> None:
     plotar_idioma_estimado_titulos(df_idioma_est)
     plotar_perfil_coautoria(df_coautoria)
     plotar_diagnostico_qualidade_metadados(df_diag_qualidade)
+    plotar_tipologia_por_veiculo(df_tipologia_veiculo)
 
     gerar_relatorio_markdown(
         df_bruta=dados["bruta"],
@@ -3063,6 +3209,8 @@ def main() -> None:
         stats_coautoria=stats_coautoria,
         df_diag_qualidade=df_diag_qualidade,
         stats_diag_qualidade=stats_diag_qualidade,
+        df_tipologia_veiculo=df_tipologia_veiculo,
+        stats_tipologia_veiculo=stats_tipologia_veiculo,
     )
     print("Análise da Família 01 concluída: report/analise_familia_01.md")
 
