@@ -735,6 +735,10 @@ def main():
     try:
         print("Iniciando auditoria via DOI, OpenAlex, Crossref, Semantic Scholar e CORE...\n")
         for idx, row in df_out.iterrows():
+            if total_consultados % 20 == 0:
+                salvar_csv_atomico(df_out[colunas_saida], arq_saida)
+                cache_neg.salvar()
+    
             id_ref = row["id_ref"]
 
             if id_ref in blacklist:
