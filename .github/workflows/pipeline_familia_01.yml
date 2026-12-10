@@ -67,16 +67,19 @@ jobs:
           python scripts/normalizar_csv.py
 
       - name: 8. Enriquecimento de metadados (Crossref, OpenAlex, Semantic Scholar e CORE)
+        timeout-minutes: 15
         env:
           PYTHONPATH: utilitários:utilitarios:scripts
         run: |
           python scripts/enriquecer_metadados.py
 
       - name: 9. Verificação de links (audita acessibilidade HTTP e resolução de DOIs)
+        timeout-minutes: 15
         run: |
           python scripts/verificar_links.py
 
       - name: 10. Extração de resumos e palavras-chave (gera 01_identificacao_completa.csv)
+        timeout-minutes: 15
         run: |
           python scripts/extrair_resumos_palavras_chave.py
 
