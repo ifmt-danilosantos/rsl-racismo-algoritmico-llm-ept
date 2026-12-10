@@ -1,6 +1,6 @@
 # Relatório de Auditoria de Integridade (Portão de Entrada | Escopo: Família all)
 
-- **Data/Hora da Execução:** `2026-12-09 16:56:53 UTC`
+- **Data/Hora da Execução:** `2026-12-10 17:50:33 UTC`
 - **Escopo Cumulativo:** `['00', '01', '02', '03', '04']`
 - **Status Geral:** **REPROVADO**
 
