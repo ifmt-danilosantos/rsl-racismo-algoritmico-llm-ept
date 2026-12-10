@@ -112,13 +112,14 @@ def carregar_config_datapackage(caminho_entrada_cli: str | None = None) -> tuple
 
 
 def criar_sessao_http() -> requests.Session:
-    """Cria sessão HTTP resiliente a falhas temporárias e rate-limit (429)."""
+    """Cria sessão HTTP rápida sem bloqueios longos de Retry-After."""
     sessao = requests.Session()
     retry = Retry(
-        total=2,
-        backoff_factor=1.2,
-        status_forcelist=[429, 500, 502, 503, 504],
+        total=1,
+        backoff_factor=0.5,
+        status_forcelist=[500, 502, 503, 504],  # Remova 429 do retry automático
         allowed_methods=["GET"],
+        respect_retry_after_header=False,      # Impede sleeps longos impostos pelo servidor
     )
     adapter = HTTPAdapter(max_retries=retry)
     sessao.mount("http://", adapter)
@@ -289,7 +290,7 @@ def validar_match_bibliografico(
 def consultar_por_doi(sessao: requests.Session, doi: str) -> dict | None:
     url = f"https://api.crossref.org/works/{doi}"
     try:
-        resp = sessao.get(url, timeout=15)
+        resp = sessao.get(url, timeout=(4, 8))
         if resp.status_code != 200:
             return None
         item = resp.json().get("message", {})
@@ -335,7 +336,7 @@ def consultar_openalex(
             params["mailto"] = EMAIL_CONTATO
 
         try:
-            resp = sessao.get(url, params=params, timeout=15)
+            resp = sessao.get(url, params=params, timeout=(4, 8))
             if resp.status_code != 200:
                 continue
             resultados = resp.json().get("results", [])
@@ -410,7 +411,7 @@ def consultar_crossref(
             params["query.author"] = q_autor
 
         try:
-            resp = sessao.get(url, params=params, timeout=15)
+            resp = sessao.get(url, params=params, timeout=(4, 8))
             if resp.status_code != 200:
                 continue
             itens = resp.json().get("message", {}).get("items", [])
@@ -483,7 +484,7 @@ def consultar_semantic_scholar(
     }
     try:
         time.sleep(1.1)
-        resp = sessao.get(url, params=params, timeout=15)
+        resp = sessao.get(url, params=params, timeout=(4, 8))
         if resp.status_code != 200:
             return None
 
@@ -557,7 +558,7 @@ def consultar_core(
         params = {"q": q_str, "limit": 5}
         try:
             time.sleep(0.6)
-            resp = sessao.get(url, params=params, headers=headers_core, timeout=15)
+            resp = sessao.get(url, params=params, headers=headers_core, timeout=(4, 8))
             if resp.status_code != 200:
                 continue
 
