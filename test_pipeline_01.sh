@@ -1,0 +1,15 @@
+#!/bin/bash
+set -e  # Interrompe o script se o teste de arquivos obrigatórios falhar
+
+[ -f .env ] && export $(grep -v '^#' .env | xargs)
+
+if [ "$1" == "--instalar" ]; then
+    python -m pip install --upgrade pip
+    [ -f requirements.txt ] && pip install -r requirements.txt
+fi
+
+for file in \
+    scripts/analise_bibliometrica_bruta.py \
+    scripts/analise_palavras_chave.py; do
+    python -m py_compile "$file"
+done
