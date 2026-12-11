@@ -1,13 +1,13 @@
 name: Exportar Matriz de Síntese
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'dados/03_corpus_final_extracao.csv'
-      - 'scripts/exportar_matriz_sintese.py'
-  workflow_dispatch: # Permite executar manualmente pela aba Actions
+#  push:
+#    branches:
+#      - main
+#    paths:
+#      - 'dados/03_corpus_final_extracao.csv'
+#      - 'scripts/exportar_matriz_sintese.py'
+#  workflow_dispatch: # Permite executar manualmente pela aba Actions
 
 permissions:
   contents: write # Necessário para fazer commit dos arquivos gerados
