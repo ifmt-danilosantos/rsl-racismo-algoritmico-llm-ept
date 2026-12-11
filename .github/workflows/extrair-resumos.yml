@@ -1,12 +1,12 @@
 name: Extrair Resumos e Palavras-Chave
 
 on:
-  workflow_dispatch:
-  push:
-    paths:
-      - 'dados/01_identificacao_bruta_enriquecido.csv'
-      - 'scripts/extrair_resumos_palavras_chave.py'
-      - '.github/workflows/extrair-resumos.yml'
+#  workflow_dispatch:
+#  push:
+#    paths:
+#      - 'dados/01_identificacao_bruta_enriquecido.csv'
+#      - 'scripts/extrair_resumos_palavras_chave.py'
+#      - '.github/workflows/extrair-resumos.yml'
 
 permissions:
   contents: write
