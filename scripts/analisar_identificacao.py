@@ -234,7 +234,7 @@ def calcular_metricas_bases(dados: dict[str, pd.DataFrame]) -> tuple[pd.DataFram
         .astype(int)
         .reset_index()
     )
-    tabela.rename(columns={tabela.columns[0]: "id_base"}, inplace=True)
+    tabela = tabela.rename(columns={tabela.columns[0]: "id_base"})
 
     col_id_ref = detectar_coluna(df_bases, ["id_base", "codigo", "id"], obrigatoria=False)
     col_nome_ref = detectar_coluna(df_bases, ["nome_base", "base", "nome", "descricao"], obrigatoria=False)
@@ -313,7 +313,7 @@ def calcular_rendimento_strings(dados: dict[str, pd.DataFrame]) -> tuple[pd.Data
         .astype(int)
         .reset_index()
     )
-    tabela.rename(columns={tabela.columns[0]: "id_string"}, inplace=True)
+    tabela = tabela.rename(columns={tabela.columns[0]: "id_string"})
 
     col_id_s = detectar_coluna(df_strings, ["id_string", "codigo", "id"], obrigatoria=False)
     col_desc_s = detectar_coluna(df_strings, ["eixo", "descricao", "objetivo", "nome"], obrigatoria=False)
@@ -1408,9 +1408,9 @@ def analisar_diagnostico_qualidade_metadados(
     obras_integras = int(mascara_integra.sum())
     stats_diag = {
         "total_registros": len(df_comp),
-        "obras_metadados_integros": obras_integra,
-        "taxa_integridade_plena_pct": round((obras_integra / total) * 100, 2),
-        "obras_com_alguma_pendencia": len(df_comp) - obras_integra,
+        "obras_metadados_integros": obras_integras,
+        "taxa_integridade_plena_pct": round((obras_integras / total) * 100, 2),
+        "obras_com_alguma_pendencia": len(df_comp) - obras_integras,
     }
     return df_diag, stats_diag
 

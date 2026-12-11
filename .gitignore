@@ -84,6 +84,14 @@ $RECYCLE.BIN/
 .Trash-*
 
 # ==========================================
+# Scripts de execução local
+# ==========================================
+rodar_pipeline_01.py
+start_pipeline_01.sh
+*.local.sh
+*.local.py
+
+# ==========================================
 # Arquivos e Artefatos Auditáveis do Projeto (PRISMA / FAIR)
 # ==========================================
 !datapackage.json

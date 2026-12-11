@@ -1,19 +1,27 @@
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError, as_completed
 from datetime import datetime, timezone
-import json
 from pathlib import Path
 import re
+import sys
 import threading
 from urllib.parse import quote
+
 import pandas as pd
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
+
+# Localiza automaticamente a pasta de utilitários
+for caminho_mod in DIRETORIO_RAIZ.rglob("normalizacao_campos.py"):
+    pasta_mod = str(caminho_mod.parent)
+    if pasta_mod not in sys.path:
+        sys.path.insert(0, pasta_mod)
+
 from normalizacao_campos import extrair_doi_puro
 
-DIRETORIO_RAIZ = Path(__file__).resolve().parent.parent
 DATAPACKAGE_PATH = DIRETORIO_RAIZ / "datapackage.json"
 PASTA_DADOS = DIRETORIO_RAIZ / "dados"
 PASTA_LOGS = DIRETORIO_RAIZ / "logs"
@@ -29,24 +37,25 @@ HEADERS = {
     "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
-TIMEOUT_SEGUNDOS = 12
-MAX_WORKERS = 8
+TIMEOUT_CONEXAO_LEITURA = (4, 6)  # 4s para conectar, 6s para receber resposta
+TIMEOUT_GLOBAL_EXECUCAO = 180     # Máximo de 3 minutos para toda a etapa de links
+MAX_WORKERS = 12
 _THREAD_LOCAL = threading.local()
 
 
 def resolver_arquivos_alvo(caminho_customizado: str | None = None) -> tuple[Path, Path]:
-    """Seleciona o artefato mais completo da Família 01 disponível e o arquivo de triagem (02)."""
+    """Seleciona o artefato mais atualizado e deduplicado da Família 01 disponível."""
     arq_triagem = PASTA_DADOS / "02_triagem_decisao.csv"
 
     if caminho_customizado:
         p = Path(caminho_customizado)
         return (p if p.is_absolute() else DIRETORIO_RAIZ / p), arq_triagem
 
-    # Ordem de prioridade: mais enriquecido e deduplicado primeiro
+    # Prioriza a base única enriquecida gerada nas etapas anteriores desta execução
     candidatos_01 = [
-        PASTA_DADOS / "01_identificacao_completa.csv",
         PASTA_DADOS / "01_identificacao_bruta_enriquecido.csv",
         PASTA_DADOS / "01_identificacao_unica.csv",
+        PASTA_DADOS / "01_identificacao_completa.csv",
         PASTA_DADOS / "01_identificacao_bruta.csv",
     ]
     arq_01 = next((c for c in candidatos_01 if c.exists()), candidatos_01[-1])
@@ -54,15 +63,17 @@ def resolver_arquivos_alvo(caminho_customizado: str | None = None) -> tuple[Path
 
 
 def obter_sessao_thread() -> requests.Session:
-    """Cria e reutiliza uma sessão HTTP isolada por thread (thread-safe)."""
+    """Cria e reutiliza uma sessão HTTP rápida e sem bloqueios longos por thread."""
     sessao = getattr(_THREAD_LOCAL, "sessao", None)
     if sessao is None:
         sessao = requests.Session()
+        sessao.max_redirects = 5
         retry = Retry(
-            total=2,
-            backoff_factor=1.0,
-            status_forcelist=[429, 502, 503, 504],
+            total=1,
+            backoff_factor=0.3,
+            status_forcelist=[502, 503, 504],  # Sem 429 para não dormir em rate-limit
             allowed_methods=["HEAD", "GET"],
+            respect_retry_after_header=False,  # Evita esperas gigantes de Retry-After
         )
         adapter = HTTPAdapter(max_retries=retry, pool_connections=4, pool_maxsize=4)
         sessao.mount("http://", adapter)
@@ -77,19 +88,17 @@ def verificar_doi_APIs(sessao: requests.Session, doi_puro: str) -> str | None:
     if not doi_puro:
         return None
 
-    # 1. Crossref
     try:
         api_crossref = f"https://api.crossref.org/works/{quote(doi_puro, safe='')}"
-        resp = sessao.head(api_crossref, timeout=8)
+        resp = sessao.head(api_crossref, timeout=(3, 5))
         if resp.status_code == 200:
             return "Crossref"
     except Exception:
         pass
 
-    # 2. Fallback OpenAlex (cobre repositórios/preprints fora da Crossref, como Zenodo/arXiv)
     try:
         api_openalex = f"https://api.openalex.org/works/https://doi.org/{quote(doi_puro, safe='')}"
-        resp = sessao.head(api_openalex, timeout=8)
+        resp = sessao.head(api_openalex, timeout=(3, 5))
         if resp.status_code == 200:
             return "OpenAlex"
     except Exception:
@@ -127,15 +136,15 @@ def testar_url(registro: dict) -> dict:
         return resultado
 
     try:
-        resp = sessao.head(url, allow_redirects=True, timeout=TIMEOUT_SEGUNDOS)
+        resp = sessao.head(url, allow_redirects=True, timeout=TIMEOUT_CONEXAO_LEITURA)
         if resp.status_code in (403, 404, 405, 418, 429, 500):
-            resp = sessao.get(
+            with sessao.get(
                 url,
                 allow_redirects=True,
-                timeout=TIMEOUT_SEGUNDOS,
+                timeout=TIMEOUT_CONEXAO_LEITURA,
                 stream=True,
-            )
-            resp.close()
+            ) as resp_get:
+                resp = resp_get
 
         resultado["codigo_http"] = str(resp.status_code)
 
@@ -160,6 +169,8 @@ def testar_url(registro: dict) -> dict:
         else:
             resultado["situacao"] = f"ERRO HTTP ({resp.status_code})"
 
+    except requests.exceptions.TooManyRedirects:
+        resultado["situacao"] = "ERRO DE REDIRECIONAMENTO (loop HTTP)"
     except requests.exceptions.Timeout:
         fonte_api = verificar_doi_APIs(sessao, doi_puro)
         if fonte_api:
@@ -255,11 +266,11 @@ def main() -> None:
         return
 
     print(f"Lendo registros de: {arq_01.name}...")
-    df = pd.read_csv(arq_01, sep=",", encoding="utf-8", dtype=str).fillna("")
+    df = pd.read_csv(arq_01, sep=",", encoding="utf-8", dtype=str, keep_default_na=False).fillna("")
     df["id_ref"] = df["id_ref"].str.strip()
 
     if arq_triagem.exists():
-        df_triagem = pd.read_csv(arq_triagem, sep=",", encoding="utf-8", dtype=str).fillna("")
+        df_triagem = pd.read_csv(arq_triagem, sep=",", encoding="utf-8", dtype=str, keep_default_na=False).fillna("")
         if {"id_ref", "status_triagem"}.issubset(df_triagem.columns):
             df_triagem["id_ref"] = df_triagem["id_ref"].str.strip()
             df = df.merge(df_triagem[["id_ref", "status_triagem"]], on="id_ref", how="left")
@@ -278,12 +289,33 @@ def main() -> None:
     print(f"Verificando {total} links com pool de {MAX_WORKERS} workers...\n")
 
     resultados = []
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        futuros = {executor.submit(testar_url, reg): reg for reg in registros}
-        for i, futuro in enumerate(as_completed(futuros), start=1):
-            resultados.append(futuro.result())
+    concluidos_ids = set()
+    executor = ThreadPoolExecutor(max_workers=MAX_WORKERS)
+    futuros = {executor.submit(testar_url, reg): reg for reg in registros}
+
+    try:
+        for i, futuro in enumerate(as_completed(futuros, timeout=TIMEOUT_GLOBAL_EXECUCAO), start=1):
+            res = futuro.result()
+            resultados.append(res)
+            concluidos_ids.add(res["id_ref"])
             if i % 25 == 0 or i == total:
                 print(f"Progresso: {i}/{total} links verificados...")
+    except FuturesTimeoutError:
+        pendentes = [reg for reg in registros if reg.get("id_ref") not in concluidos_ids]
+        print(f"\n[AVISO] Limite global de {TIMEOUT_GLOBAL_EXECUCAO}s atingido. Encerrando {len(pendentes)} link(s) preso(s)...")
+        for reg in pendentes:
+            titulo = reg.get("titulo", "")
+            resultados.append({
+                "id_ref": reg.get("id_ref", ""),
+                "origem_dados": reg.get("origem_dados", "N/A") or "N/A",
+                "status_triagem": reg.get("status_triagem", "N/A") or "N/A",
+                "titulo": titulo[:65] + ("..." if len(titulo) > 65 else ""),
+                "url": str(reg.get("doi_ou_url", "")).strip(),
+                "situacao": "TIMEOUT GLOBAL (servidor não respondeu)",
+                "codigo_http": "—",
+            })
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
 
     df_res = pd.DataFrame(resultados).sort_values(by="id_ref")
     gerar_relatorio_markdown(df_res, arq_01.name)

@@ -1,0 +1,8 @@
+indicador_qualidade,dimensao,severidade,registros_afetados,participacao_corpus_pct
+Resumo (abstract) ausente,Completude,Média,63,27.16
+Palavras-chave ausentes,Completude,Baixa,53,22.84
+Ano de publicação ausente ou inválido,Completude,Alta,2,0.86
+Autoria ausente ou genérica (ex.: anonymous / et al.),Completude,Média,0,0.0
+Registros com títulos idênticos/duplicados residuais,Unicidade,Alta,0,0.0
+Título ausente ou vazio,Completude,Alta,0,0.0
+Título excessivamente curto (< 15 caracteres),Consistência,Média,0,0.0

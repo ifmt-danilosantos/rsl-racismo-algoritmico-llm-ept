@@ -1,0 +1,576 @@
+{
+  "enriquecer_metadados": {
+    "REF011": {
+      "assinatura": "8dde6e1b9c6dea58",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:06:05 UTC"
+    },
+    "REF012": {
+      "assinatura": "cf0f04b0975f9b71",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 21:56:52 UTC"
+    },
+    "REF020": {
+      "assinatura": "6acde743111d1981",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:48:45 UTC"
+    },
+    "REF043": {
+      "assinatura": "331159d9a5550531",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:48:57 UTC"
+    },
+    "REF044": {
+      "assinatura": "434349d7cbfcfb2c",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:49:07 UTC"
+    },
+    "REF058": {
+      "assinatura": "bc41a6f09d6eb367",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:06:12 UTC"
+    },
+    "REF059": {
+      "assinatura": "7db21587bb4b8cd2",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:49:20 UTC"
+    },
+    "REF063": {
+      "assinatura": "1011b837c9350187",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:49:30 UTC"
+    },
+    "REF066": {
+      "assinatura": "b19ddee39f510b3e",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:49:40 UTC"
+    },
+    "REF068": {
+      "assinatura": "434ea7650ac689a5",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:49:50 UTC"
+    },
+    "REF069": {
+      "assinatura": "d4cddb6525ba758b",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:06:15 UTC"
+    },
+    "REF075": {
+      "assinatura": "d06d2ef8c0e764f2",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:49:59 UTC"
+    },
+    "REF084": {
+      "assinatura": "9a9839635cf284f9",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:06:19 UTC"
+    },
+    "REF093": {
+      "assinatura": "03ee7380e8f2de8e",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:06:24 UTC"
+    },
+    "REF105": {
+      "assinatura": "29748024cc44a45e",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:50:15 UTC"
+    },
+    "REF109": {
+      "assinatura": "f7eac056d0dcf835",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:50:26 UTC"
+    },
+    "REF112": {
+      "assinatura": "55a771efddf6d26f",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:50:36 UTC"
+    },
+    "REF123": {
+      "assinatura": "b8f75e4433b7ad4c",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:50:49 UTC"
+    },
+    "REF132": {
+      "assinatura": "ec7326154780a272",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:50:59 UTC"
+    },
+    "REF137": {
+      "assinatura": "da65f24b7f8fbe3e",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:51:08 UTC"
+    },
+    "REF145": {
+      "assinatura": "4dca62f7f625a65d",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:51:18 UTC"
+    },
+    "REF149": {
+      "assinatura": "1f51b84aa33554ee",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:51:27 UTC"
+    },
+    "REF159": {
+      "assinatura": "3ff53f1ca76b3f21",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:51:38 UTC"
+    },
+    "REF165": {
+      "assinatura": "1dd1dac7404d6cae",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:51:48 UTC"
+    },
+    "REF166": {
+      "assinatura": "ca6f73a06547c63f",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:51:58 UTC"
+    },
+    "REF169": {
+      "assinatura": "5dc4f81ec5f46cb2",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:52:10 UTC"
+    },
+    "REF187": {
+      "assinatura": "ae5b7ed1eda231e2",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:52:19 UTC"
+    },
+    "REF204": {
+      "assinatura": "ecfc3062221fee94",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:52:32 UTC"
+    },
+    "REF210": {
+      "assinatura": "0a70c17862e40cad",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:52:39 UTC"
+    },
+    "REF213": {
+      "assinatura": "fa9c767bd2a94c45",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:52:49 UTC"
+    },
+    "REF222": {
+      "assinatura": "fb5a20f59a18fe77",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:52:59 UTC"
+    },
+    "REF233": {
+      "assinatura": "69b1dea102597251",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:53:10 UTC"
+    },
+    "REF234": {
+      "assinatura": "287f709c7eacbaba",
+      "motivo": "sem_novos_metadados",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 20:53:22 UTC"
+    }
+  },
+  "extrair_resumos": {
+    "REF011": {
+      "assinatura": "179172fa84803262",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:06:52 UTC"
+    },
+    "REF012": {
+      "assinatura": "f203b6b55d75a27c",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 23:55:03 UTC"
+    },
+    "REF020": {
+      "assinatura": "49b87b227c2bd1bd",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:06:58 UTC"
+    },
+    "REF021": {
+      "assinatura": "4072ccd1ed34fd8a",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:00 UTC"
+    },
+    "REF023": {
+      "assinatura": "19e911c37de01503",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:01 UTC"
+    },
+    "REF025": {
+      "assinatura": "197007c0c898bbf8",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:02 UTC"
+    },
+    "REF030": {
+      "assinatura": "512b5c1d639fbec8",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:20 UTC"
+    },
+    "REF032": {
+      "assinatura": "3beb492c3db2cd0b",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:23 UTC"
+    },
+    "REF034": {
+      "assinatura": "2b7dcea1d55dc8da",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:23 UTC"
+    },
+    "REF043": {
+      "assinatura": "0032308af8cf3e03",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:25 UTC"
+    },
+    "REF044": {
+      "assinatura": "2c5e5e40a8db49e2",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:25 UTC"
+    },
+    "REF045": {
+      "assinatura": "b94f6e8729cdefa0",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:26 UTC"
+    },
+    "REF047": {
+      "assinatura": "1be6a1e453cf040e",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:26 UTC"
+    },
+    "REF048": {
+      "assinatura": "d597db42283f97a7",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 23:55:04 UTC"
+    },
+    "REF058": {
+      "assinatura": "d87fac59e953de72",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:32 UTC"
+    },
+    "REF059": {
+      "assinatura": "cb9c5a0c91a02211",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:32 UTC"
+    },
+    "REF063": {
+      "assinatura": "f764bdeeb61c12e0",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:34 UTC"
+    },
+    "REF066": {
+      "assinatura": "cb6dca560fb7ba49",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:35 UTC"
+    },
+    "REF068": {
+      "assinatura": "c39fd21b8fb542af",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:36 UTC"
+    },
+    "REF075": {
+      "assinatura": "3197370b5016ac6e",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:37 UTC"
+    },
+    "REF078": {
+      "assinatura": "d9837f711d5ef660",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 23:55:05 UTC"
+    },
+    "REF083": {
+      "assinatura": "3c5c87668ce30ec3",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:40 UTC"
+    },
+    "REF084": {
+      "assinatura": "06c912e3c384f4d1",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:07:57 UTC"
+    },
+    "REF091": {
+      "assinatura": "b625daf59ccec6f0",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 23:55:06 UTC"
+    },
+    "REF092": {
+      "assinatura": "ada375c17527d8e1",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 23:55:07 UTC"
+    },
+    "REF096": {
+      "assinatura": "b14468a5977055b6",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:02 UTC"
+    },
+    "REF101": {
+      "assinatura": "6095a97b03b71e65",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:05 UTC"
+    },
+    "REF103": {
+      "assinatura": "da2f2147dfcab1ea",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:05 UTC"
+    },
+    "REF105": {
+      "assinatura": "6bfe5831347ecd25",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:05 UTC"
+    },
+    "REF108": {
+      "assinatura": "f381af923982de9e",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:07 UTC"
+    },
+    "REF109": {
+      "assinatura": "c8765f0830e8a34a",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:07 UTC"
+    },
+    "REF112": {
+      "assinatura": "aeafb185c62df62a",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:08 UTC"
+    },
+    "REF115": {
+      "assinatura": "94a9f83d0ff0a5cc",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 23:55:08 UTC"
+    },
+    "REF123": {
+      "assinatura": "4b7fbb4fcf0e6252",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:13 UTC"
+    },
+    "REF132": {
+      "assinatura": "0aa56b5483370522",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:16 UTC"
+    },
+    "REF135": {
+      "assinatura": "d5360b8ee34973d4",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 23:55:09 UTC"
+    },
+    "REF137": {
+      "assinatura": "3c1e00cbeeda2cb8",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:20 UTC"
+    },
+    "REF140": {
+      "assinatura": "89b560e3e29d6e80",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:21 UTC"
+    },
+    "REF145": {
+      "assinatura": "7de123d6fb4aff1e",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:21 UTC"
+    },
+    "REF149": {
+      "assinatura": "2aec783b80e47663",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:23 UTC"
+    },
+    "REF150": {
+      "assinatura": "652ee5ccd923796d",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 23:55:10 UTC"
+    },
+    "REF159": {
+      "assinatura": "8f156c09145af28f",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:26 UTC"
+    },
+    "REF160": {
+      "assinatura": "0dd1462e5d968d63",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:27 UTC"
+    },
+    "REF161": {
+      "assinatura": "a74d918e5729749d",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 23:55:11 UTC"
+    },
+    "REF165": {
+      "assinatura": "bfb6cef23d0397cf",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:30 UTC"
+    },
+    "REF166": {
+      "assinatura": "fde6e48bb237b1a8",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:30 UTC"
+    },
+    "REF169": {
+      "assinatura": "3be8244f8a6d4e01",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:31 UTC"
+    },
+    "REF171": {
+      "assinatura": "ea5e42baeb861068",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 23:55:12 UTC"
+    },
+    "REF173": {
+      "assinatura": "08c8cb8203eb3f74",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:33 UTC"
+    },
+    "REF179": {
+      "assinatura": "c747b8704eb18886",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:35 UTC"
+    },
+    "REF184": {
+      "assinatura": "b2f853004bc92aaf",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:37 UTC"
+    },
+    "REF187": {
+      "assinatura": "97cf19471308475e",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:39 UTC"
+    },
+    "REF190": {
+      "assinatura": "762b35a1bd57124b",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:40 UTC"
+    },
+    "REF194": {
+      "assinatura": "017738d205a12abb",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 23:55:13 UTC"
+    },
+    "REF199": {
+      "assinatura": "59a49a79c7122307",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 23:55:15 UTC"
+    },
+    "REF203": {
+      "assinatura": "f91ce9c24b473af9",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 23:55:16 UTC"
+    },
+    "REF204": {
+      "assinatura": "46bf57e0f0d3a691",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:48 UTC"
+    },
+    "REF210": {
+      "assinatura": "c07cb83d570de2dc",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:51 UTC"
+    },
+    "REF213": {
+      "assinatura": "be34f6ae347552ea",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:52 UTC"
+    },
+    "REF222": {
+      "assinatura": "d6e166bff490c430",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:54 UTC"
+    },
+    "REF233": {
+      "assinatura": "24678740939e73be",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:57 UTC"
+    },
+    "REF234": {
+      "assinatura": "9f42f495cb2ac826",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "tentativas": 1,
+      "ultima_tentativa": "2026-12-10 22:08:57 UTC"
+    }
+  }
+}

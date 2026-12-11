@@ -26,7 +26,7 @@ for modulo in ("cache_negativo.py", "normalizacao_campos.py"):
         pasta_mod = str(caminho_mod.parent)
         if pasta_mod not in sys.path:
             sys.path.insert(0, pasta_mod)
-        
+
 from cache_negativo import CacheNegativo, gerar_assinatura_registro
 
 from normalizacao_campos import (
@@ -80,6 +80,10 @@ HEADERS_WEB = {
     "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
+TIMEOUT_API = (4, 8)
+TIMEOUT_WEB = (4, 8)
+MAX_TAMANHO_HTML_BYTES = 1_500_000
+
 
 def carregar_config_datapackage(caminho_entrada_cli: str | None = None) -> tuple[Path, Path, Path, list[str]]:
     """Lê caminhos e colunas de 01_identificacao_completa a partir do datapackage.json."""
@@ -119,13 +123,15 @@ def carregar_config_datapackage(caminho_entrada_cli: str | None = None) -> tuple
 
 
 def criar_sessao_http() -> requests.Session:
-    """Cria sessão HTTP resiliente a falhas temporárias e rate-limit (429)."""
+    """Cria sessão HTTP rápida e protegida contra bloqueios longos de Retry-After."""
     sessao = requests.Session()
+    sessao.max_redirects = 5
     retry = Retry(
-        total=2,
-        backoff_factor=1.2,
-        status_forcelist=[429, 500, 502, 503, 504],
+        total=1,
+        backoff_factor=0.3,
+        status_forcelist=[502, 503, 504],
         allowed_methods=["GET"],
+        respect_retry_after_header=False,
     )
     adapter = HTTPAdapter(max_retries=retry)
     sessao.mount("http://", adapter)
@@ -145,9 +151,9 @@ def extrair_marcadores_seriados(titulo: str) -> set[str]:
     """Detecta indicadores de partes, volumes, edições ou anos embutidos no título."""
     t = _norm_basico(titulo)
     padroes = [
-        r"\b(?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+)\b",
-        r"\b([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao)\b",
-        r"\b(20\d{2})\b",
+        r" (?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+) ",
+        r" ([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao) ",
+        r" (20\d{2}) ",
     ]
     marcadores = set()
     for padrao in padroes:
@@ -161,7 +167,7 @@ def extrair_sobrenomes(autores_str: str) -> set[str]:
     if not autores_str:
         return set()
     sobrenomes = set()
-    lista = re.split(r";|\band\b", str(autores_str), flags=re.IGNORECASE)
+    lista = re.split(r";| and ", str(autores_str), flags=re.IGNORECASE)
     for autor in lista:
         autor = autor.strip()
         if not autor:
@@ -242,7 +248,9 @@ def carregar_mapa_triagem(arq_triagem: Path) -> dict[str, str]:
     """Carrega o status de triagem de 02_triagem_decisao.csv para exibição no relatório."""
     if not arq_triagem.exists():
         return {}
-    df_tri = pd.read_csv(arq_triagem, sep=",", encoding="utf-8", dtype=str).fillna("")
+    df_tri = pd.read_csv(
+        arq_triagem, sep=",", encoding="utf-8", dtype=str, keep_default_na=False
+    ).fillna("")
     if {"id_ref", "status_triagem"}.issubset(df_tri.columns):
         df_tri["id_ref"] = df_tri["id_ref"].str.strip()
         return dict(zip(df_tri["id_ref"], df_tri["status_triagem"].str.strip()))
@@ -284,7 +292,7 @@ def consultar_openalex_por_doi(
     url = f"https://api.openalex.org/works/https://doi.org/{urllib.parse.quote(doi, safe='/')}"
     params = {"mailto": EMAIL_CONTATO} if EMAIL_CONTATO else {}
     try:
-        resp = sessao.get(url, params=params, headers=HEADERS, timeout=15)
+        resp = sessao.get(url, params=params, headers=HEADERS, timeout=TIMEOUT_API)
         if resp.status_code == 200:
             data = resp.json()
             resumo = reconstruir_abstract_openalex(data.get("abstract_inverted_index")) if precisa_resumo else ""
@@ -302,13 +310,17 @@ def consultar_crossref_por_doi(
     url = f"https://api.crossref.org/works/{urllib.parse.quote(doi, safe='')}"
     params = {"mailto": EMAIL_CONTATO} if EMAIL_CONTATO else {}
     try:
-        resp = sessao.get(url, params=params, headers=HEADERS, timeout=15)
+        resp = sessao.get(url, params=params, headers=HEADERS, timeout=TIMEOUT_API)
         if resp.status_code == 200:
             msg = resp.json().get("message", {})
             resumo = limpar_texto_bibliografico(msg.get("abstract", "")) if precisa_resumo else ""
             kw = ""
             if precisa_kw:
-                assuntos = [limpar_texto_bibliografico(s) for s in msg.get("subject", []) if limpar_texto_bibliografico(s)]
+                assuntos = [
+                    limpar_texto_bibliografico(s)
+                    for s in msg.get("subject", [])
+                    if limpar_texto_bibliografico(s)
+                ]
                 kw = "; ".join(dict.fromkeys(assuntos))
             return resumo, kw
     except Exception:
@@ -333,7 +345,7 @@ def consultar_openalex_por_titulo(
     if EMAIL_CONTATO:
         params["mailto"] = EMAIL_CONTATO
     try:
-        resp = sessao.get(url, params=params, headers=HEADERS, timeout=15)
+        resp = sessao.get(url, params=params, headers=HEADERS, timeout=TIMEOUT_API)
         if resp.status_code == 200:
             for obra in resp.json().get("results", []):
                 titulo_api = obra.get("title") or ""
@@ -365,7 +377,7 @@ def consultar_openalex_por_titulo(
 def fazer_scraping_metadados(
     sessao: requests.Session, url: str, precisa_resumo: bool, precisa_kw: bool
 ) -> tuple[str, str]:
-    """Faz scraping leve em páginas HTML (OJS, SciELO, DSpace) apenas para campos faltantes."""
+    """Faz scraping leve e limitado por tamanho em páginas HTML (OJS, SciELO, DSpace)."""
     if not isinstance(url, str) or not url.startswith("http"):
         return "", ""
 
@@ -373,16 +385,35 @@ def fazer_scraping_metadados(
         return "", ""
 
     try:
-        resp = sessao.get(url, headers=HEADERS_WEB, timeout=15, allow_redirects=True)
-        content_type = resp.headers.get("Content-Type", "").lower()
+        with sessao.get(
+            url,
+            headers=HEADERS_WEB,
+            timeout=TIMEOUT_WEB,
+            allow_redirects=True,
+            stream=True,
+        ) as resp:
+            content_type = resp.headers.get("Content-Type", "").lower()
+            try:
+                content_length = int(resp.headers.get("Content-Length") or 0)
+            except ValueError:
+                content_length = 0
 
-        if resp.status_code != 200 or "text/html" not in content_type:
-            return "", ""
+            if (
+                resp.status_code != 200
+                or "text/html" not in content_type
+                or content_length > MAX_TAMANHO_HTML_BYTES
+            ):
+                return "", ""
 
-        if resp.encoding and resp.encoding.lower() == "iso-8859-1":
-            resp.encoding = resp.apparent_encoding
+            raw_bytes = resp.raw.read(MAX_TAMANHO_HTML_BYTES, decode_content=True)
+            encoding = (
+                resp.encoding
+                if (resp.encoding and resp.encoding.lower() != "iso-8859-1")
+                else "utf-8"
+            )
+            html_texto = raw_bytes.decode(encoding, errors="replace")
 
-        soup = BeautifulSoup(resp.text, "html.parser")
+        soup = BeautifulSoup(html_texto, "html.parser")
         resumo = ""
         keywords = []
 
@@ -519,9 +550,9 @@ def gerar_relatorio_resumos(
             )
         linhas.append("")
     else:
-        linhas.append("Todos os registros possuem resumo preenchido.\n")
+        linhas.append("Todos os registros possuem resumo preenchido.")
 
-    salvar_texto_atomico("\n".join(linhas), ARQUIVO_LOG)
+    salvar_texto_atomico("".join(linhas), ARQUIVO_LOG)
     print(f"[LOG] Relatório salvo em: {ARQUIVO_LOG}")
 
 
@@ -546,14 +577,18 @@ def main():
     if not arq_entrada.exists():
         raise FileNotFoundError(f"Arquivo não encontrado: {arq_entrada}")
 
-    df = pd.read_csv(arq_entrada, sep=",", encoding="utf-8", dtype=str).fillna("")
+    df = pd.read_csv(
+        arq_entrada, sep=",", encoding="utf-8", dtype=str, keep_default_na=False
+    ).fillna("")
     df["id_ref"] = df["id_ref"].str.strip()
     sessao = criar_sessao_http()
     mapa_triagem = carregar_mapa_triagem(arq_triagem)
 
     cache = {}
     if arq_saida.exists():
-        df_existente = pd.read_csv(arq_saida, sep=",", encoding="utf-8", dtype=str).fillna("")
+        df_existente = pd.read_csv(
+            arq_saida, sep=",", encoding="utf-8", dtype=str, keep_default_na=False
+        ).fillna("")
         for _, row in df_existente.iterrows():
             r_exist = limpar_texto_bibliografico(row.get("resumo", ""))
             k_exist = limpar_texto_bibliografico(row.get("palavras_chave", ""))
@@ -575,8 +610,9 @@ def main():
         "Não encontrado": 0,
     }
     sem_resumo = []
+    consultas_realizadas = 0
 
-    print(f"Iniciando extração incremental de resumos e palavras-chave ({arq_entrada.name} -> {total} registros)...\n")
+    print(f"Iniciando extração incremental de resumos e palavras-chave ({arq_entrada.name} -> {total} registros)...")
 
     try:
         for idx, row in df.iterrows():
@@ -641,6 +677,8 @@ def main():
                         "link": url_original,
                     })
                 continue
+
+            consultas_realizadas += 1
 
             # 1. Tenta via DOI apenas para o que estiver faltando (resumo e/ou palavras-chave)
             if doi and (not resumo or not kw):
@@ -713,7 +751,10 @@ def main():
                 })
                 print(f"[{idx + 1}/{total}] {id_ref} -> Não encontrado")
 
-            time.sleep(0.35)
+            if consultas_realizadas % 25 == 0:
+                cache_neg.salvar()
+
+            time.sleep(0.25)
     finally:
         cache_neg.salvar()
 
@@ -728,7 +769,7 @@ def main():
     gerar_relatorio_resumos(total, contagem_fontes, sem_resumo, arq_entrada.name)
 
     encontrados = sum(1 for r in resumos if r.strip() != "")
-    print(f"\nConcluído! {encontrados}/{total} resumos recuperados em '{arq_saida}'.")
+    print(f"Concluído! {encontrados}/{total} resumos recuperados em '{arq_saida}'.")
 
 
 if __name__ == "__main__":
