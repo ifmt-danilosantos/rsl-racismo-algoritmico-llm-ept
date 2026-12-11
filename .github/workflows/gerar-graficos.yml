@@ -1,13 +1,13 @@
 name: Gerar Gráficos PRISMA
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'dados/*.csv'
-      - 'scripts/gerar_graficos.py'
-  workflow_dispatch: # Permite executar manualmente pela aba Actions
+#  push:
+#    branches:
+#      - main
+#    paths:
+#      - 'dados/*.csv'
+#      - 'scripts/gerar_graficos.py'
+#  workflow_dispatch: # Permite executar manualmente pela aba Actions
 
 permissions:
   contents: write # Necessário para fazer commit das imagens geradas
