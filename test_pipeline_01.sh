@@ -10,6 +10,7 @@ fi
 
 for file in \
     scripts/analise_bibliometrica_bruta.py \
-    scripts/analise_palavras_chave.py; do
+    scripts/analise_palavras_chave.py \
+    scripts/auditar_falsos_positivos.py; do
     python -m py_compile "$file"
 done
