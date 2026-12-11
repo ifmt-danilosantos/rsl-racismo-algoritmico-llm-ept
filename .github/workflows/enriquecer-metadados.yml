@@ -1,13 +1,13 @@
 name: Enriquecer Metadados (Identificação Bruta)
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'dados/01_identificacao_bruta.csv'
-      - 'scripts/enriquecer_metadados.py'
-  workflow_dispatch: # Permite rodar manualmente pela aba Actions do GitHub
+#  push:
+#    branches:
+#      - main
+#    paths:
+#      - 'dados/01_identificacao_bruta.csv'
+#      - 'scripts/enriquecer_metadados.py'
+#  workflow_dispatch: # Permite rodar manualmente pela aba Actions do GitHub
 
 permissions:
   contents: write # Necessário para fazer o commit dos arquivos gerados
