@@ -1,14 +1,14 @@
 name: Gerar Análise Bibliométrica Bruta
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'dados/01_identificacao_bruta.csv'
-      - 'dados/03_corpus_final_extracao.csv'
-      - 'scripts/analise_bibliometrica_bruta.py'
-  workflow_dispatch: # Permite executar manualmente pela aba Actions
+#  push:
+#    branches:
+#      - main
+#    paths:
+#      - 'dados/01_identificacao_bruta.csv'
+#      - 'dados/03_corpus_final_extracao.csv'
+#      - 'scripts/analise_bibliometrica_bruta.py'
+#  workflow_dispatch: # Permite executar manualmente pela aba Actions
 
 permissions:
   contents: write # Necessário para fazer commit do relatório gerado
