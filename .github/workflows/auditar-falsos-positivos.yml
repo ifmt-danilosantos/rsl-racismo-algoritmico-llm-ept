@@ -1,12 +1,12 @@
 name: Auditar Falsos Positivos
 
 on:
-  workflow_dispatch:
-  push:
-    paths:
-      - 'dados/01_identificacao_completa.csv'
-      - 'scripts/auditar_falsos_positivos.py'
-      - '.github/workflows/auditar-falsos-positivos.yml'
+#  workflow_dispatch:
+#  push:
+#    paths:
+#      - 'dados/01_identificacao_completa.csv'
+#      - 'scripts/auditar_falsos_positivos.py'
+#      - '.github/workflows/auditar-falsos-positivos.yml'
 
 permissions:
   contents: write
