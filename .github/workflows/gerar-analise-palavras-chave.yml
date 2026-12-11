@@ -1,12 +1,12 @@
 name: Gerar Análise de Palavras-Chave
 
 on:
-  workflow_dispatch:
-  push:
-    paths:
-      - 'dados/01_identificacao_completa.csv'
-      - 'scripts/analise_palavras_chave.py'
-      - '.github/workflows/gerar-analise-palavras-chave.yml'
+#  workflow_dispatch:
+#  push:
+#    paths:
+#      - 'dados/01_identificacao_completa.csv'
+#      - 'scripts/analise_palavras_chave.py'
+#      - '.github/workflows/gerar-analise-palavras-chave.yml'
 
 permissions:
   contents: write
