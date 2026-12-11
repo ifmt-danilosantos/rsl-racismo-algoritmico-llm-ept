@@ -1,14 +1,14 @@
 name: Gerar Arquivo BibTeX
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'dados/03_corpus_final_extracao.csv'
-      - 'dados/01_identificacao_bruta.csv'
-      - 'scripts/gerar_bibtex.py'
-  workflow_dispatch: # Permite executar manualmente pela aba Actions
+#  push:
+#    branches:
+#      - main
+#    paths:
+#      - 'dados/03_corpus_final_extracao.csv'
+#      - 'dados/01_identificacao_bruta.csv'
+#      - 'scripts/gerar_bibtex.py'
+#  workflow_dispatch: # Permite executar manualmente pela aba Actions
 
 permissions:
   contents: write # Necessário para fazer commit do arquivo .bib gerado
