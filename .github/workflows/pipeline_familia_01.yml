@@ -1,26 +1,26 @@
 name: Pipeline - Família 01 (Identificação)
 
 on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - 'dados/00_*.csv'
-      - 'dados/01_identificacao_bruta.csv'
-      - 'scripts/deduplicar_identificacao.py'
-      - 'scripts/validar_dados.py'
-      - 'scripts/normalizar_csv.py'
-      - 'scripts/enriquecer_metadados.py'
-      - 'scripts/verificar_links.py'
-      - 'scripts/extrair_resumos_palavras_chave.py'
-      - 'scripts/auditar_falsos_positivos.py'
-      - 'scripts/deduplicar_corpus.py'
-      - 'scripts/analisar_identificacao.py'
-      - 'protocolo/**'
-      - 'datapackage.json'
-      - 'requirements.txt'
-      - '.github/workflows/pipeline_familia_01.yml'
+#  workflow_dispatch:
+#  push:
+#    branches:
+#      - main
+#    paths:
+#      - 'dados/00_*.csv'
+#      - 'dados/01_identificacao_bruta.csv'
+#      - 'scripts/deduplicar_identificacao.py'
+#      - 'scripts/validar_dados.py'
+#      - 'scripts/normalizar_csv.py'
+#      - 'scripts/enriquecer_metadados.py'
+#      - 'scripts/verificar_links.py'
+#      - 'scripts/extrair_resumos_palavras_chave.py'
+#      - 'scripts/auditar_falsos_positivos.py'
+#      - 'scripts/deduplicar_corpus.py'
+#      - 'scripts/analisar_identificacao.py'
+#      - 'protocolo/**'
+#      - 'datapackage.json'
+#      - 'requirements.txt'
+#      - '.github/workflows/pipeline_familia_01.yml'
 
 permissions:
   contents: write
