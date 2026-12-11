@@ -1,13 +1,13 @@
 name: Gerar Relatório - Identificação Bruta
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'dados/01_identificacao_bruta.csv'
-      - 'scripts/gerar_relatorio_analise_dados_brutos.py'
-  workflow_dispatch:
+#  push:
+#    branches:
+#      - main
+#    paths:
+#      - 'dados/01_identificacao_bruta.csv'
+#      - 'scripts/gerar_relatorio_analise_dados_brutos.py'
+#  workflow_dispatch:
 
 permissions:
   contents: write
