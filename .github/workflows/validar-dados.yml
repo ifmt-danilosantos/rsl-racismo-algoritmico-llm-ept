@@ -1,18 +1,18 @@
 name: Auditoria, Graficos e Artefatos (PRISMA)
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'dados/**'
-      - 'scripts/**'
-      - 'requirements.txt'
-  pull_request:
-    paths:
-      - 'dados/**'
-      - 'scripts/**'
-  workflow_dispatch:
+#  push:
+#    branches:
+#      - main
+#    paths:
+#      - 'dados/**'
+#      - 'scripts/**'
+#      - 'requirements.txt'
+#  pull_request:
+#    paths:
+#      - 'dados/**'
+#      - 'scripts/**'
+#  workflow_dispatch:
 
 permissions:
   contents: write
