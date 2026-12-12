@@ -33,6 +33,7 @@ for file in \
     scripts/utilitarios/buscar_apis_abertas.py \
     scripts/utilitarios/cache_negativo.py \
     scripts/utilitarios/gerar_relatorio_busca.py \
-    scripts/utilitarios/importar_bibliografia.py; do
+    scripts/utilitarios/importar_bibliografia.py \
+    scripts/utilitarios/mesclar_planilhas_busca.py; do
     python -m py_compile "$file"
 done
