@@ -13,6 +13,7 @@ for file in \
     scripts/analise_palavras_chave.py \
     scripts/auditar_falsos_positivos.py  \
     scripts/deduplicar_corpus.py \
-    scripts/deduplicar_identificacao.py; do
+    scripts/deduplicar_identificacao.py \
+    scripts/enriquecer_metadados.py; do
     python -m py_compile "$file"
 done
