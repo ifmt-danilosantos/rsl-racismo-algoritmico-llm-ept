@@ -23,6 +23,7 @@ for file in \
     scripts/gerar_relatorio_resumo.py \
     scripts/gerar_relatorio_resumo.py \
     scripts/migrar_estrutura_dados.py \
-    scripts/normalizacao_campos.py; do
+    scripts/normalizacao_campos.py \
+    scripts/normalizar_csv.py; do
     python -m py_compile "$file"
 done
