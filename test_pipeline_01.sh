@@ -30,6 +30,7 @@ for file in \
     scripts/sincronizar_metadados_derivados.py \
     scripts/validar_dados.py \
     scripts/verificar_links.py \
-    scripts/utilitarios/buscar_apis_abertas.py; do
+    scripts/utilitarios/buscar_apis_abertas.py \
+    scripts/utilitarios/cache_negativo.py; do
     python -m py_compile "$file"
 done
