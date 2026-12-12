@@ -14,6 +14,7 @@ for file in \
     scripts/auditar_falsos_positivos.py  \
     scripts/deduplicar_corpus.py \
     scripts/deduplicar_identificacao.py \
-    scripts/enriquecer_metadados.py; do
+    scripts/enriquecer_metadados.py \
+    scripts/executar_pipeline.py; do
     python -m py_compile "$file"
 done
