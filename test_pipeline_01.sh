@@ -17,6 +17,7 @@ for file in \
     scripts/enriquecer_metadados.py \
     scripts/executar_pipeline.py \
     scripts/exportar_matriz_sintese.py \
-    scripts/gerar_bibtex.py; do
+    scripts/gerar_bibtex.py \
+    scripts/gerar_graficos.py; do
     python -m py_compile "$file"
 done
