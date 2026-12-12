@@ -24,6 +24,7 @@ for file in \
     scripts/gerar_relatorio_resumo.py \
     scripts/migrar_estrutura_dados.py \
     scripts/normalizacao_campos.py \
-    scripts/normalizar_csv.py; do
+    scripts/normalizar_csv.py \
+    scripts/sincronizar_metadados_derivados.py; do
     python -m py_compile "$file"
 done
