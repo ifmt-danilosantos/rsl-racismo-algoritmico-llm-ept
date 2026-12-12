@@ -31,6 +31,7 @@ for file in \
     scripts/validar_dados.py \
     scripts/verificar_links.py \
     scripts/utilitarios/buscar_apis_abertas.py \
-    scripts/utilitarios/cache_negativo.py; do
+    scripts/utilitarios/cache_negativo.py \
+    scripts/utilitarios/gerar_relatorio_busca.py; do
     python -m py_compile "$file"
 done
