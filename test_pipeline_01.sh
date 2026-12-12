@@ -9,6 +9,7 @@ if [ "$1" == "--instalar" ]; then
 fi
 
 for file in \
+	scripts/analisar_identificacao.py \
     scripts/analise_bibliometrica_bruta.py \
     scripts/analise_palavras_chave.py \
     scripts/auditar_falsos_positivos.py  \
