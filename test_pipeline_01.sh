@@ -32,6 +32,7 @@ for file in \
     scripts/verificar_links.py \
     scripts/utilitarios/buscar_apis_abertas.py \
     scripts/utilitarios/cache_negativo.py \
-    scripts/utilitarios/gerar_relatorio_busca.py; do
+    scripts/utilitarios/gerar_relatorio_busca.py \
+    scripts/utilitarios/importar_bibliografia.py; do
     python -m py_compile "$file"
 done
