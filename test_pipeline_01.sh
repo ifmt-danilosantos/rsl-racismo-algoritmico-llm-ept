@@ -17,6 +17,7 @@ for file in \
     scripts/enriquecer_metadados.py \
     scripts/executar_pipeline.py \
     scripts/exportar_matriz_sintese.py \
+    scripts/extrair_resumos_palavras_chave.py \
     scripts/gerar_bibtex.py \
     scripts/gerar_graficos.py \
     scripts/gerar_relatorio_analise_dados_brutos.py \
