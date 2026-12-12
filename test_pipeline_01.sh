@@ -29,6 +29,7 @@ for file in \
     scripts/normalizar_csv.py \
     scripts/sincronizar_metadados_derivados.py \
     scripts/validar_dados.py \
-    scripts/verificar_links.py; do
+    scripts/verificar_links.py \
+    scripts/utilitarios/buscar_apis_abertas.py; do
     python -m py_compile "$file"
 done
