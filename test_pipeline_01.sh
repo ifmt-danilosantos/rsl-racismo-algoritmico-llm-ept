@@ -21,6 +21,7 @@ for file in \
     scripts/gerar_graficos.py \
     scripts/gerar_relatorio_analise_dados_brutos.py \
     scripts/gerar_relatorio_resumo.py \
-    scripts/gerar_relatorio_resumo.py; do
+    scripts/gerar_relatorio_resumo.py \
+    scripts/migrar_estrutura_dados.py; do
     python -m py_compile "$file"
 done
