@@ -26,6 +26,7 @@ for file in \
     scripts/normalizacao_campos.py \
     scripts/normalizar_csv.py \
     scripts/sincronizar_metadados_derivados.py \
-    scripts/validar_dados.py; do
+    scripts/validar_dados.py \
+    scripts/verificar_links.py; do
     python -m py_compile "$file"
 done
