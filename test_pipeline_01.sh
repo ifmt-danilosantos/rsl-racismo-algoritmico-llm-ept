@@ -19,6 +19,8 @@ for file in \
     scripts/exportar_matriz_sintese.py \
     scripts/gerar_bibtex.py \
     scripts/gerar_graficos.py \
-    scripts/gerar_relatorio_analise_dados_brutos.py; do
+    scripts/gerar_relatorio_analise_dados_brutos.py \
+    scripts/gerar_relatorio_resumo.py \
+    scripts/gerar_relatorio_resumo.py; do
     python -m py_compile "$file"
 done
