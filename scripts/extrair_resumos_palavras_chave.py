@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Extrai resumos e palavras-chave faltantes para consolidar a Família 01 da RSL.
 
 Este módulo executa a recuperação incremental e multi-fonte de resumos
@@ -19,7 +20,7 @@ As etapas executadas pelo fluxo incluem:
          de marcadores seriados (Parte/Vol./Ed.), ano de publicação e autoria.
        - Raspagem HTML leve e limitada por tamanho (*scraping* via
          BeautifulSoup) em portais OJS, SciELO e repositórios DSpace.
-    4. Higienização textual via ``normalizacao_campos``, gravação atômica de
+    4. Higienização textual via ``base``, gravação atômica de
        ``01_identificacao_completa.csv`` e emissão de relatório técnico em
        ``logs/relatorio_resumos.md``.
 
@@ -39,9 +40,10 @@ Saídas:
       listagem de registros sem resumo recuperado.
 """
 
+from __future__ import annotations
+
 import argparse
 from datetime import datetime, timezone
-from difflib import SequenceMatcher
 import json
 import os
 from pathlib import Path
@@ -49,7 +51,6 @@ import re
 import sys
 import time
 from typing import Any
-import unicodedata
 import urllib.parse
 
 from bs4 import BeautifulSoup
@@ -58,53 +59,32 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-# Garante que a pasta de utilitários seja encontrada independente de onde o script é chamado
-DIRETORIO_RAIZ: Path = Path(__file__).resolve().parent.parent
-
-# Localiza automaticamente qualquer subpasta que contenha os módulos utilitários
-for modulo in ("cache_negativo.py", "normalizacao_campos.py"):
-    for caminho_mod in DIRETORIO_RAIZ.rglob(modulo):
-        pasta_mod = str(caminho_mod.parent)
-        if pasta_mod not in sys.path:
-            sys.path.insert(0, pasta_mod)
-
-from cache_negativo import CacheNegativo, gerar_assinatura_registro
-
-from normalizacao_campos import (
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from base import (
+    ARQUIVO_BLACKLIST_ENRIQUECIMENTO,
+    ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO,
+    ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO,
+    ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
+    ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
+    ARQUIVO_TRIAGEM_DECISAO_PADRAO,
+    COLUNAS_IDENTIFICACAO_COMPLETA,
+    DIRETORIO_RAIZ,
+    PASTA_LOGS,
+    CacheNegativo,
+    calcular_similaridade_titulos,
     extrair_doi_puro,
+    extrair_sobrenomes,
+    gerar_assinatura_registro,
     limpar_texto_bibliografico,
     normalizar_doi_ou_url,
+    obter_esquema_datapackage,
+    remover_acentos,
+    resolver_recurso_datapackage,
+    salvar_csv_atomico,
+    salvar_texto_atomico,
 )
 
-# Caminhos dos arquivos
-DATAPACKAGE_PATH: Path = DIRETORIO_RAIZ / "datapackage.json"
-PASTA_DADOS: Path = DIRETORIO_RAIZ / "dados"
-ARQUIVO_ENRIQUECIDO_PADRAO: Path = (
-    PASTA_DADOS / "01_identificacao_bruta_enriquecido.csv"
-)
-ARQUIVO_UNICA_PADRAO: Path = PASTA_DADOS / "01_identificacao_unica.csv"
-ARQUIVO_BRUTA_PADRAO: Path = PASTA_DADOS / "01_identificacao_bruta.csv"
-ARQUIVO_SAIDA_PADRAO: Path = PASTA_DADOS / "01_identificacao_completa.csv"
-ARQUIVO_TRIAGEM_PADRAO: Path = PASTA_DADOS / "02_triagem_decisao.csv"
-ARQUIVO_BLACKLIST: Path = (
-    DIRETORIO_RAIZ / "protocolo" / "blacklist_enriquecimento.json"
-)
-ARQUIVO_LOG: Path = DIRETORIO_RAIZ / "logs" / "relatorio_resumos.md"
-
-COLUNAS_COMPLETA_PADRAO: tuple[str, ...] = (
-    "id_ref",
-    "data_coleta",
-    "base_busca",
-    "string_busca",
-    "titulo",
-    "autores",
-    "ano",
-    "veiculo_publicacao",
-    "doi_ou_url",
-    "resumo",
-    "origem_dados",
-    "palavras_chave",
-)
+ARQUIVO_LOG: Path = PASTA_LOGS / "relatorio_resumos.md"
 
 EMAIL_CONTATO: str = os.getenv("EMAIL_CONTATO", "").strip()
 CONTATO_UA: str = f"mailto:{EMAIL_CONTATO}; " if EMAIL_CONTATO else ""
@@ -130,10 +110,10 @@ TIMEOUT_WEB: tuple[int, int] = (4, 8)
 MAX_TAMANHO_HTML_BYTES: int = 1_500_000
 
 
-def carregar_config_datapackage(
+def carregar_config_execucao(
     caminho_entrada_cli: str | None = None,
 ) -> tuple[Path, Path, Path, list[str]]:
-    """Lê caminhos e esquema de colunas de ``01_identificacao_completa`` via ``datapackage.json``.
+    """Resolve caminhos e esquema de colunas da Família 01 via ``datapackage.json``.
 
     Args:
         caminho_entrada_cli: Caminho alternativo passado via CLI para o CSV de
@@ -143,42 +123,31 @@ def carregar_config_datapackage(
         Tupla ``(arq_entrada, arq_saida, arq_triagem, colunas_saida)``.
     """
     candidatos_entrada = (
-        ARQUIVO_ENRIQUECIDO_PADRAO,
-        ARQUIVO_UNICA_PADRAO,
-        ARQUIVO_BRUTA_PADRAO,
+        resolver_recurso_datapackage(
+            "01_identificacao_bruta_enriquecido",
+            ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
+        ),
+        resolver_recurso_datapackage(
+            "01_identificacao_unica", ARQUIVO_IDENTIFICACAO_UNICA_PADRAO
+        ),
+        resolver_recurso_datapackage(
+            "01_identificacao_bruta", ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO
+        ),
     )
     arq_entrada = next(
         (c for c in candidatos_entrada if c.exists()),
-        ARQUIVO_ENRIQUECIDO_PADRAO,
+        candidatos_entrada[0],
     )
-    arq_saida = ARQUIVO_SAIDA_PADRAO
-    arq_triagem = ARQUIVO_TRIAGEM_PADRAO
-    colunas_saida = list(COLUNAS_COMPLETA_PADRAO)
-
-    if DATAPACKAGE_PATH.exists():
-        try:
-            dp = json.loads(DATAPACKAGE_PATH.read_text(encoding="utf-8"))
-            for res in dp.get("resources", []):
-                nome = res.get("name", "")
-                caminho = res.get("path", "")
-                if (
-                    nome == "01_identificacao_bruta_enriquecido"
-                    and caminho
-                    and (DIRETORIO_RAIZ / caminho).exists()
-                ):
-                    arq_entrada = DIRETORIO_RAIZ / caminho
-                elif nome == "01_identificacao_completa" and caminho:
-                    arq_saida = DIRETORIO_RAIZ / caminho
-                    campos = [
-                        f.get("name", "").strip()
-                        for f in res.get("schema", {}).get("fields", [])
-                    ]
-                    if campos:
-                        colunas_saida = campos
-                elif nome == "02_triagem_decisao" and caminho:
-                    arq_triagem = DIRETORIO_RAIZ / caminho
-        except Exception:
-            pass
+    arq_saida = resolver_recurso_datapackage(
+        "01_identificacao_completa", ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO
+    )
+    arq_triagem = resolver_recurso_datapackage(
+        "02_triagem_decisao", ARQUIVO_TRIAGEM_DECISAO_PADRAO
+    )
+    colunas_saida = (
+        obter_esquema_datapackage("01_identificacao_completa")
+        or list(COLUNAS_IDENTIFICACAO_COMPLETA)
+    )
 
     if caminho_entrada_cli:
         p = Path(caminho_entrada_cli)
@@ -210,19 +179,10 @@ def criar_sessao_http() -> requests.Session:
 
 
 def _norm_basico(texto: str) -> str:
-    """Normaliza string para caixa baixa ASCII sem pontuação para comparação.
-
-    Args:
-        texto: String de entrada a ser normalizada.
-
-    Returns:
-        Texto em minúsculas, sem diacríticos e com caracteres não
-        alfanuméricos colapsados em espaços simples.
-    """
+    """Normaliza string para caixa baixa ASCII sem pontuação para comparação."""
     if not texto:
         return ""
-    nfkd = unicodedata.normalize("NFKD", str(texto).lower())
-    sem_acento = "".join(c for c in nfkd if not unicodedata.combining(c))
+    sem_acento = remover_acentos(str(texto).lower())
     return re.sub(r"[^a-z0-9\s]", " ", sem_acento).strip()
 
 
@@ -247,53 +207,6 @@ def extrair_marcadores_seriados(titulo: str) -> set[str]:
         for m in re.finditer(padrao, t):
             marcadores.add(m.group(0).strip())
     return marcadores
-
-
-def extrair_sobrenomes(autores_str: str) -> set[str]:
-    """Extrai o conjunto de sobrenomes normalizados de uma lista de autores.
-
-    Args:
-        autores_str: Cadeia de autores separada por ``;`` ou ``and``.
-
-    Returns:
-        Conjunto de sobrenomes normalizados com comprimento mínimo de 3
-        caracteres.
-    """
-    if not autores_str:
-        return set()
-    sobrenomes: set[str] = set()
-    lista = re.split(r";| and ", str(autores_str), flags=re.IGNORECASE)
-    for autor in lista:
-        autor = autor.strip()
-        if not autor:
-            continue
-        if "," in autor:
-            sobrenome = autor.split(",")[0].strip()
-        else:
-            partes = autor.split()
-            sobrenome = partes[-1] if partes else ""
-        norm = _norm_basico(sobrenome)
-        if len(norm) >= 3:
-            sobrenomes.add(norm)
-    return sobrenomes
-
-
-def similaridade_titulos(t1: str, t2: str) -> float:
-    """Calcula a razão de similaridade textual entre dois títulos normalizados.
-
-    Args:
-        t1: Primeiro título para comparação.
-        t2: Segundo título para comparação.
-
-    Returns:
-        Pontuação de similaridade entre ``0.0`` e ``1.0`` via
-        ``SequenceMatcher``.
-    """
-    s1 = _norm_basico(t1)
-    s2 = _norm_basico(t2)
-    if not s1 or not s2:
-        return 0.0
-    return SequenceMatcher(None, s1, s2).ratio()
 
 
 def validar_match_bibliografico(
@@ -367,11 +280,18 @@ def carregar_blacklist() -> dict[str, str]:
         ``protocolo/blacklist_enriquecimento.json`` ou dicionário vazio se o
         arquivo não existir.
     """
-    if not ARQUIVO_BLACKLIST.exists():
+    if not ARQUIVO_BLACKLIST_ENRIQUECIMENTO.exists():
         return {}
-    with open(ARQUIVO_BLACKLIST, "r", encoding="utf-8") as f:
-        dados = json.load(f)
-    return dados.get("ids_bloqueados", {})
+    try:
+        dados = json.loads(
+            ARQUIVO_BLACKLIST_ENRIQUECIMENTO.read_text(encoding="utf-8")
+        )
+        bloqueados = dados.get("ids_bloqueados", {})
+        if isinstance(bloqueados, list):
+            return {str(i): "Bloqueado manualmente" for i in bloqueados}
+        return bloqueados
+    except Exception:
+        return {}
 
 
 def carregar_mapa_triagem(arq_triagem: Path) -> dict[str, str]:
@@ -386,18 +306,29 @@ def carregar_mapa_triagem(arq_triagem: Path) -> dict[str, str]:
     """
     if not arq_triagem.exists():
         return {}
-    df_tri = pd.read_csv(
-        arq_triagem, sep=",", encoding="utf-8", dtype=str, keep_default_na=False
-    ).fillna("")
-    if {"id_ref", "status_triagem"}.issubset(df_tri.columns):
-        df_tri["id_ref"] = df_tri["id_ref"].str.strip()
-        return dict(
-            zip(df_tri["id_ref"], df_tri["status_triagem"].str.strip())
-        )
+    try:
+        df_tri = pd.read_csv(
+            arq_triagem,
+            sep=",",
+            encoding="utf-8",
+            dtype=str,
+            keep_default_na=False,
+        ).fillna("")
+        if {"id_ref", "status_triagem"}.issubset(df_tri.columns):
+            return dict(
+                zip(
+                    df_tri["id_ref"].str.strip(),
+                    df_tri["status_triagem"].str.strip(),
+                )
+            )
+    except Exception:
+        pass
     return {}
 
 
-def reconstruir_abstract_openalex(inverted_index: dict[str, list[int]] | None) -> str:
+def reconstruir_abstract_openalex(
+    inverted_index: dict[str, list[int]] | None,
+) -> str:
     """Reconstrói o texto contínuo do resumo a partir do índice invertido OpenAlex.
 
     Args:
@@ -443,17 +374,7 @@ def extrair_keywords_openalex(obra: dict[str, Any]) -> str:
 def consultar_openalex_por_doi(
     sessao: requests.Session, doi: str, precisa_resumo: bool, precisa_kw: bool
 ) -> tuple[str, str]:
-    """Consulta resumo e/ou palavras-chave faltantes na API OpenAlex via DOI.
-
-    Args:
-        sessao: Sessão HTTP ativa para requisições.
-        doi: Identificador DOI puro da publicação.
-        precisa_resumo: Indica se o resumo deve ser extraído.
-        precisa_kw: Indica se as palavras-chave devem ser extraídas.
-
-    Returns:
-        Tupla ``(resumo, palavras_chave)`` recuperada da OpenAlex.
-    """
+    """Consulta resumo e/ou palavras-chave faltantes na API OpenAlex via DOI."""
     url = f"https://api.openalex.org/works/https://doi.org/{urllib.parse.quote(doi, safe='/')}"
     params = {"mailto": EMAIL_CONTATO} if EMAIL_CONTATO else {}
     try:
@@ -479,17 +400,7 @@ def consultar_openalex_por_doi(
 def consultar_crossref_por_doi(
     sessao: requests.Session, doi: str, precisa_resumo: bool, precisa_kw: bool
 ) -> tuple[str, str]:
-    """Consulta resumo e/ou assuntos faltantes na API CrossRef via DOI.
-
-    Args:
-        sessao: Sessão HTTP ativa para requisições.
-        doi: Identificador DOI puro da publicação.
-        precisa_resumo: Indica se o resumo deve ser extraído.
-        precisa_kw: Indica se os assuntos/palavras-chave devem ser extraídos.
-
-    Returns:
-        Tupla ``(resumo, palavras_chave)`` recuperada da CrossRef.
-    """
+    """Consulta resumo e/ou assuntos faltantes na API CrossRef via DOI."""
     url = f"https://api.crossref.org/works/{urllib.parse.quote(doi, safe='')}"
     params = {"mailto": EMAIL_CONTATO} if EMAIL_CONTATO else {}
     try:
@@ -525,20 +436,7 @@ def consultar_openalex_por_titulo(
     ano_local: str = "",
     autores_local: str = "",
 ) -> tuple[str, str]:
-    """Busca metadados na OpenAlex pelo título com validação cruzada rigorosa.
-
-    Args:
-        sessao: Sessão HTTP ativa para requisições.
-        titulo: Título da obra a ser pesquisada.
-        precisa_resumo: Indica se o resumo deve ser extraído.
-        precisa_kw: Indica se as palavras-chave devem ser extraídas.
-        ano_local: Ano de publicação registrado localmente para validação.
-        autores_local: String de autores registrada localmente para validação.
-
-    Returns:
-        Tupla ``(resumo, palavras_chave)`` do primeiro candidato aprovado por
-        ``validar_match_bibliografico``, ou ``("", "")``.
-    """
+    """Busca metadados na OpenAlex pelo título com validação cruzada rigorosa."""
     if not isinstance(titulo, str) or len(titulo.strip()) < 10:
         return "", ""
     titulo_limpo = re.sub(r"[^\w\s]", " ", titulo).strip()
@@ -553,7 +451,7 @@ def consultar_openalex_por_titulo(
         if resp.status_code == 200:
             for obra in resp.json().get("results", []):
                 titulo_api = obra.get("title") or ""
-                sim = similaridade_titulos(titulo, titulo_api)
+                sim = calcular_similaridade_titulos(titulo, titulo_api)
                 ano_api = obra.get("publication_year")
                 autores_api = [
                     a.get("author", {}).get("display_name", "")
@@ -587,21 +485,7 @@ def consultar_openalex_por_titulo(
 def fazer_scraping_metadados(
     sessao: requests.Session, url: str, precisa_resumo: bool, precisa_kw: bool
 ) -> tuple[str, str]:
-    """Extrai resumo e palavras-chave de páginas HTML acadêmicas (OJS/SciELO/DSpace).
-
-    Lê a resposta em *streaming* até ``MAX_TAMANHO_HTML_BYTES`` e inspeciona
-    metatags bibliográficas (``citation_abstract``, ``DC.Description``,
-    ``citation_keywords``, ``DC.Subject``) e seletores estruturais comuns.
-
-    Args:
-        sessao: Sessão HTTP ativa para requisições.
-        url: Endereço HTTP/HTTPS da *landing page* do trabalho.
-        precisa_resumo: Indica se o resumo deve ser extraído.
-        precisa_kw: Indica se as palavras-chave devem ser extraídas.
-
-    Returns:
-        Tupla ``(resumo, palavras_chave)`` extraída da página HTML.
-    """
+    """Extrai resumo e palavras-chave de páginas HTML acadêmicas (OJS/SciELO/DSpace)."""
     if not isinstance(url, str) or not url.startswith("http"):
         return "", ""
 
@@ -705,9 +589,7 @@ def fazer_scraping_metadados(
                     keywords.extend(partes)
 
             if not keywords:
-                bloco_kw = soup.select_one(
-                    "section.item.keywords span.value"
-                )
+                bloco_kw = soup.select_one("section.item.keywords span.value")
                 if bloco_kw:
                     partes = [
                         limpar_texto_bibliografico(p)
@@ -723,30 +605,99 @@ def fazer_scraping_metadados(
         return "", ""
 
 
-def salvar_texto_atomico(conteudo: str, destino: Path) -> None:
-    """Grava texto em arquivo temporário UTF-8 e substitui o destino atomicamente.
+def recuperar_metadados_cascata(
+    sessao: requests.Session,
+    doi: str,
+    titulo: str,
+    url_original: str,
+    ano_local: str,
+    autores_local: str,
+    resumo_inicial: str,
+    kw_inicial: str,
+    fonte_inicial: str,
+) -> tuple[str, str, str]:
+    """Executa consulta em cascata (DOI -> Título -> Scraping) para campos vazios."""
+    resumo = resumo_inicial
+    kw = kw_inicial
+    fonte = fonte_inicial
 
-    Args:
-        conteudo: Texto completo a ser gravado.
-        destino: Caminho do arquivo de destino.
-    """
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = destino.with_suffix(f"{destino.suffix}.tmp")
-    tmp_path.write_text(conteudo, encoding="utf-8")
-    os.replace(tmp_path, destino)
+    # 1. Consulta direta via DOI (OpenAlex e CrossRef)
+    if doi and (not resumo or not kw):
+        resumo_oa, kw_oa = consultar_openalex_por_doi(
+            sessao, doi, precisa_resumo=(not resumo), precisa_kw=(not kw)
+        )
+        if not resumo and resumo_oa:
+            resumo = resumo_oa
+            fonte = "OpenAlex (DOI)"
+        if not kw and kw_oa:
+            kw = kw_oa
+
+        if not resumo or not kw:
+            resumo_cr, kw_cr = consultar_crossref_por_doi(
+                sessao, doi, precisa_resumo=(not resumo), precisa_kw=(not kw)
+            )
+            if not resumo and resumo_cr:
+                resumo = resumo_cr
+                fonte = "CrossRef (DOI)"
+            if not kw and kw_cr:
+                kw = kw_cr
+
+    # 2. Fallback por título na OpenAlex com validação cruzada
+    if (not resumo or not kw) and "corrompida" not in titulo.lower():
+        resumo_t, kw_t = consultar_openalex_por_titulo(
+            sessao,
+            titulo,
+            precisa_resumo=(not resumo),
+            precisa_kw=(not kw),
+            ano_local=ano_local,
+            autores_local=autores_local,
+        )
+        if not resumo and resumo_t:
+            resumo = resumo_t
+            fonte = "OpenAlex (Título)"
+        if not kw and kw_t:
+            kw = kw_t
+
+    # 3. Fallback via raspagem HTML leve
+    if (not resumo or not kw) and url_original.startswith("http"):
+        resumo_web, kw_web = fazer_scraping_metadados(
+            sessao,
+            url_original,
+            precisa_resumo=(not resumo),
+            precisa_kw=(not kw),
+        )
+        if not resumo and resumo_web:
+            resumo = resumo_web
+            fonte = "Scraping HTML (OJS/SciELO/DSpace)"
+        if not kw and kw_web:
+            kw = kw_web
+
+    return (
+        limpar_texto_bibliografico(resumo),
+        limpar_texto_bibliografico(kw),
+        fonte,
+    )
 
 
-def salvar_csv_atomico(df: pd.DataFrame, destino: Path) -> None:
-    """Grava DataFrame em arquivo CSV temporário UTF-8 e substitui o destino.
+def carregar_cache_existente(arq_saida: Path) -> dict[str, tuple[str, str]]:
+    """Carrega resumos e palavras-chave já consolidados em ``arq_saida``."""
+    cache: dict[str, tuple[str, str]] = {}
+    if not arq_saida.exists():
+        return cache
 
-    Args:
-        df: DataFrame a ser persistido.
-        destino: Caminho do arquivo CSV de destino.
-    """
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = destino.with_suffix(f"{destino.suffix}.tmp")
-    df.to_csv(tmp_path, index=False, encoding="utf-8")
-    os.replace(tmp_path, destino)
+    df_existente = pd.read_csv(
+        arq_saida,
+        sep=",",
+        encoding="utf-8",
+        dtype=str,
+        keep_default_na=False,
+    ).fillna("")
+    for _, row in df_existente.iterrows():
+        r_exist = limpar_texto_bibliografico(row.get("resumo", ""))
+        k_exist = limpar_texto_bibliografico(row.get("palavras_chave", ""))
+        if r_exist or k_exist:
+            cache[row.get("id_ref", "").strip()] = (r_exist, k_exist)
+    return cache
 
 
 def gerar_relatorio_resumos(
@@ -755,14 +706,7 @@ def gerar_relatorio_resumos(
     sem_resumo: list[dict[str, str]],
     nome_entrada: str,
 ) -> None:
-    """Grava o relatório estruturado de extração em ``logs/relatorio_resumos.md``.
-
-    Args:
-        total: Total de registros processados na execução.
-        contagem_fontes: Distribuição de registros por origem de recuperação.
-        sem_resumo: Lista de registros que permaneceram sem resumo.
-        nome_entrada: Nome do arquivo CSV de entrada utilizado.
-    """
+    """Grava o relatório estruturado de extração em ``logs/relatorio_resumos.md``."""
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     com_resumo = total - len(sem_resumo)
 
@@ -804,21 +748,15 @@ def gerar_relatorio_resumos(
             linhas.append(
                 f"| `{item['id_ref']}` | {item['status']} | {titulo_limpo[:75]} | {link_limpo} |"
             )
-        linhas.append("")
     else:
         linhas.append("Todos os registros possuem resumo preenchido.")
 
-    salvar_texto_atomico("\n".join(linhas), ARQUIVO_LOG)
+    salvar_texto_atomico("\n".join(linhas) + "\n", ARQUIVO_LOG)
     print(f"[LOG] Relatório salvo em: {ARQUIVO_LOG}")
 
 
 def main() -> None:
-    """Orquestra a extração incremental de resumos e palavras-chave da RSL.
-
-    Raises:
-        FileNotFoundError: Caso o arquivo CSV de entrada determinado não
-            exista em disco.
-    """
+    """Orquestra a extração incremental de resumos e palavras-chave da RSL."""
     parser = argparse.ArgumentParser(
         description="Extrai resumos e palavras-chave faltantes."
     )
@@ -839,7 +777,7 @@ def main() -> None:
         etapa="extrair_resumos", ativo=not args.forcar_reconsulta
     )
     arq_entrada, arq_saida, arq_triagem, colunas_saida = (
-        carregar_config_datapackage(args.entrada)
+        carregar_config_execucao(args.entrada)
     )
 
     if not arq_entrada.exists():
@@ -849,28 +787,15 @@ def main() -> None:
         arq_entrada, sep=",", encoding="utf-8", dtype=str, keep_default_na=False
     ).fillna("")
     df["id_ref"] = df["id_ref"].str.strip()
+
     sessao = criar_sessao_http()
     mapa_triagem = carregar_mapa_triagem(arq_triagem)
-
-    cache: dict[str, tuple[str, str]] = {}
-    if arq_saida.exists():
-        df_existente = pd.read_csv(
-            arq_saida,
-            sep=",",
-            encoding="utf-8",
-            dtype=str,
-            keep_default_na=False,
-        ).fillna("")
-        for _, row in df_existente.iterrows():
-            r_exist = limpar_texto_bibliografico(row.get("resumo", ""))
-            k_exist = limpar_texto_bibliografico(row.get("palavras_chave", ""))
-            if r_exist or k_exist:
-                cache[row["id_ref"].strip()] = (r_exist, k_exist)
+    cache = carregar_cache_existente(arq_saida)
+    blacklist = carregar_blacklist()
 
     resumos: list[str] = []
     palavras_chave_lista: list[str] = []
     total = len(df)
-    blacklist = carregar_blacklist()
     contagem_fontes: dict[str, int] = {
         "Preservado de `01_identificacao_bruta_enriquecido.csv`": 0,
         "Cache existente (`01_identificacao_completa.csv`)": 0,
@@ -894,7 +819,7 @@ def main() -> None:
             titulo = row["titulo"]
             autores_local = row.get("autores", "").strip()
             ano_local = row.get("ano", "").strip()
-            url_original = normalizar_doi_ou_url(row["doi_ou_url"].strip())
+            url_original = normalizar_doi_ou_url(row.get("doi_ou_url", "").strip())
             doi = extrair_doi_puro(url_original)
 
             if id_ref in blacklist:
@@ -967,63 +892,18 @@ def main() -> None:
                 continue
 
             consultas_realizadas += 1
+            resumo_limpo, kw_limpo, fonte = recuperar_metadados_cascata(
+                sessao=sessao,
+                doi=doi,
+                titulo=titulo,
+                url_original=url_original,
+                ano_local=ano_local,
+                autores_local=autores_local,
+                resumo_inicial=resumo,
+                kw_inicial=kw,
+                fonte_inicial=fonte,
+            )
 
-            # 1. Tenta via DOI apenas para o que estiver faltando (resumo e/ou palavras-chave)
-            if doi and (not resumo or not kw):
-                resumo_oa, kw_oa = consultar_openalex_por_doi(
-                    sessao, doi, precisa_resumo=(not resumo), precisa_kw=(not kw)
-                )
-                if not resumo and resumo_oa:
-                    resumo = resumo_oa
-                    fonte = "OpenAlex (DOI)"
-                if not kw and kw_oa:
-                    kw = kw_oa
-
-                if not resumo or not kw:
-                    resumo_cr, kw_cr = consultar_crossref_por_doi(
-                        sessao,
-                        doi,
-                        precisa_resumo=(not resumo),
-                        precisa_kw=(not kw),
-                    )
-                    if not resumo and resumo_cr:
-                        resumo = resumo_cr
-                        fonte = "CrossRef (DOI)"
-                    if not kw and kw_cr:
-                        kw = kw_cr
-
-            # 2. Fallback pelo título na OpenAlex com validação cruzada de ano, autores e séries
-            if (not resumo or not kw) and "corrompida" not in titulo.lower():
-                resumo_t, kw_t = consultar_openalex_por_titulo(
-                    sessao,
-                    titulo,
-                    precisa_resumo=(not resumo),
-                    precisa_kw=(not kw),
-                    ano_local=ano_local,
-                    autores_local=autores_local,
-                )
-                if not resumo and resumo_t:
-                    resumo = resumo_t
-                    fonte = "OpenAlex (Título)"
-                if not kw and kw_t:
-                    kw = kw_t
-
-            # 3. Fallback via Scraping leve apenas para o que estiver faltando
-            if (not resumo or not kw) and url_original.startswith("http"):
-                resumo_web, kw_web = fazer_scraping_metadados(
-                    sessao,
-                    url_original,
-                    precisa_resumo=(not resumo),
-                    precisa_kw=(not kw),
-                )
-                if not resumo and resumo_web:
-                    resumo = resumo_web
-                    fonte = "Scraping HTML (OJS/SciELO/DSpace)"
-                if not kw and kw_web:
-                    kw = kw_web
-
-            resumo_limpo = limpar_texto_bibliografico(resumo)
-            kw_limpo = limpar_texto_bibliografico(kw)
             resumos.append(resumo_limpo)
             palavras_chave_lista.append(kw_limpo)
 

@@ -23,6 +23,48 @@
     "Princípios FAIR"
   ],
   "resources": [
+	{
+	  "name": "00_config_global",
+	  "path": "dados/00_config_global.csv",
+	  "title": "Configurações Globais do Pipeline (Família 00)",
+	  "description": "Parâmetros operacionais, limiares metodológicos e esquemas configuráveis da Revisão Sistemática da Literatura.",
+	  "format": "csv",
+	  "mediatype": "text/csv",
+	  "encoding": "utf-8",
+	  "schema": {
+		"fields": [
+		  {
+			"name": "id_cfg",
+			"type": "string",
+			"title": "Identificador da Configuração",
+			"constraints": {
+			  "required": true,
+			  "unique": true,
+			  "pattern": "^CFG[0-9]{3,}$"
+			}
+		  },
+		  {
+			"name": "cfg_key",
+			"type": "string",
+			"title": "Chave da Configuração",
+			"constraints": {
+			  "required": true,
+			  "unique": true,
+			  "pattern": "^[A-Z0-9_]+$"
+			}
+		  },
+		  {
+			"name": "cfg_value",
+			"type": "string",
+			"title": "Valor da Configuração",
+			"constraints": {
+			  "required": true
+			}
+		  }
+		],
+		"primaryKey": "id_cfg"
+	  }
+	}
     {
       "name": "00_criterios_inclusao_exclusao",
       "path": "dados/00_criterios_inclusao_exclusao.csv",

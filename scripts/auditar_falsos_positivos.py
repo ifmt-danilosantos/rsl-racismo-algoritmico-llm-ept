@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Audita a coerência lexical entre títulos e resumos recuperados na RSL.
 
 Este módulo executa o controle de qualidade pós-enriquecimento no pipeline
@@ -23,35 +24,31 @@ Saídas:
     - ``logs/relatorio_falsos_positivos.md``
 """
 
+from __future__ import annotations
+
 import argparse
 from datetime import datetime, timezone
 import json
-import os
 from pathlib import Path
 import re
 import sys
-import unicodedata
 
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from normalizacao_campos import limpar_texto_bibliografico
+from base import (
+    ARQUIVO_BLACKLIST_ENRIQUECIMENTO,
+    ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO,
+    ARQUIVO_TRIAGEM_DECISAO_PADRAO,
+    DIRETORIO_RAIZ,
+    PASTA_LOGS,
+    limpar_texto_bibliografico,
+    remover_acentos,
+    resolver_recurso_datapackage,
+    salvar_texto_atomico,
+)
 
-# Caminhos do repositório
-DIRETORIO_RAIZ: Path = Path(__file__).resolve().parent.parent
-DATAPACKAGE_PATH: Path = DIRETORIO_RAIZ / "datapackage.json"
-ARQUIVO_ENTRADA_PADRAO: Path = (
-    DIRETORIO_RAIZ / "dados" / "01_identificacao_completa.csv"
-)
-ARQUIVO_TRIAGEM_PADRAO: Path = (
-    DIRETORIO_RAIZ / "dados" / "02_triagem_decisao.csv"
-)
-ARQUIVO_BLACKLIST: Path = (
-    DIRETORIO_RAIZ / "protocolo" / "blacklist_enriquecimento.json"
-)
-ARQUIVO_RELATORIO: Path = (
-    DIRETORIO_RAIZ / "logs" / "relatorio_falsos_positivos.md"
-)
+ARQUIVO_RELATORIO: Path = PASTA_LOGS / "relatorio_falsos_positivos.md"
 
 # Limiar mínimo de compatibilidade semântica/lexical entre título e resumo
 LIMIAR_COMPATIBILIDADE_PADRAO: float = 0.25
@@ -113,9 +110,7 @@ PADROES_GENERICOS: tuple[str, ...] = (
 )
 
 
-def resolver_caminhos_datapackage(
-    entrada_cli: str | None = None,
-) -> tuple[Path, Path]:
+def resolver_caminhos(entrada_cli: str | None = None) -> tuple[Path, Path]:
     """Resolve caminhos dos CSVs de identificação completa e triagem.
 
     Consulta ``datapackage.json`` para localizar dinamicamente os recursos
@@ -129,21 +124,12 @@ def resolver_caminhos_datapackage(
     Returns:
         Tupla ``(arq_entrada, arq_triagem)`` com os objetos ``Path`` resolvidos.
     """
-    arq_entrada = ARQUIVO_ENTRADA_PADRAO
-    arq_triagem = ARQUIVO_TRIAGEM_PADRAO
-
-    if DATAPACKAGE_PATH.exists():
-        try:
-            dp = json.loads(DATAPACKAGE_PATH.read_text(encoding="utf-8"))
-            for res in dp.get("resources", []):
-                nome = res.get("name", "")
-                caminho = res.get("path", "")
-                if nome == "01_identificacao_completa" and caminho:
-                    arq_entrada = DIRETORIO_RAIZ / caminho
-                elif nome == "02_triagem_decisao" and caminho:
-                    arq_triagem = DIRETORIO_RAIZ / caminho
-        except Exception:
-            pass
+    arq_entrada = resolver_recurso_datapackage(
+        "01_identificacao_completa", ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO
+    )
+    arq_triagem = resolver_recurso_datapackage(
+        "02_triagem_decisao", ARQUIVO_TRIAGEM_DECISAO_PADRAO
+    )
 
     if entrada_cli:
         p = Path(entrada_cli)
@@ -162,11 +148,12 @@ def carregar_blacklist() -> dict[str, str]:
         Dicionário mapeando cada ``id_ref`` bloqueado ao motivo registrado, ou
         dicionário vazio caso o arquivo não exista ou esteja inválido.
     """
-    if not ARQUIVO_BLACKLIST.exists():
+    if not ARQUIVO_BLACKLIST_ENRIQUECIMENTO.exists():
         return {}
     try:
-        with open(ARQUIVO_BLACKLIST, "r", encoding="utf-8") as f:
-            dados = json.load(f)
+        dados = json.loads(
+            ARQUIVO_BLACKLIST_ENRIQUECIMENTO.read_text(encoding="utf-8")
+        )
         bloqueados = dados.get("ids_bloqueados", {})
         if isinstance(bloqueados, list):
             return {str(i): "Bloqueado manualmente" for i in bloqueados}
@@ -212,8 +199,7 @@ def normalizar(texto: str | None) -> str:
     """
     if not texto or pd.isna(texto):
         return ""
-    nfkd = unicodedata.normalize("NFKD", str(texto).lower())
-    sem_acento = "".join(c for c in nfkd if not unicodedata.combining(c))
+    sem_acento = remover_acentos(str(texto).lower())
     return re.sub(r"[^a-z0-9\s]", " ", sem_acento)
 
 
@@ -353,26 +339,170 @@ def limpar_md(texto: str, limite: int = 160) -> str:
     Returns:
         Texto higienizado, sem quebras de linha e com pipes escapados.
     """
-    limpo = (
-        limpar_texto_bibliografico(texto)
-        .replace("|", "\\|")
-        .replace("", " ")
-        .strip()
-    )
+    limpo = re.sub(
+        r"\s+", " ", limpar_texto_bibliografico(texto).replace("|", "\\|")
+    ).strip()
     return (limpo[:limite] + "...") if len(limpo) > limite else limpo
 
 
-def salvar_texto_atomico(conteudo: str, destino: Path) -> None:
-    """Grava arquivo de texto de forma atômica via arquivo temporário.
+def auditar_registros(
+    df: pd.DataFrame,
+    mapa_triagem: dict[str, str],
+    blacklist_atual: dict[str, str],
+    limiar: float = LIMIAR_COMPATIBILIDADE_PADRAO,
+) -> tuple[int, list[dict[str, object]], list[dict[str, object]]]:
+    """Avalia todos os registros com resumo e classifica candidatos suspeitos.
 
     Args:
-        conteudo: Conteúdo textual completo a ser escrito em UTF-8.
-        destino: Caminho final do arquivo de saída.
+        df: DataFrame com a base bibliográfica enriquecida.
+        mapa_triagem: Mapeamento ``id_ref -> status_triagem``.
+        blacklist_atual: Registros já incluídos na blacklist.
+        limiar: Limiar mínimo de compatibilidade lexical.
+
+    Returns:
+        Tupla ``(total_com_resumo, suspeitos, novos_suspeitos)``.
     """
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = destino.with_suffix(f"{destino.suffix}.tmp")
-    tmp_path.write_text(conteudo, encoding="utf-8")
-    os.replace(tmp_path, destino)
+    suspeitos: list[dict[str, object]] = []
+    total_com_resumo = 0
+
+    for _, row in df.iterrows():
+        id_ref = row.get("id_ref", "").strip()
+        titulo = limpar_texto_bibliografico(row.get("titulo", ""))
+        resumo = limpar_texto_bibliografico(row.get("resumo", ""))
+        link = row.get("doi_ou_url", "").strip()
+        status = (
+            mapa_triagem.get(id_ref)
+            or row.get("status_triagem", "").strip()
+            or "Pendente"
+        )
+
+        if not resumo:
+            continue
+
+        total_com_resumo += 1
+        score, ausentes, alerta = avaliar_compatibilidade(
+            titulo, resumo, limiar=limiar
+        )
+
+        if score < limiar or alerta:
+            suspeitos.append(
+                {
+                    "id_ref": id_ref,
+                    "status": status,
+                    "prioridade": 0 if status == "Aprovado" else 1,
+                    "na_blacklist": id_ref in blacklist_atual,
+                    "bilingue": "bilíngue" in alerta.lower(),
+                    "score": score,
+                    "alerta": alerta or "Sobreposição abaixo do limiar",
+                    "titulo": limpar_md(titulo, 120),
+                    "resumo_inicio": limpar_md(resumo, 180),
+                    "ausentes": ", ".join(ausentes[:6]) if ausentes else "-",
+                    "link": link if link else "Vazio",
+                }
+            )
+
+    suspeitos.sort(
+        key=lambda x: (x["prioridade"], x["bilingue"], x["score"], x["id_ref"])
+    )
+    novos_suspeitos = [
+        s for s in suspeitos if not s["na_blacklist"] and not s["bilingue"]
+    ]
+    return total_com_resumo, suspeitos, novos_suspeitos
+
+
+def renderizar_relatorio_markdown(
+    total_obras: int,
+    total_com_resumo: int,
+    suspeitos: list[dict[str, object]],
+    novos_suspeitos: list[dict[str, object]],
+    arq_entrada: Path,
+    arq_triagem: Path,
+    limiar: float,
+) -> str:
+    """Constrói o conteúdo completo do relatório Markdown de falsos positivos."""
+    agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+    linhas = [
+        "# Relatório de Auditoria de Falsos Positivos (Título × Resumo)",
+        "",
+        f"- **Data/Hora da Execução:** `{agora}`",
+        f"- **Bases Auditadas:** `dados/{arq_entrada.name}` × `dados/{arq_triagem.name}`",
+        f"- **Total de obras na base:** `{total_obras}`",
+        f"- **Obras com resumo avaliado:** `{total_com_resumo}`",
+        f"- **Limiar de compatibilidade aplicado:** `{limiar * 100:.0f}%`",
+        f"- **Registros sinalizados no total:** `{len(suspeitos)}`",
+        f"- **Novos candidatos recomendados para blacklist:** `{len(novos_suspeitos)}`",
+        "",
+        "## 1. Registros Sinalizados (Ordenados por Criticidade)",
+        "",
+    ]
+
+    if suspeitos:
+        linhas.extend(
+            [
+                "| ID | Status | Blacklist? | Compat. | Diagnóstico | Título Original | Início do Resumo Recuperado | Termos Ausentes | Link / DOI |",
+                "| :--- | :---: | :---: | :---: | :--- | :--- | :--- | :--- | :--- |",
+            ]
+        )
+        for item in suspeitos:
+            link_str = str(item["link"])
+            link_md = (
+                f"[Link]({link_str})"
+                if link_str.startswith("http")
+                else link_str
+            )
+            flag_bl = "Sim" if item["na_blacklist"] else "**Não**"
+            score_val = float(item["score"])
+            linhas.append(
+                f"| `{item['id_ref']}` | {item['status']} | {flag_bl} | "
+                f"{score_val * 100:.0f}% | {item['alerta']} | {item['titulo']} | "
+                f"{item['resumo_inicio']} | {item['ausentes']} | {link_md} |"
+            )
+    else:
+        linhas.append(
+            "_Nenhum falso positivo detectado acima do limiar configurado._"
+        )
+
+    linhas.extend(
+        [
+            "",
+            "## 2. Bloco JSON Pronto para `protocolo/blacklist_enriquecimento.json`",
+            "",
+        ]
+    )
+
+    if novos_suspeitos:
+        linhas.extend(
+            [
+                "Após revisar a tabela acima, copie apenas os IDs confirmados como falsos positivos "
+                "e cole dentro da chave `\"ids_bloqueados\"` em `protocolo/blacklist_enriquecimento.json` "
+                "(obras prováveis bilíngues foram omitidas automaticamente deste bloco):",
+                "",
+            ]
+        )
+        sugestoes_json: dict[str, str] = {}
+        for item in novos_suspeitos:
+            score_val = float(item["score"])
+            resumo_ini = str(item["resumo_inicio"])
+            justificativa = (
+                f"{item['alerta']} (Compatibilidade: {score_val * 100:.0f}%). "
+                f"Resumo recuperado inicia com: '{resumo_ini[:90]}...'"
+            )
+            sugestoes_json[str(item["id_ref"])] = justificativa
+
+        linhas.extend(
+            [
+                "```json",
+                json.dumps(sugestoes_json, indent=2, ensure_ascii=False),
+                "```",
+            ]
+        )
+    else:
+        linhas.append(
+            "_Nenhum novo candidato crítico fora da blacklist para bloqueio imediato._"
+        )
+
+    return "\n".join(linhas) + "\n"
 
 
 def main() -> None:
@@ -403,140 +533,31 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    arq_entrada, arq_triagem = resolver_caminhos_datapackage(args.entrada)
+    arq_entrada, arq_triagem = resolver_caminhos(args.entrada)
     if not arq_entrada.exists():
         raise FileNotFoundError(f"Arquivo não encontrado: {arq_entrada}")
 
     df = pd.read_csv(arq_entrada, dtype=str).fillna("")
     mapa_triagem = carregar_mapa_triagem(arq_triagem)
     blacklist_atual = carregar_blacklist()
-    suspeitos: list[dict[str, object]] = []
-    total_com_resumo = 0
 
-    for _, row in df.iterrows():
-        id_ref = row["id_ref"].strip()
-        titulo = limpar_texto_bibliografico(row.get("titulo", ""))
-        resumo = limpar_texto_bibliografico(row.get("resumo", ""))
-        link = row.get("doi_ou_url", "").strip()
-        status = (
-            mapa_triagem.get(id_ref)
-            or row.get("status_triagem", "").strip()
-            or "Pendente"
-        )
-
-        if not resumo:
-            continue
-
-        total_com_resumo += 1
-        score, ausentes, alerta = avaliar_compatibilidade(
-            titulo, resumo, limiar=args.limiar
-        )
-
-        if score < args.limiar or alerta:
-            suspeitos.append(
-                {
-                    "id_ref": id_ref,
-                    "status": status,
-                    "prioridade": 0 if status == "Aprovado" else 1,
-                    "na_blacklist": id_ref in blacklist_atual,
-                    "bilingue": "bilíngue" in alerta.lower(),
-                    "score": score,
-                    "alerta": alerta or "Sobreposição abaixo do limiar",
-                    "titulo": limpar_md(titulo, 120),
-                    "resumo_inicio": limpar_md(resumo, 180),
-                    "ausentes": ", ".join(ausentes[:6]) if ausentes else "-",
-                    "link": link if link else "Vazio",
-                }
-            )
-
-    suspeitos.sort(
-        key=lambda x: (x["prioridade"], x["bilingue"], x["score"], x["id_ref"])
-    )
-    novos_suspeitos = [
-        s for s in suspeitos if not s["na_blacklist"] and not s["bilingue"]
-    ]
-
-    agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-
-    linhas = [
-        "# Relatório de Auditoria de Falsos Positivos (Título × Resumo)",
-        "",
-        f"- **Data/Hora da Execução:** `{agora}`",
-        f"- **Bases Auditadas:** `dados/{arq_entrada.name}` × `dados/{arq_triagem.name}`",
-        f"- **Total de obras na base:** `{len(df)}`",
-        f"- **Obras com resumo avaliado:** `{total_com_resumo}`",
-        f"- **Limiar de compatibilidade aplicado:** `{args.limiar*100:.0f}%`",
-        f"- **Registros sinalizados no total:** `{len(suspeitos)}`",
-        f"- **Novos candidatos recomendados para blacklist:** `{len(novos_suspeitos)}`",
-        "",
-        "## 1. Registros Sinalizados (Ordenados por Criticidade)",
-        "",
-    ]
-
-    if suspeitos:
-        linhas.extend(
-            [
-                "| ID | Status | Blacklist? | Compat. | Diagnóstico | Título Original | Início do Resumo Recuperado | Termos Ausentes | Link / DOI |",
-                "| :--- | :---: | :---: | :---: | :--- | :--- | :--- | :--- | :--- |",
-            ]
-        )
-        for item in suspeitos:
-            link_str = str(item["link"])
-            link_md = (
-                f"[Link]({link_str})"
-                if link_str.startswith("http")
-                else link_str
-            )
-            flag_bl = "Sim" if item["na_blacklist"] else "**Não**"
-            score_val = float(item["score"])
-            linhas.append(
-                f"| `{item['id_ref']}` | {item['status']} | {flag_bl} | "
-                f"{score_val*100:.0f}% | {item['alerta']} | {item['titulo']} | "
-                f"{item['resumo_inicio']} | {item['ausentes']} | {link_md} |"
-            )
-    else:
-        linhas.append(
-            "_Nenhum falso positivo detectado acima do limiar configurado._"
-        )
-
-    linhas.extend(
-        [
-            "",
-            "## 2. Bloco JSON Pronto para `protocolo/blacklist_enriquecimento.json`",
-            "",
-        ]
+    total_com_resumo, suspeitos, novos_suspeitos = auditar_registros(
+        df=df,
+        mapa_triagem=mapa_triagem,
+        blacklist_atual=blacklist_atual,
+        limiar=args.limiar,
     )
 
-    if novos_suspeitos:
-        linhas.extend([
-            "Após revisar a tabela acima, copie apenas os IDs confirmados como falsos positivos "
-            "e cole dentro da chave `\"ids_bloqueados\"` em `protocolo/blacklist_enriquecimento.json` "
-            "(obras prováveis bilíngues foram omitidas automaticamente deste bloco):",
-            "",
-        ])
-        sugestoes_json: dict[str, str] = {}
-        for item in novos_suspeitos:
-            score_val = float(item["score"])
-            resumo_ini = str(item["resumo_inicio"])
-            justificativa = (
-                f"{item['alerta']} (Compatibilidade: {score_val*100:.0f}%). "
-                f"Resumo recuperado inicia com: '{resumo_ini[:90]}...'"
-            )
-            sugestoes_json[str(item["id_ref"])] = justificativa
-
-        linhas.extend(
-            [
-                "```json",
-                json.dumps(sugestoes_json, indent=2, ensure_ascii=False),
-                "```",
-            ]
-        )
-    else:
-        linhas.append(
-            "_Nenhum novo candidato crítico fora da blacklist para bloqueio imediato._"
-        )
-
-    salvar_texto_atomico("".join(linhas) + "", ARQUIVO_RELATORIO)
+    conteudo_md = renderizar_relatorio_markdown(
+        total_obras=len(df),
+        total_com_resumo=total_com_resumo,
+        suspeitos=suspeitos,
+        novos_suspeitos=novos_suspeitos,
+        arq_entrada=arq_entrada,
+        arq_triagem=arq_triagem,
+        limiar=args.limiar,
+    )
+    salvar_texto_atomico(conteudo_md, ARQUIVO_RELATORIO)
 
     print(
         f"Auditoria concluída! {len(suspeitos)} sinalizados "

@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Enriquece metadados bibliográficos faltantes do corpus da RSL via APIs.
 
 Este módulo integra a etapa de identificação da Revisão Sistemática da
@@ -37,6 +38,8 @@ Variáveis de Ambiente:
         repositório CORE.
 """
 
+from __future__ import annotations
+
 import argparse
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
@@ -46,7 +49,6 @@ from pathlib import Path
 import re
 import sys
 import time
-import unicodedata
 from urllib.parse import quote_plus
 
 import pandas as pd
@@ -54,51 +56,31 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-# Garante que a pasta de utilitários seja encontrada independente de onde o script é chamado
-DIRETORIO_RAIZ: Path = Path(__file__).resolve().parent.parent
-
-# Localiza automaticamente qualquer subpasta que contenha os módulos utilitários
-for modulo in ("cache_negativo.py", "normalizacao_campos.py"):
-    for caminho_mod in DIRETORIO_RAIZ.rglob(modulo):
-        pasta_mod = str(caminho_mod.parent)
-        if pasta_mod not in sys.path:
-            sys.path.insert(0, pasta_mod)
-
-from cache_negativo import CacheNegativo, gerar_assinatura_registro
-from normalizacao_campos import (
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from base import (
+    ARQUIVO_BLACKLIST_ENRIQUECIMENTO,
+    ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO,
+    ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
+    ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
+    ARQUIVO_TRIAGEM_DECISAO_PADRAO,
+    COLUNAS_IDENTIFICACAO_ENRIQUECIDA,
+    DIRETORIO_RAIZ,
+    PASTA_LOGS,
+    CacheNegativo,
     extrair_doi_puro,
+    extrair_sobrenomes,
+    gerar_assinatura_registro,
     limpar_texto_bibliografico,
     normalizar_ano,
     normalizar_doi_ou_url,
+    obter_esquema_datapackage,
+    remover_acentos,
+    resolver_recurso_datapackage,
+    salvar_csv_atomico,
+    salvar_texto_atomico,
 )
 
-# Caminhos do repositório
-DATAPACKAGE_PATH: Path = DIRETORIO_RAIZ / "datapackage.json"
-PASTA_DADOS: Path = DIRETORIO_RAIZ / "dados"
-ARQUIVO_UNICA_PADRAO: Path = PASTA_DADOS / "01_identificacao_unica.csv"
-ARQUIVO_BRUTA_PADRAO: Path = PASTA_DADOS / "01_identificacao_bruta.csv"
-ARQUIVO_SAIDA_PADRAO: Path = (
-    PASTA_DADOS / "01_identificacao_bruta_enriquecido.csv"
-)
-ARQUIVO_TRIAGEM_PADRAO: Path = PASTA_DADOS / "02_triagem_decisao.csv"
-ARQUIVO_LOG: Path = DIRETORIO_RAIZ / "logs" / "relatorio_enriquecimento.md"
-ARQUIVO_BLACKLIST: Path = (
-    DIRETORIO_RAIZ / "protocolo" / "blacklist_enriquecimento.json"
-)
-
-COLUNAS_ENRIQUECIDO_PADRAO: tuple[str, ...] = (
-    "id_ref",
-    "data_coleta",
-    "base_busca",
-    "string_busca",
-    "titulo",
-    "autores",
-    "ano",
-    "veiculo_publicacao",
-    "doi_ou_url",
-    "resumo",
-    "origem_dados",
-)
+ARQUIVO_LOG: Path = PASTA_LOGS / "relatorio_enriquecimento.md"
 
 EMAIL_CONTATO: str = os.getenv("EMAIL_CONTATO", "").strip()
 CORE_API_KEY: str = os.getenv("CORE_API_KEY", "").strip()
@@ -115,73 +97,34 @@ LIMIAR_SIMILARIDADE: float = 0.80
 
 
 def _eh_valor_valido(val: str | None) -> bool:
-    """Verifica se uma célula contém dado bibliográfico útil.
-
-    Args:
-        val: Valor bruto extraído do DataFrame.
-
-    Returns:
-        ``True`` se não for vazio nem marcador nulo (``n/a``, ``nan``, etc.).
-    """
+    """Verifica se uma célula contém dado bibliográfico útil."""
     v = str(val or "").strip().lower()
     return v not in {"", "n/a", "nan", "none", "null", "xxxx"}
 
 
-def carregar_config_datapackage(
+def carregar_config_execucao(
     caminho_entrada_cli: str | None = None,
 ) -> tuple[Path, Path, Path, list[str]]:
-    """Resolve caminhos de entrada/saída e schema de enriquecimento.
-
-    Lê ``datapackage.json`` para localizar dinamicamente os recursos da etapa
-    de identificação e triagem, além da lista ordenada de colunas esperada em
-    ``01_identificacao_bruta_enriquecido``.
-
-    Args:
-        caminho_entrada_cli: Caminho opcional informado via CLI para sobrescrever
-            o arquivo CSV de entrada.
-
-    Returns:
-        Tupla ``(arq_entrada, arq_saida, arq_triagem, colunas_saida)``.
-    """
-    arq_entrada = (
-        ARQUIVO_UNICA_PADRAO
-        if ARQUIVO_UNICA_PADRAO.exists()
-        else ARQUIVO_BRUTA_PADRAO
+    """Resolve caminhos de entrada/saída e schema de enriquecimento."""
+    arq_unica = resolver_recurso_datapackage(
+        "01_identificacao_unica", ARQUIVO_IDENTIFICACAO_UNICA_PADRAO
     )
-    arq_saida = ARQUIVO_SAIDA_PADRAO
-    arq_triagem = ARQUIVO_TRIAGEM_PADRAO
-    colunas_saida = list(COLUNAS_ENRIQUECIDO_PADRAO)
+    arq_bruta = resolver_recurso_datapackage(
+        "01_identificacao_bruta", ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO
+    )
+    arq_entrada = arq_unica if arq_unica.exists() else arq_bruta
 
-    if DATAPACKAGE_PATH.exists():
-        try:
-            dp = json.loads(DATAPACKAGE_PATH.read_text(encoding="utf-8"))
-            for res in dp.get("resources", []):
-                nome = res.get("name", "")
-                caminho = res.get("path", "")
-                if (
-                    nome == "01_identificacao_unica"
-                    and caminho
-                    and (DIRETORIO_RAIZ / caminho).exists()
-                ):
-                    arq_entrada = DIRETORIO_RAIZ / caminho
-                elif (
-                    nome == "01_identificacao_bruta"
-                    and caminho
-                    and not arq_entrada.exists()
-                ):
-                    arq_entrada = DIRETORIO_RAIZ / caminho
-                elif nome == "01_identificacao_bruta_enriquecido" and caminho:
-                    arq_saida = DIRETORIO_RAIZ / caminho
-                    campos = [
-                        f.get("name", "").strip()
-                        for f in res.get("schema", {}).get("fields", [])
-                    ]
-                    if campos:
-                        colunas_saida = campos
-                elif nome == "02_triagem_decisao" and caminho:
-                    arq_triagem = DIRETORIO_RAIZ / caminho
-        except Exception:
-            pass
+    arq_saida = resolver_recurso_datapackage(
+        "01_identificacao_bruta_enriquecido",
+        ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
+    )
+    arq_triagem = resolver_recurso_datapackage(
+        "02_triagem_decisao", ARQUIVO_TRIAGEM_DECISAO_PADRAO
+    )
+    colunas_saida = (
+        obter_esquema_datapackage("01_identificacao_bruta_enriquecido")
+        or list(COLUNAS_IDENTIFICACAO_ENRIQUECIDA)
+    )
 
     if caminho_entrada_cli:
         p = Path(caminho_entrada_cli)
@@ -191,15 +134,7 @@ def carregar_config_datapackage(
 
 
 def criar_sessao_http() -> requests.Session:
-    """Cria sessão HTTP resiliente sem bloqueios longos por ``Retry-After``.
-
-    Configura retentativa única apenas para erros transitórios de servidor
-    (500, 502, 503, 504), ignorando cabeçalhos ``Retry-After`` para evitar
-    pausas prolongadas em lote.
-
-    Returns:
-        Instância configurada de ``requests.Session``.
-    """
+    """Cria sessão HTTP resiliente sem bloqueios longos por ``Retry-After``."""
     sessao = requests.Session()
     retry = Retry(
         total=1,
@@ -216,55 +151,29 @@ def criar_sessao_http() -> requests.Session:
 
 
 def normalizar(texto: str | None) -> str:
-    """Normaliza texto removendo acentos, pontuação e caracteres especiais.
-
-    Args:
-        texto: Texto bruto de entrada.
-
-    Returns:
-        String alfanumérica ASCII em minúsculas.
-    """
+    """Normaliza texto removendo acentos, pontuação e caracteres especiais."""
     if not texto or pd.isna(texto):
         return ""
-    nfkd = unicodedata.normalize("NFKD", str(texto).lower())
-    sem_acento = "".join([c for c in nfkd if not unicodedata.combining(c)])
+    sem_acento = remover_acentos(str(texto).lower())
     return re.sub(r"[^a-z0-9\s]", "", sem_acento).strip()
 
 
 def _norm_basico(texto: str | None) -> str:
-    """Normaliza texto substituindo pontuação por espaços para tokenização.
-
-    Args:
-        texto: Texto bruto de entrada.
-
-    Returns:
-        String em minúsculas com separação preservada entre palavras.
-    """
+    """Normaliza texto substituindo pontuação por espaços para tokenização."""
     if not texto or pd.isna(texto):
         return ""
-    nfkd = unicodedata.normalize("NFKD", str(texto).lower())
-    sem_acento = "".join(c for c in nfkd if not unicodedata.combining(c))
+    sem_acento = remover_acentos(str(texto).lower())
     return re.sub(r"[^a-z0-9\s]", " ", sem_acento).strip()
 
 
 def extrair_marcadores_seriados(titulo: str) -> set[str]:
-    """Detecta indicadores de partes, volumes, edições ou anos no título.
-
-    Utilizado como trava de segurança para impedir que obras seriadas
-    distintas (ex.: 'Parte I' vs. 'Parte II') sejam associadas indevidamente.
-
-    Args:
-        titulo: Título da referência bibliográfica.
-
-    Returns:
-        Conjunto de marcadores seriais normalizados extraídos.
-    """
+    """Detecta indicadores de partes, volumes, edições ou anos no título."""
     t = _norm_basico(titulo)
-    padroes = [
+    padroes = (
         r" (?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+) ",
         r" ([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao) ",
         r" (20\d{2}) ",
-    ]
+    )
     marcadores: set[str] = set()
     for padrao in padroes:
         for m in re.finditer(padrao, t):
@@ -272,46 +181,8 @@ def extrair_marcadores_seriados(titulo: str) -> set[str]:
     return marcadores
 
 
-def extrair_sobrenomes(autores_str: str | None) -> set[str]:
-    """Extrai o conjunto de sobrenomes normalizados de uma string de autores.
-
-    Suporta formatos invertidos (``Sobrenome, Nome``) e diretos
-    (``Nome Sobrenome``), separados por ``;`` ou ``and``.
-
-    Args:
-        autores_str: String de autores do registro.
-
-    Returns:
-        Conjunto de sobrenomes normalizados com ao menos 3 caracteres.
-    """
-    if not autores_str or pd.isna(autores_str):
-        return set()
-    sobrenomes: set[str] = set()
-    lista = re.split(r";| and ", str(autores_str), flags=re.IGNORECASE)
-    for autor in lista:
-        autor = autor.strip()
-        if not autor:
-            continue
-        if "," in autor:
-            sobrenome = autor.split(",")[0].strip()
-        else:
-            partes = autor.split()
-            sobrenome = partes[-1] if partes else ""
-        norm = _norm_basico(sobrenome)
-        if len(norm) >= 3:
-            sobrenomes.add(norm)
-    return sobrenomes
-
-
 def extrair_primeiro_sobrenome(autores: str | None) -> str:
-    """Extrai o sobrenome normalizado do primeiro autor listado.
-
-    Args:
-        autores: String de autores separados por ponto e vírgula.
-
-    Returns:
-        Primeiro sobrenome normalizado ou string vazia se ausente.
-    """
+    """Extrai o sobrenome normalizado do primeiro autor listado."""
     if not autores or pd.isna(autores):
         return ""
     primeiro_autor = str(autores).split(";")[0].strip()
@@ -324,85 +195,61 @@ def extrair_primeiro_sobrenome(autores: str | None) -> str:
 
 
 def extrair_titulo_principal(titulo: str) -> str:
-    """Remove subtítulos após ``:`` ou travessão para ampliar a revocação.
-
-    Args:
-        titulo: Título completo da obra.
-
-    Returns:
-        Título principal caso tenha pelo menos 20 caracteres; caso contrário,
-        mantém o título completo original.
-    """
+    """Remove subtítulos após ``:`` ou travessão para ampliar a revocação."""
     partes = re.split(r":|\s-\s|\s–\s", titulo, maxsplit=1)
     principal = partes[0].strip()
     return principal if len(principal) >= 20 else titulo
 
 
 def limpar_celula_md(texto: str | None) -> str:
-    """Formata valor textual para exibição segura em tabelas Markdown.
-
-    Args:
-        texto: Conteúdo bruto da célula.
-
-    Returns:
-        Texto sem quebras de linha ou pipes não escapados, ou ``"Vazio"``.
-    """
+    """Formata valor textual para exibição segura em tabelas Markdown."""
     if (
         not texto
         or pd.isna(texto)
         or str(texto).strip() in {"", "nan", "None"}
     ):
         return "Vazio"
-    return str(texto).replace("|", "\\|").replace("", " ").strip()
+    return re.sub(r"\s+", " ", str(texto).replace("|", "\\|")).strip()
 
 
 def carregar_blacklist() -> dict[str, str]:
-    """Carrega os identificadores bloqueados na blacklist de enriquecimento.
-
-    Returns:
-        Dicionário ``{id_ref: motivo}`` ou dicionário vazio se inexistente.
-    """
-    if not ARQUIVO_BLACKLIST.exists():
+    """Carrega os identificadores bloqueados na blacklist de enriquecimento."""
+    if not ARQUIVO_BLACKLIST_ENRIQUECIMENTO.exists():
         return {}
-    with open(ARQUIVO_BLACKLIST, "r", encoding="utf-8") as f:
-        dados = json.load(f)
-    return dados.get("ids_bloqueados", {})
+    try:
+        dados = json.loads(
+            ARQUIVO_BLACKLIST_ENRIQUECIMENTO.read_text(encoding="utf-8")
+        )
+        bloqueados = dados.get("ids_bloqueados", {})
+        if isinstance(bloqueados, list):
+            return {str(i): "Bloqueado manualmente" for i in bloqueados}
+        return bloqueados
+    except Exception:
+        return {}
 
 
 def carregar_mapa_triagem(arq_triagem: Path) -> dict[str, str]:
-    """Mapeia ``id_ref`` para ``status_triagem`` a partir do CSV de triagem.
-
-    Args:
-        arq_triagem: Caminho para o arquivo ``02_triagem_decisao.csv``.
-
-    Returns:
-        Dicionário ``{id_ref: status_triagem}`` para anotação nos relatórios.
-    """
+    """Mapeia ``id_ref`` para ``status_triagem`` a partir do CSV de triagem."""
     if not arq_triagem.exists():
         return {}
-    df_tri = pd.read_csv(
-        arq_triagem, sep=",", encoding="utf-8", dtype=str
-    ).fillna("")
-    if {"id_ref", "status_triagem"}.issubset(df_tri.columns):
-        df_tri["id_ref"] = df_tri["id_ref"].str.strip()
-        return dict(zip(df_tri["id_ref"], df_tri["status_triagem"].str.strip()))
+    try:
+        df_tri = pd.read_csv(
+            arq_triagem, sep=",", encoding="utf-8", dtype=str
+        ).fillna("")
+        if {"id_ref", "status_triagem"}.issubset(df_tri.columns):
+            return dict(
+                zip(
+                    df_tri["id_ref"].str.strip(),
+                    df_tri["status_triagem"].str.strip(),
+                )
+            )
+    except Exception:
+        pass
     return {}
 
 
 def calcular_similaridade(t1: str, t2: str) -> float:
-    """Calcula similaridade lexical entre dois títulos combinando difflib e contenção.
-
-    Quando os marcadores seriados são compatíveis e ao menos 85% das palavras
-    significativas do título menor estão contidas no maior, aplica bônus de
-    contenção para acomodar subtítulos adicionados ou omitidos pelas bases.
-
-    Args:
-        t1: Primeiro título.
-        t2: Segundo título.
-
-    Returns:
-        Índice de similaridade entre ``0.0`` e ``1.0``.
-    """
+    """Calcula similaridade lexical entre dois títulos combinando difflib e contenção."""
     s1, s2 = normalizar(t1), normalizar(t2)
     if not s1 or not s2:
         return 0.0
@@ -431,26 +278,7 @@ def validar_match_bibliografico(
     autores_api: list[str] | str = "",
     limiar_base: float = LIMIAR_SIMILARIDADE,
 ) -> bool:
-    """Valida se a obra retornada pela API corresponde ao registro local.
-
-    Aplica filtros de integridade para bloquear falsos positivos causados por
-    obras seriadas ('Parte I' vs. 'Parte II'), divergência de publicação
-    superior a 1 ano ou títulos semelhantes de autores distintos.
-
-    Args:
-        titulo_local: Título registrado localmente na base da RSL.
-        titulo_api: Título retornado pelo provedor externo.
-        sim_titulo: Índice de similaridade textual entre ``0.0`` e ``1.0``.
-        ano_local: Ano de publicação no registro local.
-        ano_api: Ano de publicação informado pela API.
-        autores_local: String de autores locais separados por ``;`` ou ``,``.
-        autores_api: Lista ou string de autores retornados pela API.
-        limiar_base: Similaridade mínima exigida quando há interseção de
-            sobrenomes (elevada automaticamente para ``0.92`` sem autoria).
-
-    Returns:
-        ``True`` se todas as validações bibliográficas forem satisfeitas.
-    """
+    """Valida se a obra retornada pela API corresponde ao registro local."""
     if not titulo_api:
         return False
 
@@ -485,16 +313,7 @@ def validar_match_bibliografico(
 def consultar_por_doi(
     sessao: requests.Session, doi: str
 ) -> dict[str, object] | None:
-    """Recupera metadados oficiais diretamente pelo DOI na API Crossref.
-
-    Args:
-        sessao: Sessão HTTP compartilhada.
-        doi: Identificador DOI puro (sem prefixo ``https://doi.org/``).
-
-    Returns:
-        Dicionário padronizado com ``fonte_api``, ``similaridade``, ``veiculo``,
-        ``doi_ou_url`` e ``ano``, ou ``None`` em caso de falha/não encontrado.
-    """
+    """Recupera metadados oficiais diretamente pelo DOI na API Crossref."""
     url = f"https://api.crossref.org/works/{doi}"
     try:
         resp = sessao.get(url, timeout=(4, 8))
@@ -527,22 +346,7 @@ def consultar_openalex(
     ano_local: str = "",
     autores_local: str = "",
 ) -> dict[str, object] | None:
-    """Consulta metadados bibliográficos na API OpenAlex em múltiplas etapas.
-
-    Tenta inicialmente a busca combinando título e sobrenome do primeiro autor,
-    recorrendo ao título completo isolado e ao título principal sem subtítulo
-    caso não haja correspondência válida.
-
-    Args:
-        sessao: Sessão HTTP compartilhada.
-        titulo: Título completo da obra.
-        sobrenome_autor: Sobrenome normalizado do primeiro autor.
-        ano_local: Ano de publicação registrado localmente.
-        autores_local: String completa de autores locais.
-
-    Returns:
-        Dicionário com os metadados do melhor candidato validado ou ``None``.
-    """
+    """Consulta metadados bibliográficos na API OpenAlex em múltiplas etapas."""
     url = "https://api.openalex.org/works"
     queries: list[tuple[str, str]] = []
     if sobrenome_autor:
@@ -618,18 +422,7 @@ def consultar_crossref(
     ano_local: str = "",
     autores_local: str = "",
 ) -> dict[str, object] | None:
-    """Consulta metadados bibliográficos na API Crossref por título e autor.
-
-    Args:
-        sessao: Sessão HTTP compartilhada.
-        titulo: Título completo da obra.
-        sobrenome_autor: Sobrenome normalizado do primeiro autor.
-        ano_local: Ano de publicação registrado localmente.
-        autores_local: String completa de autores locais.
-
-    Returns:
-        Dicionário com os metadados do melhor candidato validado ou ``None``.
-    """
+    """Consulta metadados bibliográficos na API Crossref por título e autor."""
     url = "https://api.crossref.org/works"
     tentativas: list[tuple[str, str, str]] = []
     if sobrenome_autor:
@@ -712,20 +505,7 @@ def consultar_semantic_scholar(
     ano_local: str = "",
     autores_local: str = "",
 ) -> dict[str, object] | None:
-    """Consulta a API pública do Semantic Scholar para anais e PDFs abertos.
-
-    Inclui intervalo de 1,1 segundo entre requisições para respeitar o limite
-    de taxa da API não autenticada.
-
-    Args:
-        sessao: Sessão HTTP compartilhada.
-        titulo: Título completo da obra.
-        ano_local: Ano de publicação registrado localmente.
-        autores_local: String completa de autores locais.
-
-    Returns:
-        Dicionário com os metadados do melhor candidato validado ou ``None``.
-    """
+    """Consulta a API pública do Semantic Scholar para anais e PDFs abertos."""
     url = "https://api.semanticscholar.org/graph/v1/paper/search"
     params: dict[str, str | int] = {
         "query": titulo,
@@ -796,21 +576,7 @@ def consultar_core(
     ano_local: str = "",
     autores_local: str = "",
 ) -> dict[str, object] | None:
-    """Consulta a API v3 do CORE para repositórios institucionais e teses.
-
-    Requer a variável de ambiente ``CORE_API_KEY`` definida; caso contrário,
-    retorna ``None`` imediatamente sem realizar chamadas externas.
-
-    Args:
-        sessao: Sessão HTTP compartilhada.
-        titulo: Título completo da obra.
-        sobrenome_autor: Sobrenome normalizado do primeiro autor.
-        ano_local: Ano de publicação registrado localmente.
-        autores_local: String completa de autores locais.
-
-    Returns:
-        Dicionário com os metadados do melhor candidato validado ou ``None``.
-    """
+    """Consulta a API v3 do CORE para repositórios institucionais e teses."""
     if not CORE_API_KEY:
         return None
 
@@ -909,19 +675,7 @@ def consultar_core(
 def mesclar_match(
     atual: dict[str, object] | None, novo: dict[str, object] | None
 ) -> dict[str, object] | None:
-    """Combina metadados complementares obtidos de diferentes provedores.
-
-    Preenche campos ainda ausentes em ``atual`` (``veiculo``, ``doi_ou_url``
-    e ``ano``) utilizando os valores recuperados em ``novo`` e concatena o
-    rótulo da fonte consultada.
-
-    Args:
-        atual: Resultado acumulado até o momento (ou ``None``).
-        novo: Novo candidato validado por outra API (ou ``None``).
-
-    Returns:
-        Dicionário mesclado com os campos mais completos disponíveis.
-    """
+    """Combina metadados complementares obtidos de diferentes provedores."""
     if not novo:
         return atual
     if not atual:
@@ -945,23 +699,93 @@ def mesclar_match(
     return atual
 
 
+def consultar_apis_cascata(
+    sessao: requests.Session,
+    titulo: str,
+    autores: str,
+    sobrenome: str,
+    ano_atual: str,
+    link_atual: str,
+    precisa_veiculo: bool,
+    precisa_link: bool,
+    precisa_ano: bool,
+) -> tuple[dict[str, object] | None, list[str]]:
+    """Executa consultas em cascata nas APIs acadêmicas até preencher lacunas."""
+    match: dict[str, object] | None = None
+    apis_consultadas: list[str] = []
+
+    def falta_algo(m: dict[str, object] | None) -> bool:
+        if not m:
+            return True
+        return (
+            (precisa_veiculo and not m.get("veiculo"))
+            or (precisa_link and not m.get("doi_ou_url"))
+            or (precisa_ano and not m.get("ano"))
+        )
+
+    doi_existente = extrair_doi_puro(link_atual)
+    if doi_existente:
+        apis_consultadas.append("Crossref (DOI)")
+        match = mesclar_match(match, consultar_por_doi(sessao, doi_existente))
+
+    if falta_algo(match):
+        apis_consultadas.append("OpenAlex")
+        match = mesclar_match(
+            match,
+            consultar_openalex(
+                sessao,
+                titulo,
+                sobrenome,
+                ano_local=ano_atual,
+                autores_local=autores,
+            ),
+        )
+
+    if falta_algo(match):
+        apis_consultadas.append("Crossref")
+        match = mesclar_match(
+            match,
+            consultar_crossref(
+                sessao,
+                titulo,
+                sobrenome,
+                ano_local=ano_atual,
+                autores_local=autores,
+            ),
+        )
+
+    if falta_algo(match):
+        apis_consultadas.append("Semantic Scholar")
+        match = mesclar_match(
+            match,
+            consultar_semantic_scholar(
+                sessao,
+                titulo,
+                ano_local=ano_atual,
+                autores_local=autores,
+            ),
+        )
+
+    if CORE_API_KEY and falta_algo(match):
+        apis_consultadas.append("CORE")
+        match = mesclar_match(
+            match,
+            consultar_core(
+                sessao,
+                titulo,
+                sobrenome,
+                ano_local=ano_atual,
+                autores_local=autores,
+            ),
+        )
+
+    return match, apis_consultadas
+
+
 def carregar_base_enriquecimento(
     arq_entrada: Path, arq_saida: Path, colunas_saida: list[str]
 ) -> pd.DataFrame:
-    """Carrega a base de entrada e preserva enriquecimentos anteriores.
-
-    Projeta os registros de entrada no schema de saída e herda valores
-    válidos de ``veiculo_publicacao``, ``doi_ou_url``, ``ano`` e ``resumo``
-    caso ``arq_saida`` já exista de uma execução anterior.
-
-    Args:
-        arq_entrada: Caminho para o CSV de entrada (único ou bruto).
-        arq_saida: Caminho para o CSV enriquecido acumulado.
-        colunas_saida: Lista ordenada de colunas exigidas no arquivo de saída.
-
-    Returns:
-        DataFrame pronto para o ciclo de enriquecimento incremental.
-    """
+    """Carrega a base de entrada e preserva enriquecimentos anteriores."""
     df_bruto = pd.read_csv(
         arq_entrada, sep=",", encoding="utf-8", dtype=str
     ).fillna("")
@@ -1017,17 +841,72 @@ def carregar_base_enriquecimento(
     return df_base_idx.reset_index()[colunas_saida]
 
 
-def salvar_csv_atomico(df: pd.DataFrame, destino: Path) -> None:
-    """Grava DataFrame em CSV UTF-8 de forma atômica via arquivo temporário.
+def gerar_relatorio_enriquecimento(
+    nome_entrada: str,
+    total_consultados: int,
+    ignorados_cache: int,
+    alteracoes: list[dict[str, str]],
+    nao_encontrados: list[dict[str, str]],
+) -> None:
+    """Grava o relatório estruturado de enriquecimento em Markdown."""
+    agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
-    Args:
-        df: DataFrame a ser persistido.
-        destino: Caminho final do arquivo CSV.
-    """
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = destino.with_suffix(f"{destino.suffix}.tmp")
-    df.to_csv(tmp_path, index=False, encoding="utf-8")
-    os.replace(tmp_path, destino)
+    linhas_log = [
+        "# Relatório de Enriquecimento Automático de Metadados",
+        "",
+        f"- **Data/Hora da Execução:** `{agora}`",
+        f"- **Base de entrada:** `dados/{nome_entrada}`",
+        f"- **Limiar de similaridade:** `{LIMIAR_SIMILARIDADE * 100:.0f}%`",
+        f"- **Registros incompletos consultados:** `{total_consultados}`",
+        f"- **Registros pulados (Cache Negativo):** `{ignorados_cache}`",
+        f"- **Registros enriquecidos nesta execução:** `{len(alteracoes)}`",
+        f"- **Registros pendentes (consulta manual):** `{len(nao_encontrados)}`",
+        "",
+        "## 1. Registros Enriquecidos Automaticamente",
+        "",
+    ]
+
+    if alteracoes:
+        linhas_log.extend(
+            [
+                "| ID | Status Triagem | Fonte API | Similaridade | Campos Atualizados |",
+                "| :--- | :---: | :--- | :---: | :--- |",
+            ]
+        )
+        for item in alteracoes:
+            linhas_log.append(
+                f"| `{item['id_ref']}` | {item['status']} | {item['fonte']} | "
+                f"{item['sim']} | {item['detalhes']} |"
+            )
+    else:
+        linhas_log.append("Nenhum novo campo enriquecido nesta rodada.")
+
+    linhas_log.extend(
+        [
+            "",
+            "## 2. Registros Não Determinados (Base para Consulta Manual)",
+            "",
+        ]
+    )
+
+    if nao_encontrados:
+        linhas_log.extend(
+            [
+                "| ID | Título | Autores | Veículo Atual | APIs Consultadas | Busca Rápida |",
+                "| :--- | :--- | :--- | :--- | :--- | :---: |",
+            ]
+        )
+        for item in nao_encontrados:
+            linhas_log.append(
+                f"| `{item['id_ref']}` | {item['titulo']} | {item['autores']} | "
+                f"{item['veiculo_publicacao']} | {item['apis_consultadas']} | {item['link_busca']} |"
+            )
+    else:
+        linhas_log.append(
+            "Todos os registros consultados foram resolvidos automaticamente."
+        )
+
+    salvar_texto_atomico("\n".join(linhas_log) + "\n", ARQUIVO_LOG)
 
 
 def main() -> None:
@@ -1055,7 +934,7 @@ def main() -> None:
         etapa="enriquecer_metadados", ativo=not args.forcar_reconsulta
     )
     arq_entrada, arq_saida, arq_triagem, colunas_saida = (
-        carregar_config_datapackage(args.entrada)
+        carregar_config_execucao(args.entrada)
     )
 
     if not arq_entrada.exists():
@@ -1133,81 +1012,18 @@ def main() -> None:
 
             total_consultados += 1
             print(f"[{id_ref}] Buscando: {titulo[:65]}...")
-            match: dict[str, object] | None = None
-            apis_consultadas: list[str] = []
 
-            def falta_algo(m: dict[str, object] | None) -> bool:
-                """Verifica se ainda restam campos obrigatórios pendentes."""
-                if not m:
-                    return True
-                return (
-                    (precisa_veiculo and not m.get("veiculo"))
-                    or (precisa_link and not m.get("doi_ou_url"))
-                    or (precisa_ano and not m.get("ano"))
-                )
-
-            # 1. Busca exata por DOI existente
-            doi_existente = extrair_doi_puro(link_atual)
-            if doi_existente:
-                apis_consultadas.append("Crossref (DOI)")
-                match = mesclar_match(
-                    match, consultar_por_doi(sessao, doi_existente)
-                )
-
-            # 2. OpenAlex
-            if falta_algo(match):
-                apis_consultadas.append("OpenAlex")
-                match = mesclar_match(
-                    match,
-                    consultar_openalex(
-                        sessao,
-                        titulo,
-                        sobrenome,
-                        ano_local=ano_atual,
-                        autores_local=autores,
-                    ),
-                )
-
-            # 3. Crossref
-            if falta_algo(match):
-                apis_consultadas.append("Crossref")
-                match = mesclar_match(
-                    match,
-                    consultar_crossref(
-                        sessao,
-                        titulo,
-                        sobrenome,
-                        ano_local=ano_atual,
-                        autores_local=autores,
-                    ),
-                )
-
-            # 4. Semantic Scholar
-            if falta_algo(match):
-                apis_consultadas.append("Semantic Scholar")
-                match = mesclar_match(
-                    match,
-                    consultar_semantic_scholar(
-                        sessao,
-                        titulo,
-                        ano_local=ano_atual,
-                        autores_local=autores,
-                    ),
-                )
-
-            # 5. CORE API
-            if CORE_API_KEY and falta_algo(match):
-                apis_consultadas.append("CORE")
-                match = mesclar_match(
-                    match,
-                    consultar_core(
-                        sessao,
-                        titulo,
-                        sobrenome,
-                        ano_local=ano_atual,
-                        autores_local=autores,
-                    ),
-                )
+            match, apis_consultadas = consultar_apis_cascata(
+                sessao=sessao,
+                titulo=titulo,
+                autores=autores,
+                sobrenome=sobrenome,
+                ano_atual=ano_atual,
+                link_atual=link_atual,
+                precisa_veiculo=precisa_veiculo,
+                precisa_link=precisa_link,
+                precisa_ano=precisa_ano,
+            )
 
             enriquecido = False
             if match:
@@ -1242,7 +1058,7 @@ def main() -> None:
                             "id_ref": id_ref,
                             "status": mapa_triagem.get(id_ref, "N/A"),
                             "fonte": str(match["fonte_api"]),
-                            "sim": f"{sim_val*100:.1f}%",
+                            "sim": f"{sim_val * 100:.1f}%",
                             "detalhes": " ; ".join(campos_atualizados),
                         }
                     )
@@ -1277,65 +1093,13 @@ def main() -> None:
     salvar_csv_atomico(df_out[colunas_saida], arq_saida)
     print(f"Base enriquecida sincronizada em: {arq_saida}")
 
-    ARQUIVO_LOG.parent.mkdir(parents=True, exist_ok=True)
-    agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-
-    linhas_log = [
-        "# Relatório de Enriquecimento Automático de Metadados",
-        "",
-        f"- **Data/Hora da Execução:** `{agora}`",
-        f"- **Base de entrada:** `dados/{arq_entrada.name}`",
-        f"- **Limiar de similaridade:** `{LIMIAR_SIMILARIDADE*100:.0f}%`",
-        f"- **Registros incompletos consultados:** `{total_consultados}`",
-        f"- **Registros pulados (Cache Negativo):** `{ignorados_cache}`",
-        f"- **Registros enriquecidos nesta execução:** `{len(alteracoes)}`",
-        f"- **Registros pendentes (consulta manual):** `{len(nao_encontrados)}`",
-        "",
-        "## 1. Registros Enriquecidos Automaticamente",
-        "",
-    ]
-
-    if alteracoes:
-        linhas_log.extend(
-            [
-                "| ID | Status Triagem | Fonte API | Similaridade | Campos Atualizados |",
-                "| :--- | :---: | :--- | :---: | :--- |",
-            ]
-        )
-        for item in alteracoes:
-            linhas_log.append(
-                f"| `{item['id_ref']}` | {item['status']} | {item['fonte']} | "
-                f"{item['sim']} | {item['detalhes']} |"
-            )
-    else:
-        linhas_log.append("Nenhum novo campo enriquecido nesta rodada.")
-
-    linhas_log.extend(
-        [
-            "",
-            "## 2. Registros Não Determinados (Base para Consulta Manual)",
-            "",
-        ]
+    gerar_relatorio_enriquecimento(
+        nome_entrada=arq_entrada.name,
+        total_consultados=total_consultados,
+        ignorados_cache=ignorados_cache,
+        alteracoes=alteracoes,
+        nao_encontrados=nao_encontrados,
     )
-
-    if nao_encontrados:
-        linhas_log.extend(
-            [
-                "| ID | Título | Autores | Veículo Atual | APIs Consultadas | Busca Rápida |",
-                "| :--- | :--- | :--- | :--- | :--- | :---: |",
-            ]
-        )
-        for item in nao_encontrados:
-            linhas_log.append(
-                f"| `{item['id_ref']}` | {item['titulo']} | {item['autores']} | "
-                f"{item['veiculo_publicacao']} | {item['apis_consultadas']} | {item['link_busca']} |"
-            )
-    else:
-        linhas_log.append(
-            "Todos os registros consultados foram resolvidos automaticamente."
-        )
-
-    ARQUIVO_LOG.write_text("".join(linhas_log) + "", encoding="utf-8")
 
     print(
         f"Concluído! {len(alteracoes)}/{total_consultados} registros enriquecidos."

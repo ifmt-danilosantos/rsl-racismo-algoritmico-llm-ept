@@ -90,6 +90,7 @@ rodar_pipeline_01.py
 start_pipeline_01.sh
 *.local.sh
 *.local.py
+*.local.txt
 
 # ==========================================
 # Arquivos e Artefatos Auditáveis do Projeto (PRISMA / FAIR)

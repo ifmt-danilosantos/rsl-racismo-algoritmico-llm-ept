@@ -42,22 +42,33 @@ Saídas:
 from __future__ import annotations
 
 from collections import Counter
-import json
 from pathlib import Path
 import re
+import sys
 
 from matplotlib.patches import Patch
 import matplotlib.pyplot as plt
 import pandas as pd
 
-ROOT: Path = Path(__file__).resolve().parent.parent
-DATA_DIR: Path = ROOT / "dados"
-LOGS_DIR: Path = ROOT / "logs"
-REPORT_DIR: Path = ROOT / "report"
-FIG_DIR: Path = ROOT / "figuras"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from base import (
+    ARQUIVO_DEDUP_LOG_PADRAO,
+    ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO,
+    ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO,
+    PASTA_DADOS,
+    PASTA_FIGURAS,
+    PASTA_LOGS,
+    PASTA_REPORT,
+    SENTINELAS_NULAS,
+    STOPWORDS_TRILINGUES,
+    VEICULOS_GENERICOS,
+    resolver_recurso_datapackage,
+    salvar_csv_atomico,
+    salvar_texto_atomico,
+)
 
-REPORT_DIR.mkdir(parents=True, exist_ok=True)
-FIG_DIR.mkdir(parents=True, exist_ok=True)
+PASTA_REPORT.mkdir(parents=True, exist_ok=True)
+PASTA_FIGURAS.mkdir(parents=True, exist_ok=True)
 
 plt.rcParams.update(
     {
@@ -68,350 +79,91 @@ plt.rcParams.update(
     }
 )
 
-STOPWORDS_TITULOS: frozenset[str] = frozenset(
+ANO_MINIMO_VALIDO: int = 2000
+ANO_MAXIMO_VALIDO: int = 2026
+
+STOPWORDS_TITULOS: frozenset[str] = STOPWORDS_TRILINGUES | frozenset(
     {
         # Inglês
-        "the",
-        "and",
-        "for",
-        "with",
-        "from",
-        "that",
-        "this",
-        "are",
-        "was",
-        "were",
-        "been",
-        "have",
-        "has",
-        "had",
-        "not",
-        "but",
-        "what",
-        "all",
-        "when",
-        "who",
-        "which",
-        "their",
-        "them",
-        "these",
-        "those",
-        "into",
-        "over",
-        "under",
-        "between",
-        "through",
-        "during",
-        "before",
-        "after",
-        "above",
-        "below",
-        "using",
-        "used",
-        "based",
-        "approach",
-        "approaches",
-        "study",
-        "studies",
-        "analysis",
-        "review",
-        "systematic",
-        "literature",
-        "survey",
-        "towards",
-        "toward",
-        "new",
-        "novel",
-        "can",
-        "how",
-        "why",
-        "its",
-        "via",
-        "per",
-        "among",
-        "within",
-        "without",
+        "from", "that", "this", "are", "was", "were", "been", "have", "has",
+        "had", "not", "what", "when", "who", "which", "their", "them", "these",
+        "those", "into", "over", "under", "between", "through", "during",
+        "before", "after", "above", "below", "using", "used", "based",
+        "approach", "approaches", "studies", "review", "systematic",
+        "literature", "survey", "towards", "toward", "new", "novel", "can",
+        "how", "why", "its", "via", "per", "among", "within", "without",
         # Português
-        "para",
-        "com",
-        "sem",
-        "por",
-        "dos",
-        "das",
-        "nos",
-        "nas",
-        "uma",
-        "uns",
-        "umas",
-        "que",
-        "como",
-        "sobre",
-        "entre",
-        "após",
-        "antes",
-        "durante",
-        "através",
-        "pelo",
-        "pela",
-        "pelos",
-        "pelas",
-        "estudo",
-        "estudos",
-        "análise",
-        "revisão",
-        "sistemática",
-        "abordagem",
-        "uso",
-        "utilizando",
-        "baseado",
-        "baseada",
-        "novos",
-        "novas",
-        "novo",
-        "nova",
-        "são",
-        "foi",
-        "ser",
-        "ter",
-        "seu",
-        "sua",
-        "seus",
-        "suas",
-        "mais",
-        "menos",
+        "após", "antes", "através", "estudos", "análise", "revisão",
+        "sistemática", "utilizando", "baseado", "baseada", "novos", "novas",
+        "novo", "nova", "são", "foi",
         # Espanhol
-        "los",
-        "las",
-        "del",
-        "con",
-        "por",
-        "para",
-        "una",
-        "unos",
-        "unas",
-        "sobre",
-        "entre",
-        "desde",
-        "hasta",
-        "mediante",
-        "estudio",
-        "análisis",
-        "revisión",
+        "desde", "hasta", "mediante", "análisis", "revisión",
     }
 )
 
 STOPWORDS_RESUMOS: frozenset[str] = STOPWORDS_TITULOS | frozenset(
     {
         # Inglês (termos estruturais de abstracts)
-        "paper",
-        "article",
-        "work",
-        "research",
-        "results",
-        "result",
-        "findings",
-        "method",
-        "methods",
-        "methodology",
-        "proposed",
-        "propose",
-        "proposes",
-        "present",
-        "presents",
-        "presented",
-        "show",
-        "shows",
-        "showed",
-        "shown",
-        "demonstrate",
-        "demonstrates",
-        "demonstrated",
-        "evaluate",
-        "evaluated",
-        "evaluation",
-        "also",
-        "such",
-        "well",
-        "however",
-        "therefore",
-        "thus",
-        "furthermore",
-        "moreover",
-        "although",
-        "while",
-        "whereas",
-        "both",
-        "each",
-        "other",
-        "than",
-        "more",
-        "most",
-        "some",
-        "many",
-        "several",
-        "different",
-        "various",
-        "existing",
-        "current",
-        "recent",
-        "future",
-        "main",
-        "key",
-        "important",
-        "significant",
-        "significantly",
-        "high",
-        "low",
-        "better",
-        "best",
-        "first",
-        "second",
-        "third",
-        "one",
-        "two",
-        "three",
-        "provide",
-        "provides",
-        "provided",
-        "allow",
-        "allows",
-        "enable",
-        "enables",
-        "improve",
-        "improves",
-        "improved",
-        "performance",
-        "effect",
-        "effects",
-        "impact",
-        "case",
-        "cases",
-        "problem",
-        "problems",
-        "challenge",
-        "challenges",
-        "solution",
-        "solutions",
-        "application",
-        "applications",
-        "field",
-        "area",
-        "domain",
-        "context",
-        "level",
-        "number",
-        "set",
-        "type",
-        "types",
-        "form",
-        "part",
-        "way",
-        "order",
-        "time",
-        "year",
-        "years",
-        "due",
-        "made",
-        "make",
-        "can",
-        "could",
-        "would",
-        "should",
-        "may",
-        "might",
-        "must",
-        "will",
+        "work", "results", "result", "findings", "method", "methods",
+        "methodology", "proposed", "propose", "proposes", "present",
+        "presents", "presented", "show", "shows", "showed", "shown",
+        "demonstrate", "demonstrates", "demonstrated", "evaluate", "evaluated",
+        "evaluation", "also", "such", "well", "however", "therefore", "thus",
+        "furthermore", "moreover", "although", "while", "whereas", "both",
+        "each", "other", "than", "more", "most", "some", "many", "several",
+        "different", "various", "existing", "current", "recent", "future",
+        "main", "key", "important", "significant", "significantly", "high",
+        "low", "better", "best", "first", "second", "third", "one", "two",
+        "three", "provide", "provides", "provided", "allow", "allows",
+        "enable", "enables", "improve", "improves", "improved", "performance",
+        "effect", "effects", "impact", "cases", "problem", "problems",
+        "challenge", "challenges", "solution", "solutions", "application",
+        "applications", "field", "area", "domain", "context", "level",
+        "number", "set", "type", "types", "form", "part", "way", "order",
+        "time", "year", "years", "due", "made", "make", "could", "would",
+        "should", "may", "might", "must", "will",
         # Português (termos estruturais de resumos)
-        "artigo",
-        "trabalho",
-        "pesquisa",
-        "resultados",
-        "resultado",
-        "método",
-        "métodos",
-        "metodologia",
-        "proposto",
-        "proposta",
-        "apresenta",
-        "apresentam",
-        "apresentado",
-        "mostra",
-        "mostram",
-        "demonstra",
-        "demonstram",
-        "avalia",
-        "avaliação",
-        "avaliados",
-        "também",
-        "assim",
-        "portanto",
-        "contudo",
-        "entretanto",
-        "além",
-        "disso",
-        "embora",
-        "enquanto",
-        "ambos",
-        "cada",
-        "outro",
-        "outros",
-        "outra",
-        "outras",
-        "diferentes",
-        "diversos",
-        "diversas",
-        "principais",
-        "principal",
-        "importante",
-        "importantes",
-        "desempenho",
-        "impacto",
-        "caso",
-        "casos",
-        "problema",
-        "problemas",
-        "desafio",
-        "desafios",
-        "solução",
-        "soluções",
-        "aplicação",
-        "aplicações",
-        "área",
-        "contexto",
-        "nível",
-        "número",
-        "forma",
-        "parte",
-        "modo",
-        "tempo",
-        "ano",
-        "anos",
-        "pode",
-        "podem",
-        "poderia",
-        "deve",
-        "devem",
-        "objetivo",
-        "conclusão",
+        "trabalho", "resultados", "resultado", "método", "métodos",
+        "metodologia", "proposto", "proposta", "apresenta", "apresentam",
+        "apresentado", "mostra", "mostram", "demonstra", "demonstram",
+        "avalia", "avaliação", "avaliados", "também", "assim", "portanto",
+        "contudo", "entretanto", "além", "disso", "embora", "enquanto",
+        "ambos", "cada", "diferentes", "diversos", "diversas", "principais",
+        "principal", "importante", "importantes", "desempenho", "impacto",
+        "casos", "problema", "problemas", "desafio", "desafios", "solução",
+        "soluções", "aplicação", "aplicações", "área", "contexto", "nível",
+        "número", "forma", "parte", "modo", "tempo", "ano", "anos", "pode",
+        "podem", "poderia", "deve", "devem", "objetivo", "conclusão",
         # Espanhol (termos estruturais de resúmenes)
-        "artículo",
-        "trabajo",
-        "investigación",
-        "resultados",
-        "método",
-        "métodos",
-        "metodología",
-        "propuesto",
-        "propuesta",
-        "presenta",
-        "muestra",
-        "evaluación",
-        "también",
-        "además",
-        "embargo",
-        "diferentes",
-        "diversos",
-        "objetivo",
+        "artículo", "trabajo", "investigación", "método", "métodos",
+        "metodología", "propuesto", "propuesta", "presenta", "muestra",
+        "evaluación", "también", "además", "embargo", "diferentes",
+        "diversos", "objetivo",
+    }
+)
+
+NOMES_BASES_GENERICOS: frozenset[str] = VEICULOS_GENERICOS | SENTINELAS_NULAS | frozenset(
+    {
+        "ieee",
+        "ieee xplore",
+        "acm",
+        "acm digital library",
+        "scopus",
+        "web of science",
+        "wos",
+        "sciencedirect",
+        "springer",
+        "springerlink",
+        "wiley",
+        "pubmed",
+        "eric",
+        "scholar",
+        "arxiv",
+        "semantic scholar",
+        "openalex",
+        "crossref",
+        "sem veículo",
+        "sem veiculo",
     }
 )
 
@@ -426,37 +178,28 @@ def resolver_caminhos() -> dict[str, Path]:
         Dicionário mapeando as chaves ``bases``, ``strings``, ``bruta``,
         ``completa`` e ``dedup`` para seus respectivos objetos ``Path``.
     """
-    mapa: dict[str, Path] = {
-        "bases": DATA_DIR / "00_base_busca.csv",
-        "strings": DATA_DIR / "00_string_busca.csv",
-        "bruta": DATA_DIR / "01_identificacao_bruta.csv",
-        "completa": DATA_DIR / "01_identificacao_completa.csv",
-        "dedup": LOGS_DIR / "01_deduplicacao_log.csv",
+    dedup_log_padrao = (
+        PASTA_LOGS / "01_deduplicacao_log.csv"
+        if (PASTA_LOGS / "01_deduplicacao_log.csv").exists()
+        else ARQUIVO_DEDUP_LOG_PADRAO
+    )
+    return {
+        "bases": resolver_recurso_datapackage(
+            "00_base_busca", PASTA_DADOS / "00_base_busca.csv"
+        ),
+        "strings": resolver_recurso_datapackage(
+            "00_string_busca", PASTA_DADOS / "00_string_busca.csv"
+        ),
+        "bruta": resolver_recurso_datapackage(
+            "01_identificacao_bruta", ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO
+        ),
+        "completa": resolver_recurso_datapackage(
+            "01_identificacao_completa", ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO
+        ),
+        "dedup": resolver_recurso_datapackage(
+            "01_deduplicacao_log", dedup_log_padrao
+        ),
     }
-    dp_path = ROOT / "datapackage.json"
-    if dp_path.exists():
-        try:
-            dp = json.loads(dp_path.read_text(encoding="utf-8"))
-            for res in dp.get("resources", []):
-                nome = res.get("name", "")
-                caminho = res.get("path", "")
-                if not caminho:
-                    continue
-                full_path = ROOT / caminho
-                if "base_busca" in nome:
-                    mapa["bases"] = full_path
-                elif "string_busca" in nome:
-                    mapa["strings"] = full_path
-                elif (
-                    "identificacao_bruta" in nome
-                    and "enriquecido" not in nome
-                ):
-                    mapa["bruta"] = full_path
-                elif "identificacao_completa" in nome:
-                    mapa["completa"] = full_path
-        except Exception:
-            pass
-    return mapa
 
 
 def carregar_dados() -> dict[str, pd.DataFrame]:
@@ -488,7 +231,9 @@ def carregar_dados() -> dict[str, pd.DataFrame]:
 
 
 def detectar_coluna(
-    df: pd.DataFrame, candidatas: list[str] | tuple[str, ...], obrigatoria: bool = True
+    df: pd.DataFrame,
+    candidatas: list[str] | tuple[str, ...],
+    obrigatoria: bool = True,
 ) -> str | None:
     """Identifica o primeiro nome de coluna existente entre candidatos possíveis.
 
@@ -516,6 +261,97 @@ def detectar_coluna(
     return None
 
 
+def _extrair_tokens_unicos(valor: str) -> list[str]:
+    """Divide células multivaloradas por ``;``, ``|`` ou ``,`` preservando ordem."""
+    tokens = [t.strip() for t in re.split(r"[;|,]", str(valor)) if t.strip()]
+    return list(dict.fromkeys(tokens))
+
+
+def _extrair_autores_lista(bruto: str) -> list[str]:
+    """Extrai lista limpa de nomes de autores distintos de uma string bruta."""
+    texto = str(bruto).strip()
+    if not texto:
+        return []
+
+    if ";" in texto:
+        lista_bruta = [a.strip() for a in texto.split(";") if a.strip()]
+    else:
+        lista_bruta = [
+            a.strip()
+            for a in re.split(
+                r"\s+and\s+|,\s*(?=[A-ZÀ-Ú][a-zà-ú]+\s+[A-ZÀ-Ú])", texto
+            )
+            if a.strip()
+        ]
+
+    vistos: set[str] = set()
+    autores_validos: list[str] = []
+    for nome_raw in lista_bruta:
+        nome_limpo = re.sub(r"\s+", " ", nome_raw).strip(" ,.;")
+        chave = nome_limpo.lower()
+        if (
+            len(nome_limpo) < 3
+            or chave in {"et al", "et al.", "anon", "anonymous"}
+            or chave in vistos
+        ):
+            continue
+        vistos.add(chave)
+        autores_validos.append(nome_limpo)
+    return autores_validos
+
+
+def _enriquecer_catalogo_bases(
+    tabela: pd.DataFrame, df_bases: pd.DataFrame
+) -> pd.DataFrame:
+    """Adiciona a coluna ``nome_base`` cruzando ``id_base`` com o catálogo."""
+    col_id = detectar_coluna(
+        df_bases, ("id_base", "codigo", "id"), obrigatoria=False
+    )
+    col_nome = detectar_coluna(
+        df_bases, ("nome_base", "base", "nome", "descricao"), obrigatoria=False
+    )
+    if col_id and col_nome:
+        ref = (
+            df_bases[[col_id, col_nome]]
+            .drop_duplicates()
+            .rename(columns={col_id: "id_base", col_nome: "nome_base"})
+        )
+        tabela = tabela.merge(ref, on="id_base", how="left")
+        tabela["nome_base"] = tabela["nome_base"].fillna(tabela["id_base"])
+    else:
+        tabela["nome_base"] = tabela["id_base"]
+    return tabela
+
+
+def _enriquecer_catalogo_strings(
+    tabela: pd.DataFrame, df_strings: pd.DataFrame
+) -> pd.DataFrame:
+    """Adiciona ``descricao_string`` cruzando ``id_string`` com o catálogo."""
+    col_id = detectar_coluna(
+        df_strings, ("id_string", "codigo", "id"), obrigatoria=False
+    )
+    col_desc = detectar_coluna(
+        df_strings,
+        ("eixo", "descricao", "objetivo", "nome"),
+        obrigatoria=False,
+    )
+    if col_id and col_desc:
+        ref = (
+            df_strings[[col_id, col_desc]]
+            .drop_duplicates()
+            .rename(
+                columns={col_id: "id_string", col_desc: "descricao_string"}
+            )
+        )
+        tabela = tabela.merge(ref, on="id_string", how="left")
+        tabela["descricao_string"] = tabela["descricao_string"].fillna(
+            tabela["id_string"]
+        )
+    else:
+        tabela["descricao_string"] = tabela["id_string"]
+    return tabela
+
+
 def calcular_metricas_bases(
     dados: dict[str, pd.DataFrame],
 ) -> tuple[pd.DataFrame, dict[str, float | int]]:
@@ -539,12 +375,10 @@ def calcular_metricas_bases(
     col_b = detectar_coluna(df_bruta, ("id_base", "base_busca", "base", "fonte"))
     col_c = detectar_coluna(df_comp, ("id_base", "base_busca", "base", "fonte"))
 
-    # 1. Contagem bruta por base
     bruta_cnt = df_bruta.groupby(col_b).size().rename("registros_brutos")
 
-    # 2. Atribuição primária na base completa (primeiro ID ou valor exato da célula)
     primaria_serie = df_comp[col_c].apply(
-        lambda v: re.split(r"[;|,]", str(v))[0].strip() if str(v).strip() else ""
+        lambda v: (_extrair_tokens_unicos(v) or [""])[0]
     )
     comp_primaria_cnt = (
         primaria_serie[primaria_serie.ne("")]
@@ -552,12 +386,10 @@ def calcular_metricas_bases(
         .rename("registros_unicos_primarios")
     )
 
-    # 3. Alcance total (coocorrência: conta a base sempre que ela aparece na lista da obra única)
     contador_alcance: Counter[str] = Counter()
     obras_multi_base = 0
     for val in df_comp[col_c]:
-        tokens = [t.strip() for t in re.split(r"[;|,]", str(val)) if t.strip()]
-        unicos_linha = list(dict.fromkeys(tokens))
+        unicos_linha = _extrair_tokens_unicos(val)
         if len(unicos_linha) > 1:
             obras_multi_base += 1
         for base_id in unicos_linha:
@@ -574,24 +406,7 @@ def calcular_metricas_bases(
         .reset_index()
     )
     tabela = tabela.rename(columns={tabela.columns[0]: "id_base"})
-
-    col_id_ref = detectar_coluna(
-        df_bases, ("id_base", "codigo", "id"), obrigatoria=False
-    )
-    col_nome_ref = detectar_coluna(
-        df_bases, ("nome_base", "base", "nome", "descricao"), obrigatoria=False
-    )
-
-    if col_id_ref and col_nome_ref:
-        ref = (
-            df_bases[[col_id_ref, col_nome_ref]]
-            .drop_duplicates()
-            .rename(columns={col_id_ref: "id_base", col_nome_ref: "nome_base"})
-        )
-        tabela = tabela.merge(ref, on="id_base", how="left")
-        tabela["nome_base"] = tabela["nome_base"].fillna(tabela["id_base"])
-    else:
-        tabela["nome_base"] = tabela["id_base"]
+    tabela = _enriquecer_catalogo_bases(tabela, df_bases)
 
     total_comp = max(len(df_comp), 1)
     tabela["duplicatas_removidas"] = (
@@ -664,12 +479,10 @@ def calcular_rendimento_strings(
     if not col_sb or not col_sc:
         return pd.DataFrame(), {}
 
-    # 1. Contagem bruta por string
     bruta_cnt = df_bruta.groupby(col_sb).size().rename("registros_brutos")
 
-    # 2. Atribuição primária na base completa (primeiro ID da célula)
     primaria_serie = df_comp[col_sc].apply(
-        lambda v: re.split(r"[;|,]", str(v))[0].strip() if str(v).strip() else ""
+        lambda v: (_extrair_tokens_unicos(v) or [""])[0]
     )
     comp_primaria_cnt = (
         primaria_serie[primaria_serie.ne("")]
@@ -677,12 +490,10 @@ def calcular_rendimento_strings(
         .rename("registros_unicos_primarios")
     )
 
-    # 3. Alcance total (coocorrência entre strings)
     contador_alcance: Counter[str] = Counter()
     obras_multi_string = 0
     for val in df_comp[col_sc]:
-        tokens = [t.strip() for t in re.split(r"[;|,]", str(val)) if t.strip()]
-        unicos_linha = list(dict.fromkeys(tokens))
+        unicos_linha = _extrair_tokens_unicos(val)
         if len(unicos_linha) > 1:
             obras_multi_string += 1
         for str_id in unicos_linha:
@@ -699,33 +510,7 @@ def calcular_rendimento_strings(
         .reset_index()
     )
     tabela = tabela.rename(columns={tabela.columns[0]: "id_string"})
-
-    col_id_s = detectar_coluna(
-        df_strings, ("id_string", "codigo", "id"), obrigatoria=False
-    )
-    col_desc_s = detectar_coluna(
-        df_strings,
-        ("eixo", "descricao", "objetivo", "nome"),
-        obrigatoria=False,
-    )
-
-    if col_id_s and col_desc_s:
-        ref = (
-            df_strings[[col_id_s, col_desc_s]]
-            .drop_duplicates()
-            .rename(
-                columns={
-                    col_id_s: "id_string",
-                    col_desc_s: "descricao_string",
-                }
-            )
-        )
-        tabela = tabela.merge(ref, on="id_string", how="left")
-        tabela["descricao_string"] = tabela["descricao_string"].fillna(
-            tabela["id_string"]
-        )
-    else:
-        tabela["descricao_string"] = tabela["id_string"]
+    tabela = _enriquecer_catalogo_strings(tabela, df_strings)
 
     total_comp = max(len(df_comp), 1)
     tabela["duplicatas_removidas"] = (
@@ -797,39 +582,11 @@ def analisar_perfil_coautoria(
     sem_autor = 0
 
     for bruto in df_comp[col_autores]:
-        texto = str(bruto).strip()
-        if not texto:
+        autores_validos = _extrair_autores_lista(bruto)
+        if not autores_validos:
             sem_autor += 1
             continue
-
-        if ";" in texto:
-            lista_bruta = [a.strip() for a in texto.split(";") if a.strip()]
-        else:
-            lista_bruta = [
-                a.strip()
-                for a in re.split(
-                    r"\s+and\s+|,\s*(?=[A-ZÀ-Ú][a-zà-ú]+\s+[A-ZÀ-Ú])", texto
-                )
-                if a.strip()
-            ]
-
-        autores_unicos_obra: set[str] = set()
-        for nome_raw in lista_bruta:
-            nome_limpo = re.sub(r"\s+", " ", nome_raw).strip(" ,.;")
-            if len(nome_limpo) < 3 or nome_limpo.lower() in {
-                "et al",
-                "et al.",
-                "anon",
-                "anonymous",
-            }:
-                continue
-            autores_unicos_obra.add(nome_limpo.lower())
-
-        if not autores_unicos_obra:
-            sem_autor += 1
-            continue
-
-        tamanhos_equipe.append(len(autores_unicos_obra))
+        tamanhos_equipe.append(len(autores_validos))
 
     if not tamanhos_equipe:
         return pd.DataFrame(), {}
@@ -838,30 +595,29 @@ def analisar_perfil_coautoria(
     total_validas = len(serie_tam)
     total_corpus = max(len(df_comp), 1)
 
-    qtd_unica = int((serie_tam == 1).sum())
-    qtd_pequena = int(((serie_tam >= 2) & (serie_tam <= 3)).sum())
-    qtd_ampliada = int((serie_tam >= 4).sum())
-
     categorias = (
-        ("Autoria única (1 autor)", qtd_unica),
-        ("Coautoria pequena (2 a 3 autores)", qtd_pequena),
-        ("Coautoria ampliada (4 ou mais autores)", qtd_ampliada),
+        ("Autoria única (1 autor)", int((serie_tam == 1).sum())),
+        (
+            "Coautoria pequena (2 a 3 autores)",
+            int(((serie_tam >= 2) & (serie_tam <= 3)).sum()),
+        ),
+        (
+            "Coautoria ampliada (4 ou mais autores)",
+            int((serie_tam >= 4).sum()),
+        ),
     )
 
-    linhas = []
-    for rotulo, qtd in categorias:
-        linhas.append(
-            {
-                "configuracao_autoria": rotulo,
-                "obras": qtd,
-                "participacao_obras_validas_pct": round(
-                    (qtd / max(total_validas, 1)) * 100, 2
-                ),
-                "participacao_corpus_pct": round(
-                    (qtd / total_corpus) * 100, 2
-                ),
-            }
-        )
+    linhas = [
+        {
+            "configuracao_autoria": rotulo,
+            "obras": qtd,
+            "participacao_obras_validas_pct": round(
+                (qtd / max(total_validas, 1)) * 100, 2
+            ),
+            "participacao_corpus_pct": round((qtd / total_corpus) * 100, 2),
+        }
+        for rotulo, qtd in categorias
+    ]
 
     stats_coautoria: dict[str, float | int] = {
         "obras_com_autor": total_validas,
@@ -900,13 +656,7 @@ def analisar_doi_url_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
     com_doi_ou_url_por_base: Counter[str] = Counter()
 
     for _, row in df_comp.iterrows():
-        bases_tokens = list(
-            dict.fromkeys(
-                t.strip()
-                for t in re.split(r"[;|,]", str(row[col_bc]))
-                if t.strip()
-            )
-        )
+        bases_tokens = _extrair_tokens_unicos(row[col_bc])
         if not bases_tokens:
             continue
 
@@ -953,24 +703,7 @@ def analisar_doi_url_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
             }
         )
 
-    tabela = pd.DataFrame(linhas)
-
-    col_id_b = detectar_coluna(
-        df_bases, ("id_base", "codigo", "id"), obrigatoria=False
-    )
-    col_nome_b = detectar_coluna(
-        df_bases, ("nome_base", "base", "nome", "descricao"), obrigatoria=False
-    )
-    if col_id_b and col_nome_b:
-        ref_b = (
-            df_bases[[col_id_b, col_nome_b]]
-            .drop_duplicates()
-            .rename(columns={col_id_b: "id_base", col_nome_b: "nome_base"})
-        )
-        tabela = tabela.merge(ref_b, on="id_base", how="left")
-        tabela["nome_base"] = tabela["nome_base"].fillna(tabela["id_base"])
-    else:
-        tabela["nome_base"] = tabela["id_base"]
+    tabela = _enriquecer_catalogo_bases(pd.DataFrame(linhas), df_bases)
 
     colunas_ordem = [
         "id_base",
@@ -1017,13 +750,7 @@ def analisar_doi_url_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
     com_doi_ou_url_por_string: Counter[str] = Counter()
 
     for _, row in df_comp.iterrows():
-        strings_tokens = list(
-            dict.fromkeys(
-                t.strip()
-                for t in re.split(r"[;|,]", str(row[col_sc]))
-                if t.strip()
-            )
-        )
+        strings_tokens = _extrair_tokens_unicos(row[col_sc])
         if not strings_tokens:
             continue
 
@@ -1070,33 +797,7 @@ def analisar_doi_url_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
             }
         )
 
-    tabela = pd.DataFrame(linhas)
-
-    col_id_s = detectar_coluna(
-        df_strings, ("id_string", "codigo", "id"), obrigatoria=False
-    )
-    col_desc_s = detectar_coluna(
-        df_strings,
-        ("eixo", "descricao", "objetivo", "nome"),
-        obrigatoria=False,
-    )
-    if col_id_s and col_desc_s:
-        ref_s = (
-            df_strings[[col_id_s, col_desc_s]]
-            .drop_duplicates()
-            .rename(
-                columns={
-                    col_id_s: "id_string",
-                    col_desc_s: "descricao_string",
-                }
-            )
-        )
-        tabela = tabela.merge(ref_s, on="id_string", how="left")
-        tabela["descricao_string"] = tabela["descricao_string"].fillna(
-            tabela["id_string"]
-        )
-    else:
-        tabela["descricao_string"] = tabela["id_string"]
+    tabela = _enriquecer_catalogo_strings(pd.DataFrame(linhas), df_strings)
 
     colunas_ordem = [
         "id_string",
@@ -1162,13 +863,7 @@ def analisar_veiculos_por_base(
             continue
         v_norm = re.sub(r"\s+", " ", v_raw.lower())
 
-        bases_tokens = list(
-            dict.fromkeys(
-                t.strip()
-                for t in re.split(r"[;|,]", str(row[col_bc]))
-                if t.strip()
-            )
-        )
+        bases_tokens = _extrair_tokens_unicos(row[col_bc])
         if not bases_tokens:
             continue
 
@@ -1212,24 +907,7 @@ def analisar_veiculos_por_base(
     if not linhas:
         return pd.DataFrame()
 
-    tabela = pd.DataFrame(linhas)
-
-    col_id_b = detectar_coluna(
-        df_bases, ("id_base", "codigo", "id"), obrigatoria=False
-    )
-    col_nome_b = detectar_coluna(
-        df_bases, ("nome_base", "base", "nome", "descricao"), obrigatoria=False
-    )
-    if col_id_b and col_nome_b:
-        ref_b = (
-            df_bases[[col_id_b, col_nome_b]]
-            .drop_duplicates()
-            .rename(columns={col_id_b: "id_base", col_nome_b: "nome_base"})
-        )
-        tabela = tabela.merge(ref_b, on="id_base", how="left")
-        tabela["nome_base"] = tabela["nome_base"].fillna(tabela["id_base"])
-    else:
-        tabela["nome_base"] = tabela["id_base"]
+    tabela = _enriquecer_catalogo_bases(pd.DataFrame(linhas), df_bases)
 
     tabela = tabela.sort_values(
         by=[
@@ -1303,13 +981,7 @@ def analisar_veiculos_por_string(
             continue
         v_norm = re.sub(r"\s+", " ", v_raw.lower())
 
-        strings_tokens = list(
-            dict.fromkeys(
-                t.strip()
-                for t in re.split(r"[;|,]", str(row[col_sc]))
-                if t.strip()
-            )
-        )
+        strings_tokens = _extrair_tokens_unicos(row[col_sc])
         if not strings_tokens:
             continue
 
@@ -1353,33 +1025,7 @@ def analisar_veiculos_por_string(
     if not linhas:
         return pd.DataFrame()
 
-    tabela = pd.DataFrame(linhas)
-
-    col_id_s = detectar_coluna(
-        df_strings, ("id_string", "codigo", "id"), obrigatoria=False
-    )
-    col_desc_s = detectar_coluna(
-        df_strings,
-        ("eixo", "descricao", "objetivo", "nome"),
-        obrigatoria=False,
-    )
-    if col_id_s and col_desc_s:
-        ref_s = (
-            df_strings[[col_id_s, col_desc_s]]
-            .drop_duplicates()
-            .rename(
-                columns={
-                    col_id_s: "id_string",
-                    col_desc_s: "descricao_string",
-                }
-            )
-        )
-        tabela = tabela.merge(ref_s, on="id_string", how="left")
-        tabela["descricao_string"] = tabela["descricao_string"].fillna(
-            tabela["id_string"]
-        )
-    else:
-        tabela["descricao_string"] = tabela["id_string"]
+    tabela = _enriquecer_catalogo_strings(pd.DataFrame(linhas), df_strings)
 
     tabela = tabela.sort_values(
         by=[
@@ -1438,7 +1084,11 @@ def analisar_anos_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
         for _, row in df_bruta.iterrows():
             ano_val = pd.to_numeric(row[col_ab], errors="coerce")
             b_id = str(row[col_bb]).strip()
-            if pd.notna(ano_val) and 2000 <= int(ano_val) <= 2026 and b_id:
+            if (
+                pd.notna(ano_val)
+                and ANO_MINIMO_VALIDO <= int(ano_val) <= ANO_MAXIMO_VALIDO
+                and b_id
+            ):
                 chave = (int(ano_val), b_id)
                 bruta_pares[chave] = bruta_pares.get(chave, 0) + 1
 
@@ -1447,17 +1097,13 @@ def analisar_anos_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
     for _, row in df_comp.iterrows():
         ano_val = pd.to_numeric(row[col_ac], errors="coerce")
-        if pd.isna(ano_val) or not (2000 <= int(ano_val) <= 2026):
+        if pd.isna(ano_val) or not (
+            ANO_MINIMO_VALIDO <= int(ano_val) <= ANO_MAXIMO_VALIDO
+        ):
             continue
         ano_int = int(ano_val)
 
-        bases_tokens = list(
-            dict.fromkeys(
-                t.strip()
-                for t in re.split(r"[;|,]", str(row[col_bc]))
-                if t.strip()
-            )
-        )
+        bases_tokens = _extrair_tokens_unicos(row[col_bc])
         if not bases_tokens:
             continue
 
@@ -1493,24 +1139,7 @@ def analisar_anos_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
             }
         )
 
-    tabela = pd.DataFrame(linhas)
-
-    col_id_b = detectar_coluna(
-        df_bases, ("id_base", "codigo", "id"), obrigatoria=False
-    )
-    col_nome_b = detectar_coluna(
-        df_bases, ("nome_base", "base", "nome", "descricao"), obrigatoria=False
-    )
-    if col_id_b and col_nome_b:
-        ref_b = (
-            df_bases[[col_id_b, col_nome_b]]
-            .drop_duplicates()
-            .rename(columns={col_id_b: "id_base", col_nome_b: "nome_base"})
-        )
-        tabela = tabela.merge(ref_b, on="id_base", how="left")
-        tabela["nome_base"] = tabela["nome_base"].fillna(tabela["id_base"])
-    else:
-        tabela["nome_base"] = tabela["id_base"]
+    tabela = _enriquecer_catalogo_bases(pd.DataFrame(linhas), df_bases)
 
     colunas_ordem = [
         "ano",
@@ -1566,7 +1195,11 @@ def analisar_anos_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
         for _, row in df_bruta.iterrows():
             ano_val = pd.to_numeric(row[col_ab], errors="coerce")
             s_id = str(row[col_sb]).strip()
-            if pd.notna(ano_val) and 2000 <= int(ano_val) <= 2026 and s_id:
+            if (
+                pd.notna(ano_val)
+                and ANO_MINIMO_VALIDO <= int(ano_val) <= ANO_MAXIMO_VALIDO
+                and s_id
+            ):
                 chave = (int(ano_val), s_id)
                 bruta_pares[chave] = bruta_pares.get(chave, 0) + 1
 
@@ -1575,17 +1208,13 @@ def analisar_anos_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
     for _, row in df_comp.iterrows():
         ano_val = pd.to_numeric(row[col_ac], errors="coerce")
-        if pd.isna(ano_val) or not (2000 <= int(ano_val) <= 2026):
+        if pd.isna(ano_val) or not (
+            ANO_MINIMO_VALIDO <= int(ano_val) <= ANO_MAXIMO_VALIDO
+        ):
             continue
         ano_int = int(ano_val)
 
-        strings_tokens = list(
-            dict.fromkeys(
-                t.strip()
-                for t in re.split(r"[;|,]", str(row[col_sc]))
-                if t.strip()
-            )
-        )
+        strings_tokens = _extrair_tokens_unicos(row[col_sc])
         if not strings_tokens:
             continue
 
@@ -1621,33 +1250,7 @@ def analisar_anos_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
             }
         )
 
-    tabela = pd.DataFrame(linhas)
-
-    col_id_s = detectar_coluna(
-        df_strings, ("id_string", "codigo", "id"), obrigatoria=False
-    )
-    col_desc_s = detectar_coluna(
-        df_strings,
-        ("eixo", "descricao", "objetivo", "nome"),
-        obrigatoria=False,
-    )
-    if col_id_s and col_desc_s:
-        ref_s = (
-            df_strings[[col_id_s, col_desc_s]]
-            .drop_duplicates()
-            .rename(
-                columns={
-                    col_id_s: "id_string",
-                    col_desc_s: "descricao_string",
-                }
-            )
-        )
-        tabela = tabela.merge(ref_s, on="id_string", how="left")
-        tabela["descricao_string"] = tabela["descricao_string"].fillna(
-            tabela["id_string"]
-        )
-    else:
-        tabela["descricao_string"] = tabela["id_string"]
+    tabela = _enriquecer_catalogo_strings(pd.DataFrame(linhas), df_strings)
 
     colunas_ordem = [
         "ano",
@@ -1833,20 +1436,8 @@ def analisar_strings_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
     cont_alcance: Counter[tuple[str, str]] = Counter()
 
     for _, row in df_comp.iterrows():
-        bases_tokens = list(
-            dict.fromkeys(
-                t.strip()
-                for t in re.split(r"[;|,]", str(row[col_bc]))
-                if t.strip()
-            )
-        )
-        strings_tokens = list(
-            dict.fromkeys(
-                t.strip()
-                for t in re.split(r"[;|,]", str(row[col_sc]))
-                if t.strip()
-            )
-        )
+        bases_tokens = _extrair_tokens_unicos(row[col_bc])
+        strings_tokens = _extrair_tokens_unicos(row[col_sc])
         if not bases_tokens or not strings_tokens:
             continue
 
@@ -1883,50 +1474,8 @@ def analisar_strings_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
             }
         )
 
-    tabela = pd.DataFrame(linhas)
-
-    col_id_b = detectar_coluna(
-        df_bases, ("id_base", "codigo", "id"), obrigatoria=False
-    )
-    col_nome_b = detectar_coluna(
-        df_bases, ("nome_base", "base", "nome", "descricao"), obrigatoria=False
-    )
-    if col_id_b and col_nome_b:
-        ref_b = (
-            df_bases[[col_id_b, col_nome_b]]
-            .drop_duplicates()
-            .rename(columns={col_id_b: "id_base", col_nome_b: "nome_base"})
-        )
-        tabela = tabela.merge(ref_b, on="id_base", how="left")
-        tabela["nome_base"] = tabela["nome_base"].fillna(tabela["id_base"])
-    else:
-        tabela["nome_base"] = tabela["id_base"]
-
-    col_id_s = detectar_coluna(
-        df_strings, ("id_string", "codigo", "id"), obrigatoria=False
-    )
-    col_desc_s = detectar_coluna(
-        df_strings,
-        ("eixo", "descricao", "objetivo", "nome"),
-        obrigatoria=False,
-    )
-    if col_id_s and col_desc_s:
-        ref_s = (
-            df_strings[[col_id_s, col_desc_s]]
-            .drop_duplicates()
-            .rename(
-                columns={
-                    col_id_s: "id_string",
-                    col_desc_s: "descricao_string",
-                }
-            )
-        )
-        tabela = tabela.merge(ref_s, on="id_string", how="left")
-        tabela["descricao_string"] = tabela["descricao_string"].fillna(
-            tabela["id_string"]
-        )
-    else:
-        tabela["descricao_string"] = tabela["id_string"]
+    tabela = _enriquecer_catalogo_bases(pd.DataFrame(linhas), df_bases)
+    tabela = _enriquecer_catalogo_strings(tabela, df_strings)
 
     colunas_ordem = [
         "id_base",
@@ -2011,39 +1560,7 @@ def analisar_diagnostico_qualidade_metadados(
     df_bases = dados["bases"]
     total = max(len(df_comp), 1)
 
-    nomes_bases_norm: set[str] = {
-        "ieee",
-        "ieee xplore",
-        "acm",
-        "acm digital library",
-        "scopus",
-        "web of science",
-        "wos",
-        "sciencedirect",
-        "springer",
-        "springerlink",
-        "wiley",
-        "pubmed",
-        "eric",
-        "google scholar",
-        "scholar",
-        "arxiv",
-        "semantic scholar",
-        "openalex",
-        "crossref",
-        "periodicos capes",
-        "capes",
-        "scielo",
-        "não informado",
-        "nao informado",
-        "n/a",
-        "na",
-        "unknown",
-        "desconhecido",
-        "sem veículo",
-        "sem veiculo",
-        "-",
-    }
+    nomes_bases_norm: set[str] = set(NOMES_BASES_GENERICOS)
     for col_b in ("id_base", "nome_base", "base", "nome"):
         if col_b in df_bases.columns:
             for val in df_bases[col_b].dropna():
@@ -2110,11 +1627,10 @@ def analisar_diagnostico_qualidade_metadados(
             .str.strip()
         )
         dup_mask = titulos_norm.duplicated(keep=False)
-        qtd_titulos_dup = int(dup_mask.sum())
         registrar(
             "Registros com títulos idênticos/duplicados residuais",
             "Unicidade",
-            qtd_titulos_dup,
+            int(dup_mask.sum()),
             "Alta",
         )
 
@@ -2141,7 +1657,11 @@ def analisar_diagnostico_qualidade_metadados(
 
     if col_ano:
         anos_num = pd.to_numeric(df_comp[col_ano], errors="coerce")
-        ano_invalido = anos_num.isna() | (anos_num < 2000) | (anos_num > 2026)
+        ano_invalido = (
+            anos_num.isna()
+            | (anos_num < ANO_MINIMO_VALIDO)
+            | (anos_num > ANO_MAXIMO_VALIDO)
+        )
         registrar(
             "Ano de publicação ausente ou inválido",
             "Completude",
@@ -2152,16 +1672,7 @@ def analisar_diagnostico_qualidade_metadados(
     if col_autores:
         aut_norm = df_comp[col_autores].astype(str).str.strip().str.lower()
         aut_invalido = aut_norm.isin(
-            {
-                "",
-                "et al",
-                "et al.",
-                "anon",
-                "anonymous",
-                "não informado",
-                "nao informado",
-                "n/a",
-            }
+            SENTINELAS_NULAS | {"et al", "et al.", "anon", "anonymous"}
         )
         registrar(
             "Autoria ausente ou genérica (ex.: anonymous / et al.)",
@@ -2224,7 +1735,11 @@ def analisar_diagnostico_qualidade_metadados(
         mascara_integra &= df_comp[col_titulo].astype(str).str.strip().ne("")
     if col_ano:
         anos_v = pd.to_numeric(df_comp[col_ano], errors="coerce")
-        mascara_integra &= anos_v.notna() & (anos_v >= 2000) & (anos_v <= 2026)
+        mascara_integra &= (
+            anos_v.notna()
+            & (anos_v >= ANO_MINIMO_VALIDO)
+            & (anos_v <= ANO_MAXIMO_VALIDO)
+        )
     if col_autores:
         mascara_integra &= (
             ~df_comp[col_autores]
@@ -2275,7 +1790,9 @@ def analisar_distribuicao_anual(
     total_corpus = len(df_comp)
     sem_ano = int(anos_num.isna().sum())
     anos_validos = anos_num.dropna().astype(int)
-    anos_validos = anos_validos[(anos_validos >= 2000) & (anos_validos <= 2026)]
+    anos_validos = anos_validos[
+        (anos_validos >= ANO_MINIMO_VALIDO) & (anos_validos <= ANO_MAXIMO_VALIDO)
+    ]
 
     if anos_validos.empty:
         return pd.DataFrame(), {
@@ -2339,26 +1856,12 @@ def analisar_acesso_aberto(df_comp: pd.DataFrame) -> pd.DataFrame:
     if not col_oa:
         return pd.DataFrame()
 
+    vias_oa = {"gold", "green", "hybrid", "bronze", "diamond"}
+
     def padronizar_oa(valor: str) -> str:
         v = valor.strip().lower()
-        if v in {
-            "true",
-            "sim",
-            "yes",
-            "1",
-            "open",
-            "aberto",
-            "gold",
-            "green",
-            "hybrid",
-            "bronze",
-            "diamond",
-        }:
-            return (
-                f"Acesso Aberto ({v})"
-                if v in {"gold", "green", "hybrid", "bronze", "diamond"}
-                else "Acesso Aberto"
-            )
+        if v in {"true", "sim", "yes", "1", "open", "aberto"} | vias_oa:
+            return f"Acesso Aberto ({v})" if v in vias_oa else "Acesso Aberto"
         if v in {
             "false",
             "nao",
@@ -2409,7 +1912,9 @@ def analisar_autores_recorrentes(
         df_comp, ("titulo", "title", "nome_obra"), obrigatoria=False
     )
     col_id = detectar_coluna(
-        df_comp, ("id_obra", "id_registro", "id", "doi"), obrigatoria=False
+        df_comp,
+        ("id_ref", "id_obra", "id_registro", "id", "doi"),
+        obrigatoria=False,
     )
 
     contador: Counter[str] = Counter()
@@ -2420,26 +1925,11 @@ def analisar_autores_recorrentes(
     total_ocorrencias_autoria = 0
 
     for _, row in df_comp.iterrows():
-        bruto = str(row[col_autores]).strip()
-        if not bruto:
-            continue
-
-        if ";" in bruto:
-            lista_bruta = [a.strip() for a in bruto.split(";") if a.strip()]
-        else:
-            lista_bruta = [
-                a.strip()
-                for a in re.split(
-                    r"\s+and\s+|,\s*(?=[A-ZÀ-Ú][a-zà-ú]+\s+[A-ZÀ-Ú])", bruto
-                )
-                if a.strip()
-            ]
-
-        if not lista_bruta:
+        autores_na_obra = _extrair_autores_lista(row[col_autores])
+        if not autores_na_obra:
             continue
 
         obras_com_autor += 1
-        autores_na_obra: set[str] = set()
         ano_val = (
             pd.to_numeric(row[col_ano], errors="coerce") if col_ano else pd.NA
         )
@@ -2457,20 +1947,8 @@ def analisar_autores_recorrentes(
         else:
             ref_obra = f"Registro{ano_str}"
 
-        for nome_raw in lista_bruta:
-            nome_limpo = re.sub(r"\s+", " ", nome_raw).strip(" ,.;")
-            if len(nome_limpo) < 3 or nome_limpo.lower() in {
-                "et al",
-                "et al.",
-                "anon",
-                "anonymous",
-            }:
-                continue
+        for nome_limpo in autores_na_obra:
             chave = nome_limpo.lower()
-            if chave in autores_na_obra:
-                continue
-            autores_na_obra.add(chave)
-
             contador[chave] += 1
             total_ocorrencias_autoria += 1
             mapa_nomes.setdefault(chave, Counter())[nome_limpo] += 1
@@ -2500,61 +1978,40 @@ def analisar_autores_recorrentes(
     autores_1_obra = sum(1 for qtd in contador.values() if qtd == 1)
     autores_multiplas = autores_distintos - autores_1_obra
 
-    linhas_top = []
-    for chave, freq in contador.most_common(top_n):
-        nome_oficial = mapa_nomes[chave].most_common(1)[0][0]
-        anos = anos_por_autor.get(chave, [])
-        periodo = (
-            (
-                f"{min(anos)}"
-                if len(anos) == 1 or min(anos) == max(anos)
-                else f"{min(anos)}–{max(anos)}"
-            )
-            if anos
-            else "-"
-        )
-        linhas_top.append(
-            {
-                "autor": nome_oficial,
-                "obras": freq,
-                "participacao_corpus_pct": round(
-                    (freq / total_corpus) * 100, 2
-                ),
-                "participacao_obras_validas_pct": round(
-                    (freq / max(obras_com_autor, 1)) * 100, 2
-                ),
-                "periodo_atuacao": periodo,
-            }
+    def _formatar_periodo(chave_autor: str) -> str:
+        anos = anos_por_autor.get(chave_autor, [])
+        if not anos:
+            return "-"
+        return (
+            f"{min(anos)}"
+            if len(anos) == 1 or min(anos) == max(anos)
+            else f"{min(anos)}–{max(anos)}"
         )
 
-    linhas_multiplas = []
-    for chave, freq in contador.most_common():
-        if freq < 2:
-            break
-        nome_oficial = mapa_nomes[chave].most_common(1)[0][0]
-        anos = anos_por_autor.get(chave, [])
-        periodo = (
-            (
-                f"{min(anos)}"
-                if len(anos) == 1 or min(anos) == max(anos)
-                else f"{min(anos)}–{max(anos)}"
-            )
-            if anos
-            else "-"
-        )
-        linhas_multiplas.append(
-            {
-                "autor": nome_oficial,
-                "obras": freq,
-                "participacao_corpus_pct": round(
-                    (freq / total_corpus) * 100, 2
-                ),
-                "periodo_atuacao": periodo,
-                "obras_identificadas": " | ".join(
-                    obras_por_autor.get(chave, [])
-                ),
-            }
-        )
+    linhas_top = [
+        {
+            "autor": mapa_nomes[chave].most_common(1)[0][0],
+            "obras": freq,
+            "participacao_corpus_pct": round((freq / total_corpus) * 100, 2),
+            "participacao_obras_validas_pct": round(
+                (freq / max(obras_com_autor, 1)) * 100, 2
+            ),
+            "periodo_atuacao": _formatar_periodo(chave),
+        }
+        for chave, freq in contador.most_common(top_n)
+    ]
+
+    linhas_multiplas = [
+        {
+            "autor": mapa_nomes[chave].most_common(1)[0][0],
+            "obras": freq,
+            "participacao_corpus_pct": round((freq / total_corpus) * 100, 2),
+            "periodo_atuacao": _formatar_periodo(chave),
+            "obras_identificadas": " | ".join(obras_por_autor.get(chave, [])),
+        }
+        for chave, freq in contador.most_common()
+        if freq >= 2
+    ]
 
     stats_autores: dict[str, float | int] = {
         "obras_com_autor": obras_com_autor,
@@ -2717,8 +2174,9 @@ def analisar_veiculos_publicacao(
     )
 
     if col_ano:
-        anos_num = pd.to_numeric(df_validos[col_ano], errors="coerce")
-        df_validos["_ano_num"] = anos_num
+        df_validos["_ano_num"] = pd.to_numeric(
+            df_validos[col_ano], errors="coerce"
+        )
         faixas = (
             df_validos.dropna(subset=["_ano_num"])
             .groupby("_chave_norm")["_ano_num"]
@@ -2798,13 +2256,7 @@ def analisar_tipologia_por_veiculo(
         t_of = tipo_oficial.strip().lower()
         v = veiculo.strip().lower()
 
-        if t_of and t_of not in {
-            "não informado",
-            "nao informado",
-            "n/a",
-            "unknown",
-            "-",
-        }:
+        if t_of and t_of not in SENTINELAS_NULAS:
             if any(
                 k in t_of
                 for k in (
@@ -2844,13 +2296,7 @@ def analisar_tipologia_por_veiculo(
             ):
                 return "Tese / Dissertação"
 
-        if not v or v in {
-            "não informado",
-            "nao informado",
-            "n/a",
-            "unknown",
-            "-",
-        }:
+        if not v or v in SENTINELAS_NULAS:
             return "Não identificado"
         if any(
             k in v
@@ -2937,13 +2383,7 @@ def analisar_tipologia_por_veiculo(
     for _, row in df_comp.iterrows():
         v_raw = str(row[col_veiculo]).strip()
         t_raw = str(row[col_tipo]).strip() if col_tipo else ""
-        if not t_raw or t_raw.lower() in {
-            "não informado",
-            "nao informado",
-            "n/a",
-            "unknown",
-            "-",
-        }:
+        if not t_raw or t_raw.lower() in SENTINELAS_NULAS:
             via_heuristica += 1
 
         cat = classificar_tipologia(v_raw, t_raw)
@@ -2956,16 +2396,15 @@ def analisar_tipologia_por_veiculo(
     contagem = serie.value_counts()
     total_corpus = max(len(df_comp), 1)
 
-    linhas = []
-    for cat, qtd in contagem.items():
-        linhas.append(
-            {
-                "tipologia_documental": cat,
-                "obras": int(qtd),
-                "participacao_corpus_pct": round((qtd / total_corpus) * 100, 2),
-                "veiculos_distintos": len(veiculos_por_tipo.get(cat, set())),
-            }
-        )
+    linhas = [
+        {
+            "tipologia_documental": cat,
+            "obras": int(qtd),
+            "participacao_corpus_pct": round((qtd / total_corpus) * 100, 2),
+            "veiculos_distintos": len(veiculos_por_tipo.get(cat, set())),
+        }
+        for cat, qtd in contagem.items()
+    ]
 
     stats_tipologia: dict[str, float | int] = {
         "total_obras": len(df_comp),
@@ -2978,7 +2417,9 @@ def analisar_tipologia_por_veiculo(
 
 
 def resumir_distribuicao_categorica(
-    df_comp: pd.DataFrame, candidatas: list[str] | tuple[str, ...], top_n: int = 10
+    df_comp: pd.DataFrame,
+    candidatas: list[str] | tuple[str, ...],
+    top_n: int = 10,
 ) -> pd.DataFrame:
     """Sumariza a distribuição de frequências de uma coluna categórica.
 
@@ -3057,96 +2498,25 @@ def analisar_idioma_estimado_titulos(
 
     stop_en = frozenset(
         {
-            "the",
-            "of",
-            "and",
-            "in",
-            "to",
-            "for",
-            "with",
-            "on",
-            "by",
-            "from",
-            "an",
-            "as",
-            "at",
-            "is",
-            "are",
-            "using",
-            "based",
-            "towards",
-            "toward",
-            "through",
-            "between",
-            "into",
-            "during",
-            "approach",
-            "study",
-            "analysis",
+            "the", "of", "and", "in", "to", "for", "with", "on", "by", "from",
+            "an", "as", "at", "is", "are", "using", "based", "towards",
+            "toward", "through", "between", "into", "during", "approach",
+            "study", "analysis",
         }
     )
     stop_pt = frozenset(
         {
-            "de",
-            "da",
-            "do",
-            "das",
-            "dos",
-            "em",
-            "no",
-            "na",
-            "nos",
-            "nas",
-            "um",
-            "uma",
-            "uns",
-            "umas",
-            "para",
-            "com",
-            "por",
-            "como",
-            "sobre",
-            "entre",
-            "pelo",
-            "pela",
-            "pelos",
-            "pelas",
-            "aos",
-            "às",
-            "estudo",
-            "análise",
-            "abordagem",
-            "utilizando",
-            "baseado",
-            "baseada",
+            "de", "da", "do", "das", "dos", "em", "no", "na", "nos", "nas",
+            "um", "uma", "uns", "umas", "para", "com", "por", "como", "sobre",
+            "entre", "pelo", "pela", "pelos", "pelas", "aos", "às", "estudo",
+            "análise", "abordagem", "utilizando", "baseado", "baseada",
         }
     )
     stop_es = frozenset(
         {
-            "el",
-            "la",
-            "los",
-            "las",
-            "del",
-            "al",
-            "en",
-            "con",
-            "por",
-            "para",
-            "un",
-            "una",
-            "unos",
-            "unas",
-            "sobre",
-            "entre",
-            "desde",
-            "hasta",
-            "mediante",
-            "hacia",
-            "según",
-            "estudio",
-            "análisis",
-            "enfoque",
+            "el", "la", "los", "las", "del", "al", "en", "con", "por", "para",
+            "un", "una", "unos", "unas", "sobre", "entre", "desde", "hasta",
+            "mediante", "hacia", "según", "estudio", "análisis", "enfoque",
         }
     )
 
@@ -3203,14 +2573,7 @@ def analisar_idioma_estimado_titulos(
         raw_meta = str(row[col_idioma]).strip().lower() if col_idioma else ""
         titulo_txt = str(row[col_titulo]).strip() if col_titulo else ""
 
-        if raw_meta and raw_meta not in {
-            "nan",
-            "none",
-            "null",
-            "não informado",
-            "nao informado",
-            "-",
-        }:
+        if raw_meta and raw_meta not in SENTINELAS_NULAS:
             idioma_final = mapa_iso.get(raw_meta, raw_meta.capitalize())
             cont_total[idioma_final] += 1
             cont_metadado[idioma_final] += 1
@@ -3223,19 +2586,16 @@ def analisar_idioma_estimado_titulos(
                 recuperados_via_titulo += 1
 
     total_corpus = max(len(df_comp), 1)
-    linhas = []
-    for idioma, qtd in cont_total.most_common():
-        qtd_meta = int(cont_metadado[idioma])
-        qtd_inf = int(cont_inferido_titulo[idioma])
-        linhas.append(
-            {
-                "idioma_estimado": idioma,
-                "registros_totais": int(qtd),
-                "participacao_corpus_pct": round((qtd / total_corpus) * 100, 2),
-                "via_metadado_oficial": qtd_meta,
-                "inferido_pelo_titulo": qtd_inf,
-            }
-        )
+    linhas = [
+        {
+            "idioma_estimado": idioma,
+            "registros_totais": int(qtd),
+            "participacao_corpus_pct": round((qtd / total_corpus) * 100, 2),
+            "via_metadado_oficial": int(cont_metadado[idioma]),
+            "inferido_pelo_titulo": int(cont_inferido_titulo[idioma]),
+        }
+        for idioma, qtd in cont_total.most_common()
+    ]
 
     stats_idioma_titulo: dict[str, float | int] = {
         "sem_metadado_oficial": sem_metadado_oficial,
@@ -3285,7 +2645,7 @@ def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
     """Sumariza os critérios/regras de remoção registrados no log de deduplicação.
 
     Args:
-        df_dedup: DataFrame lido de ``logs/01_deduplicacao_log.csv``.
+        df_dedup: DataFrame lido de ``01_deduplicacao_log.csv``.
 
     Returns:
         DataFrame com ocorrências e participação percentual por critério.
@@ -3294,7 +2654,7 @@ def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame()
     col_motivo = detectar_coluna(
         df_dedup,
-        ("criterio", "motivo", "metodo", "regra", "tipo_duplicata"),
+        ("regra_match", "criterio", "motivo", "metodo", "regra", "tipo_duplicata"),
         obrigatoria=False,
     )
     if not col_motivo:
@@ -3347,7 +2707,7 @@ def plotar_tipologia_por_veiculo(df_tipologia: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["obras"].max(), 1) * 1.32)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_tipologia_por_veiculo.png")
+    plt.savefig(PASTA_FIGURAS / "01_tipologia_por_veiculo.png")
     plt.close(fig)
 
 
@@ -3396,7 +2756,7 @@ def plotar_diagnostico_qualidade_metadados(df_diag: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["registros_afetados"].max(), 1) * 1.24)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_diagnostico_qualidade_metadados.png")
+    plt.savefig(PASTA_FIGURAS / "01_diagnostico_qualidade_metadados.png")
     plt.close(fig)
 
 
@@ -3435,7 +2795,7 @@ def plotar_perfil_coautoria(df_coautoria: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["obras"].max(), 1) * 1.24)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_perfil_coautoria.png")
+    plt.savefig(PASTA_FIGURAS / "01_perfil_coautoria.png")
     plt.close(fig)
 
 
@@ -3490,7 +2850,7 @@ def plotar_idioma_estimado_titulos(df_idioma_est: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["registros_totais"].max(), 1) * 1.22)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_idioma_estimado_titulos.png")
+    plt.savefig(PASTA_FIGURAS / "01_idioma_estimado_titulos.png")
     plt.close(fig)
 
 
@@ -3551,7 +2911,7 @@ def plotar_doi_url_por_base(df_doi_base: pd.DataFrame) -> None:
         )
 
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_doi_url_por_base.png")
+    plt.savefig(PASTA_FIGURAS / "01_doi_url_por_base.png")
     plt.close(fig)
 
 
@@ -3612,7 +2972,7 @@ def plotar_doi_url_por_string(df_doi_str: pd.DataFrame) -> None:
         )
 
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_doi_url_por_string.png")
+    plt.savefig(PASTA_FIGURAS / "01_doi_url_por_string.png")
     plt.close(fig)
 
 
@@ -3671,7 +3031,7 @@ def plotar_veiculos_por_base(df_veic_base: pd.DataFrame) -> None:
 
     fig.colorbar(im, ax=ax, label="Obras Únicas (Alcance)")
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_veiculos_por_base.png")
+    plt.savefig(PASTA_FIGURAS / "01_veiculos_por_base.png")
     plt.close(fig)
 
 
@@ -3730,7 +3090,7 @@ def plotar_veiculos_por_string(df_veic_str: pd.DataFrame) -> None:
 
     fig.colorbar(im, ax=ax, label="Obras Únicas (Alcance)")
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_veiculos_por_string.png")
+    plt.savefig(PASTA_FIGURAS / "01_veiculos_por_string.png")
     plt.close(fig)
 
 
@@ -3784,7 +3144,7 @@ def plotar_anos_por_base(df_ano_base: pd.DataFrame) -> None:
 
     fig.colorbar(im, ax=ax, label="Obras Únicas (Alcance)")
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_anos_por_base.png")
+    plt.savefig(PASTA_FIGURAS / "01_anos_por_base.png")
     plt.close(fig)
 
 
@@ -3840,7 +3200,7 @@ def plotar_anos_por_string(df_ano_str: pd.DataFrame) -> None:
 
     fig.colorbar(im, ax=ax, label="Obras Únicas (Alcance)")
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_anos_por_string.png")
+    plt.savefig(PASTA_FIGURAS / "01_anos_por_string.png")
     plt.close(fig)
 
 
@@ -3878,7 +3238,7 @@ def plotar_palavras_resumos(df_resumos_kw: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_top["obras_presentes"].max(), 1) * 1.24)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_top_palavras_resumos.png")
+    plt.savefig(PASTA_FIGURAS / "01_top_palavras_resumos.png")
     plt.close(fig)
 
 
@@ -3916,7 +3276,7 @@ def plotar_palavras_titulos(df_titulos_kw: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_top["obras_presentes"].max(), 1) * 1.24)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_top_palavras_titulos.png")
+    plt.savefig(PASTA_FIGURAS / "01_top_palavras_titulos.png")
     plt.close(fig)
 
 
@@ -3970,7 +3330,7 @@ def plotar_strings_por_base(df_str_base: pd.DataFrame) -> None:
 
     fig.colorbar(im, ax=ax, label="Obras Únicas (Alcance)")
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_strings_por_base.png")
+    plt.savefig(PASTA_FIGURAS / "01_strings_por_base.png")
     plt.close(fig)
 
 
@@ -4018,7 +3378,7 @@ def plotar_prisma_bases(df_bases: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["registros_brutos"].max(), 1) * 1.18)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_prisma_identificacao_bases.png")
+    plt.savefig(PASTA_FIGURAS / "01_prisma_identificacao_bases.png")
     plt.close(fig)
 
 
@@ -4063,7 +3423,7 @@ def plotar_rendimento_strings(df_strings: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["registros_brutos"].max(), 1) * 1.25)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_rendimento_strings.png")
+    plt.savefig(PASTA_FIGURAS / "01_rendimento_strings.png")
     plt.close(fig)
 
 
@@ -4101,7 +3461,7 @@ def plotar_evolucao_temporal(df_tempo: pd.DataFrame) -> None:
 
     ax.set_ylim(0, df_tempo["publicacoes"].max() * 1.22)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_evolucao_temporal.png")
+    plt.savefig(PASTA_FIGURAS / "01_evolucao_temporal.png")
     plt.close(fig)
 
 
@@ -4141,7 +3501,7 @@ def plotar_completude(df_comp_stats: pd.DataFrame) -> None:
     ax.grid(axis="y", linestyle="--", alpha=0.4)
 
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_completude_enriquecimento.png")
+    plt.savefig(PASTA_FIGURAS / "01_completude_enriquecimento.png")
     plt.close(fig)
 
 
@@ -4184,7 +3544,7 @@ def plotar_acesso_aberto(df_oa: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["registros"].max(), 1) * 1.22)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_acesso_aberto.png")
+    plt.savefig(PASTA_FIGURAS / "01_acesso_aberto.png")
     plt.close(fig)
 
 
@@ -4223,7 +3583,7 @@ def plotar_resolucao_links_doi(df_links: pd.DataFrame) -> None:
         )
 
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_resolucao_links_doi.png")
+    plt.savefig(PASTA_FIGURAS / "01_resolucao_links_doi.png")
     plt.close(fig)
 
 
@@ -4259,7 +3619,7 @@ def plotar_veiculos_publicacao(df_veiculos: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["registros"].max(), 1) * 1.22)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_top_veiculos_publicacao.png")
+    plt.savefig(PASTA_FIGURAS / "01_top_veiculos_publicacao.png")
     plt.close(fig)
 
 
@@ -4295,7 +3655,7 @@ def plotar_autores_recorrentes(df_autores: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["obras"].max(), 1) * 1.22)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_top_autores_recorrentes.png")
+    plt.savefig(PASTA_FIGURAS / "01_top_autores_recorrentes.png")
     plt.close(fig)
 
 
@@ -4314,7 +3674,7 @@ def plotar_palavras_chave(df_kw: pd.DataFrame) -> None:
     ax.set_title("Top 15 Palavras-Chave / Descritores (Família 01)")
     ax.grid(axis="x", linestyle="--", alpha=0.4)
     plt.tight_layout()
-    plt.savefig(FIG_DIR / "01_top_palavras_chave.png")
+    plt.savefig(PASTA_FIGURAS / "01_top_palavras_chave.png")
     plt.close(fig)
 
 
@@ -4357,47 +3717,7 @@ def gerar_relatorio_markdown(
     df_tipologia_veiculo: pd.DataFrame,
     stats_tipologia_veiculo: dict[str, float | int],
 ) -> None:
-    """Consolida todas as tabelas e estatísticas em ``report/analise_familia_01.md``.
-
-    Args:
-        df_bruta: Base bruta da Família 01.
-        df_comp: Base completa deduplicada e enriquecida da Família 01.
-        df_bases: Métricas PRISMA por base de busca.
-        df_strings: Métricas de rendimento por string de busca.
-        df_dedup_resumo: Resumo do log de critérios de deduplicação.
-        df_completude: Comparativo de completude pré vs. pós-enriquecimento.
-        df_oa: Distribuição por status de acesso aberto.
-        df_links: Auditoria de resolução de DOI e URLs.
-        df_tempo: Série anual de publicações.
-        stats_tempo: Estatísticas agregadas da série temporal.
-        df_idiomas: Distribuição categórica do metadado oficial de idioma.
-        df_tipos: Distribuição categórica do metadado oficial de tipo.
-        df_veiculos: Ranking dos principais veículos de publicação.
-        stats_veiculos: Métricas de concentração e dispersão de veículos.
-        df_autores: Ranking dos autores mais recorrentes.
-        stats_autores: Métricas de produtividade e transitoriedade autoral.
-        df_kw: Ranking das palavras-chave mais frequentes.
-        stats_bases: Estatísticas de sobreposição multi-base.
-        stats_strings: Estatísticas de sobreposição multi-string.
-        df_str_base: Cruzamento string × base de busca.
-        df_titulos_kw: Frequência lexical nos títulos.
-        df_resumos_kw: Frequência lexical nos resumos.
-        df_autores_multiplas: Listagem completa de autores com ≥ 2 obras.
-        df_ano_str: Cruzamento ano × string de busca.
-        df_ano_base: Cruzamento ano × base de busca.
-        df_veic_str: Cruzamento veículo × string de busca.
-        df_veic_base: Cruzamento veículo × base de busca.
-        df_doi_str: Cobertura de DOI e URL por string de busca.
-        df_doi_base: Cobertura de DOI e URL por base de busca.
-        df_idioma_est: Distribuição híbrida de idioma (metadado + heurística).
-        stats_idioma_est: Métricas de recuperação de lacunas de idioma.
-        df_coautoria: Distribuição por configuração de tamanho de equipe.
-        stats_coautoria: Média, mediana e máximo de autores por obra.
-        df_diag_qualidade: Indicadores de qualidade semântica dos metadados.
-        stats_diag_qualidade: Resumo de integridade plena do corpus.
-        df_tipologia_veiculo: Tipologia documental estimada por veículo.
-        stats_tipologia_veiculo: Estatísticas de inferência heurística de tipo.
-    """
+    """Consolida todas as tabelas e estatísticas em ``report/analise_familia_01.md``."""
     total_bruto = len(df_bruta)
     total_unico = len(df_comp)
     total_dup = total_bruto - total_unico
@@ -4721,9 +4041,7 @@ def gerar_relatorio_markdown(
         ]
     )
 
-    (REPORT_DIR / "analise_familia_01.md").write_text(
-        "".join(linhas), encoding="utf-8"
-    )
+    salvar_texto_atomico("\n".join(linhas) + "\n", PASTA_REPORT / "analise_familia_01.md")
 
 
 def main() -> None:
@@ -4776,80 +4094,31 @@ def main() -> None:
         analisar_tipologia_por_veiculo(dados["completa"])
     )
 
-    df_bases.to_csv(DATA_DIR / "resumo_01_prisma_bases.csv", index=False)
-    if not df_strings.empty:
-        df_strings.to_csv(
-            DATA_DIR / "resumo_01_rendimento_strings.csv", index=False
-        )
-    if not df_veiculos.empty:
-        df_veiculos.to_csv(
-            DATA_DIR / "resumo_01_veiculos_publicacao.csv", index=False
-        )
-    if not df_tempo.empty:
-        df_tempo.to_csv(
-            DATA_DIR / "resumo_01_distribuicao_anual.csv", index=False
-        )
-    if not df_autores.empty:
-        df_autores.to_csv(
-            DATA_DIR / "resumo_01_autores_recorrentes.csv", index=False
-        )
-    if not df_autores_multiplas.empty:
-        df_autores_multiplas.to_csv(
-            DATA_DIR / "resumo_01_autores_multiplas_obras.csv", index=False
-        )
-    if not df_str_base.empty:
-        df_str_base.to_csv(
-            DATA_DIR / "resumo_01_strings_por_base.csv", index=False
-        )
-    if not df_titulos_kw.empty:
-        df_titulos_kw.to_csv(
-            DATA_DIR / "resumo_01_palavras_titulos.csv", index=False
-        )
-    if not df_resumos_kw.empty:
-        df_resumos_kw.to_csv(
-            DATA_DIR / "resumo_01_palavras_resumos.csv", index=False
-        )
-    if not df_ano_str.empty:
-        df_ano_str.to_csv(
-            DATA_DIR / "resumo_01_anos_por_string.csv", index=False
-        )
-    if not df_ano_base.empty:
-        df_ano_base.to_csv(
-            DATA_DIR / "resumo_01_anos_por_base.csv", index=False
-        )
-    if not df_veic_str.empty:
-        df_veic_str.to_csv(
-            DATA_DIR / "resumo_01_veiculos_por_string.csv", index=False
-        )
-    if not df_veic_base.empty:
-        df_veic_base.to_csv(
-            DATA_DIR / "resumo_01_veiculos_por_base.csv", index=False
-        )
-    if not df_doi_str.empty:
-        df_doi_str.to_csv(
-            DATA_DIR / "resumo_01_doi_url_por_string.csv", index=False
-        )
-    if not df_doi_base.empty:
-        df_doi_base.to_csv(
-            DATA_DIR / "resumo_01_doi_url_por_base.csv", index=False
-        )
-    if not df_idioma_est.empty:
-        df_idioma_est.to_csv(
-            DATA_DIR / "resumo_01_idioma_estimado_titulos.csv", index=False
-        )
-    if not df_coautoria.empty:
-        df_coautoria.to_csv(
-            DATA_DIR / "resumo_01_perfil_coautoria.csv", index=False
-        )
-    if not df_diag_qualidade.empty:
-        df_diag_qualidade.to_csv(
-            DATA_DIR / "resumo_01_diagnostico_qualidade_metadados.csv",
-            index=False,
-        )
-    if not df_tipologia_veiculo.empty:
-        df_tipologia_veiculo.to_csv(
-            DATA_DIR / "resumo_01_tipologia_por_veiculo.csv", index=False
-        )
+    saidas_csv: tuple[tuple[str, pd.DataFrame], ...] = (
+        ("resumo_01_prisma_bases.csv", df_bases),
+        ("resumo_01_rendimento_strings.csv", df_strings),
+        ("resumo_01_veiculos_publicacao.csv", df_veiculos),
+        ("resumo_01_distribuicao_anual.csv", df_tempo),
+        ("resumo_01_autores_recorrentes.csv", df_autores),
+        ("resumo_01_autores_multiplas_obras.csv", df_autores_multiplas),
+        ("resumo_01_strings_por_base.csv", df_str_base),
+        ("resumo_01_palavras_titulos.csv", df_titulos_kw),
+        ("resumo_01_palavras_resumos.csv", df_resumos_kw),
+        ("resumo_01_anos_por_string.csv", df_ano_str),
+        ("resumo_01_anos_por_base.csv", df_ano_base),
+        ("resumo_01_veiculos_por_string.csv", df_veic_str),
+        ("resumo_01_veiculos_por_base.csv", df_veic_base),
+        ("resumo_01_doi_url_por_string.csv", df_doi_str),
+        ("resumo_01_doi_url_por_base.csv", df_doi_base),
+        ("resumo_01_idioma_estimado_titulos.csv", df_idioma_est),
+        ("resumo_01_perfil_coautoria.csv", df_coautoria),
+        ("resumo_01_diagnostico_qualidade_metadados.csv", df_diag_qualidade),
+        ("resumo_01_tipologia_por_veiculo.csv", df_tipologia_veiculo),
+    )
+
+    for nome_arquivo, df_saida in saidas_csv:
+        if nome_arquivo == "resumo_01_prisma_bases.csv" or not df_saida.empty:
+            salvar_csv_atomico(df_saida, PASTA_DADOS / nome_arquivo)
 
     plotar_prisma_bases(df_bases)
     plotar_rendimento_strings(df_strings)

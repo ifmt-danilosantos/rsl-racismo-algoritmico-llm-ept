@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Audita a acessibilidade HTTP e a validade de DOIs/URLs da RSL.
 
 Este módulo verifica de forma concorrente a disponibilidade dos links e
@@ -33,6 +34,8 @@ Saídas:
       de URLs/DOIs com pendências de acesso.
 """
 
+from __future__ import annotations
+
 import argparse
 from concurrent.futures import (
     ThreadPoolExecutor,
@@ -52,19 +55,20 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-DIRETORIO_RAIZ: Path = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from base import (
+    ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO,
+    ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO,
+    ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
+    ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
+    ARQUIVO_TRIAGEM_DECISAO_PADRAO,
+    DIRETORIO_RAIZ,
+    PASTA_LOGS,
+    extrair_doi_puro,
+    resolver_recurso_datapackage,
+    salvar_texto_atomico,
+)
 
-# Localiza automaticamente a pasta de utilitários
-for caminho_mod in DIRETORIO_RAIZ.rglob("normalizacao_campos.py"):
-    pasta_mod = str(caminho_mod.parent)
-    if pasta_mod not in sys.path:
-        sys.path.insert(0, pasta_mod)
-
-from normalizacao_campos import extrair_doi_puro
-
-DATAPACKAGE_PATH: Path = DIRETORIO_RAIZ / "datapackage.json"
-PASTA_DADOS: Path = DIRETORIO_RAIZ / "dados"
-PASTA_LOGS: Path = DIRETORIO_RAIZ / "logs"
 RELATORIO_LOG_MD: Path = PASTA_LOGS / "relatorio_links.md"
 
 HEADERS: dict[str, str] = {
@@ -77,13 +81,8 @@ HEADERS: dict[str, str] = {
     "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
-TIMEOUT_CONEXAO_LEITURA: tuple[int, int] = (
-    4,
-    6,
-)  # 4s para conectar, 6s para receber resposta
-TIMEOUT_GLOBAL_EXECUCAO: int = (
-    180  # Máximo de 3 minutos para toda a etapa de links
-)
+TIMEOUT_CONEXAO_LEITURA: tuple[int, int] = (4, 6)
+TIMEOUT_GLOBAL_EXECUCAO: int = 180
 MAX_WORKERS: int = 12
 _THREAD_LOCAL: threading.local = threading.local()
 
@@ -100,18 +99,28 @@ def resolver_arquivos_alvo(
     Returns:
         Tupla ``(caminho_familia_01, caminho_triagem)``.
     """
-    arq_triagem = PASTA_DADOS / "02_triagem_decisao.csv"
+    arq_triagem = resolver_recurso_datapackage(
+        "02_triagem_decisao", ARQUIVO_TRIAGEM_DECISAO_PADRAO
+    )
 
     if caminho_customizado:
         p = Path(caminho_customizado)
         return (p if p.is_absolute() else DIRETORIO_RAIZ / p), arq_triagem
 
-    # Prioriza a base única enriquecida gerada nas etapas anteriores desta execução
     candidatos_01 = (
-        PASTA_DADOS / "01_identificacao_bruta_enriquecido.csv",
-        PASTA_DADOS / "01_identificacao_unica.csv",
-        PASTA_DADOS / "01_identificacao_completa.csv",
-        PASTA_DADOS / "01_identificacao_bruta.csv",
+        resolver_recurso_datapackage(
+            "01_identificacao_bruta_enriquecido",
+            ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
+        ),
+        resolver_recurso_datapackage(
+            "01_identificacao_unica", ARQUIVO_IDENTIFICACAO_UNICA_PADRAO
+        ),
+        resolver_recurso_datapackage(
+            "01_identificacao_completa", ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO
+        ),
+        resolver_recurso_datapackage(
+            "01_identificacao_bruta", ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO
+        ),
     )
     arq_01 = next((c for c in candidatos_01 if c.exists()), candidatos_01[-1])
     return arq_01, arq_triagem
@@ -134,13 +143,9 @@ def obter_sessao_thread() -> requests.Session:
         retry = Retry(
             total=1,
             backoff_factor=0.3,
-            status_forcelist=[
-                502,
-                503,
-                504,
-            ],  # Sem 429 para não dormir em rate-limit
+            status_forcelist=[502, 503, 504],
             allowed_methods=["HEAD", "GET"],
-            respect_retry_after_header=False,  # Evita esperas gigantes de Retry-After
+            respect_retry_after_header=False,
         )
         adapter = HTTPAdapter(
             max_retries=retry, pool_connections=4, pool_maxsize=4
@@ -175,9 +180,7 @@ def verificar_doi_apis(sessao: requests.Session, doi_puro: str) -> str | None:
         pass
 
     try:
-        api_openalex = (
-            f"https://api.openalex.org/works/https://doi.org/{quote(doi_puro, safe='')}"
-        )
+        api_openalex = f"https://api.openalex.org/works/https://doi.org/{quote(doi_puro, safe='')}"
         resp = sessao.head(api_openalex, timeout=(3, 5))
         if resp.status_code == 200:
             return "OpenAlex"
@@ -296,16 +299,96 @@ def testar_url(registro: dict[str, Any]) -> dict[str, str]:
     return resultado
 
 
+def carregar_registros_alvo(
+    arq_01: Path, arq_triagem: Path, apenas_aprovados: bool = False
+) -> list[dict[str, Any]]:
+    """Carrega registros da Família 01, anexa status de triagem e aplica filtros."""
+    df = pd.read_csv(
+        arq_01, sep=",", encoding="utf-8", dtype=str, keep_default_na=False
+    ).fillna("")
+    df["id_ref"] = df["id_ref"].str.strip()
+
+    if arq_triagem.exists():
+        df_triagem = pd.read_csv(
+            arq_triagem,
+            sep=",",
+            encoding="utf-8",
+            dtype=str,
+            keep_default_na=False,
+        ).fillna("")
+        if {"id_ref", "status_triagem"}.issubset(df_triagem.columns):
+            df_triagem["id_ref"] = df_triagem["id_ref"].str.strip()
+            df = df.merge(
+                df_triagem[["id_ref", "status_triagem"]],
+                on="id_ref",
+                how="left",
+            )
+            df["status_triagem"] = df["status_triagem"].fillna("N/A")
+
+    if apenas_aprovados and "status_triagem" in df.columns:
+        df = df[df["status_triagem"].str.strip() == "Aprovado"].copy()
+        print(
+            f"Filtro ativo (--apenas-aprovados): {len(df)} registros selecionados."
+        )
+
+    return df.to_dict(orient="records")
+
+
+def executar_verificacao_concorrente(
+    registros: list[dict[str, Any]],
+) -> pd.DataFrame:
+    """Executa ``testar_url`` em paralelo respeitando o timeout global."""
+    total = len(registros)
+    print(f"Verificando {total} links com pool de {MAX_WORKERS} workers...")
+
+    resultados: list[dict[str, str]] = []
+    concluidos_ids: set[str] = set()
+    executor = ThreadPoolExecutor(max_workers=MAX_WORKERS)
+    futuros = {executor.submit(testar_url, reg): reg for reg in registros}
+
+    try:
+        for i, futuro in enumerate(
+            as_completed(futuros, timeout=TIMEOUT_GLOBAL_EXECUCAO), start=1
+        ):
+            res = futuro.result()
+            resultados.append(res)
+            concluidos_ids.add(res["id_ref"])
+            if i % 25 == 0 or i == total:
+                print(f"Progresso: {i}/{total} links verificados...")
+    except FuturesTimeoutError:
+        pendentes = [
+            reg for reg in registros if reg.get("id_ref") not in concluidos_ids
+        ]
+        print(
+            f"[AVISO] Limite global de {TIMEOUT_GLOBAL_EXECUCAO}s atingido. "
+            f"Encerrando {len(pendentes)} link(s) preso(s)..."
+        )
+        for reg in pendentes:
+            titulo = str(reg.get("titulo", ""))
+            resultados.append(
+                {
+                    "id_ref": str(reg.get("id_ref", "")),
+                    "origem_dados": str(reg.get("origem_dados", "N/A"))
+                    or "N/A",
+                    "status_triagem": str(reg.get("status_triagem", "N/A"))
+                    or "N/A",
+                    "titulo": titulo[:65]
+                    + ("..." if len(titulo) > 65 else ""),
+                    "url": str(reg.get("doi_ou_url", "")).strip(),
+                    "situacao": "TIMEOUT GLOBAL (servidor não respondeu)",
+                    "codigo_http": "—",
+                }
+            )
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+    return pd.DataFrame(resultados).sort_values(by="id_ref")
+
+
 def gerar_relatorio_markdown(
     df_res: pd.DataFrame, nome_arquivo_auditado: str
 ) -> None:
-    """Grava o relatório estruturado de verificação em ``logs/relatorio_links.md``.
-
-    Args:
-        df_res: DataFrame consolidado com o diagnóstico de cada registro.
-        nome_arquivo_auditado: Nome do arquivo CSV da Família 01 inspecionado.
-    """
-    PASTA_LOGS.mkdir(parents=True, exist_ok=True)
+    """Grava o relatório estruturado de verificação em ``logs/relatorio_links.md``."""
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
     total = len(df_res)
@@ -351,7 +434,7 @@ def gerar_relatorio_markdown(
             ]
         )
         for _, row in problemas.iterrows():
-            url_fmt = row["url"] if row["url"] else "—"
+            url_fmt = row["url"].replace("|", "\\|") if row["url"] else "—"
             linhas.append(
                 f"| `{row['id_ref']}` | {row['origem_dados']} | {row['status_triagem']} | "
                 f"{row['situacao']} | `{row['codigo_http']}` | {url_fmt} |"
@@ -367,7 +450,7 @@ def gerar_relatorio_markdown(
             ]
         )
 
-    RELATORIO_LOG_MD.write_text("".join(linhas), encoding="utf-8")
+    salvar_texto_atomico("\n".join(linhas) + "\n", RELATORIO_LOG_MD)
     print(f"[LOG] Relatório Markdown salvo em '{RELATORIO_LOG_MD}'.")
 
 
@@ -395,89 +478,22 @@ def main() -> None:
         return
 
     print(f"Lendo registros de: {arq_01.name}...")
-    df = pd.read_csv(
-        arq_01, sep=",", encoding="utf-8", dtype=str, keep_default_na=False
-    ).fillna("")
-    df["id_ref"] = df["id_ref"].str.strip()
+    registros = carregar_registros_alvo(
+        arq_01=arq_01,
+        arq_triagem=arq_triagem,
+        apenas_aprovados=args.apenas_aprovados,
+    )
 
-    if arq_triagem.exists():
-        df_triagem = pd.read_csv(
-            arq_triagem,
-            sep=",",
-            encoding="utf-8",
-            dtype=str,
-            keep_default_na=False,
-        ).fillna("")
-        if {"id_ref", "status_triagem"}.issubset(df_triagem.columns):
-            df_triagem["id_ref"] = df_triagem["id_ref"].str.strip()
-            df = df.merge(
-                df_triagem[["id_ref", "status_triagem"]],
-                on="id_ref",
-                how="left",
-            )
-            df["status_triagem"] = df["status_triagem"].fillna("N/A")
-
-    if args.apenas_aprovados and "status_triagem" in df.columns:
-        df = df[df["status_triagem"].str.strip() == "Aprovado"].copy()
-        print(
-            f"Filtro ativo (--apenas-aprovados): {len(df)} registros selecionados."
-        )
-
-    if df.empty:
+    if not registros:
         print("Nenhum registro encontrado para verificação.")
         return
 
-    registros = df.to_dict(orient="records")
-    total = len(registros)
-    print(f"Verificando {total} links com pool de {MAX_WORKERS} workers...")
-
-    resultados: list[dict[str, str]] = []
-    concluidos_ids: set[str] = set()
-    executor = ThreadPoolExecutor(max_workers=MAX_WORKERS)
-    futuros = {executor.submit(testar_url, reg): reg for reg in registros}
-
-    try:
-        for i, futuro in enumerate(
-            as_completed(futuros, timeout=TIMEOUT_GLOBAL_EXECUCAO), start=1
-        ):
-            res = futuro.result()
-            resultados.append(res)
-            concluidos_ids.add(res["id_ref"])
-            if i % 25 == 0 or i == total:
-                print(f"Progresso: {i}/{total} links verificados...")
-    except FuturesTimeoutError:
-        pendentes = [
-            reg for reg in registros if reg.get("id_ref") not in concluidos_ids
-        ]
-        print(
-            f"[AVISO] Limite global de {TIMEOUT_GLOBAL_EXECUCAO}s atingido. "
-            f"Encerrando {len(pendentes)} link(s) preso(s)..."
-        )
-        for reg in pendentes:
-            titulo = str(reg.get("titulo", ""))
-            resultados.append(
-                {
-                    "id_ref": str(reg.get("id_ref", "")),
-                    "origem_dados": str(reg.get("origem_dados", "N/A"))
-                    or "N/A",
-                    "status_triagem": str(reg.get("status_triagem", "N/A"))
-                    or "N/A",
-                    "titulo": titulo[:65]
-                    + ("..." if len(titulo) > 65 else ""),
-                    "url": str(reg.get("doi_ou_url", "")).strip(),
-                    "situacao": "TIMEOUT GLOBAL (servidor não respondeu)",
-                    "codigo_http": "—",
-                }
-            )
-    finally:
-        executor.shutdown(wait=False, cancel_futures=True)
-
-    df_res = pd.DataFrame(resultados).sort_values(by="id_ref")
+    df_res = executar_verificacao_concorrente(registros)
     gerar_relatorio_markdown(df_res, arq_01.name)
 
     ok_count = int(df_res["situacao"].str.startswith("OK").sum())
     print(
-        f"=== Auditoria de links concluída: {ok_count}/{total} válidos ==="
+        f"=== Auditoria de links concluída: {ok_count}/{len(registros)} válidos ==="
     )
 
 

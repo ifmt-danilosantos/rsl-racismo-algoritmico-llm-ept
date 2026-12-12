@@ -25,15 +25,20 @@ for file in \
     scripts/gerar_relatorio_resumo.py \
     scripts/gerar_relatorio_resumo.py \
     scripts/migrar_estrutura_dados.py \
-    scripts/normalizacao_campos.py \
     scripts/normalizar_csv.py \
     scripts/sincronizar_metadados_derivados.py \
     scripts/validar_dados.py \
     scripts/verificar_links.py \
     scripts/utilitarios/buscar_apis_abertas.py \
-    scripts/utilitarios/cache_negativo.py \
     scripts/utilitarios/gerar_relatorio_busca.py \
     scripts/utilitarios/importar_bibliografia.py \
-    scripts/utilitarios/mesclar_planilhas_busca.py; do
+    scripts/utilitarios/mesclar_planilhas_busca.py \
+    scripts/base/__init__.py \
+    scripts/base/matching_bibliografico.py \
+    scripts/base/io_datapackage.py \
+    scripts/base/constantes.py \
+    scripts/base/normalizacao_campos.py \
+    scripts/base/cache_negativo.py \
+    scripts/base/config_global.py; do
     python -m py_compile "$file"
 done

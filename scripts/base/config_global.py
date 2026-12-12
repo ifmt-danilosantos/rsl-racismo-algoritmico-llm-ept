@@ -1,0 +1,139 @@
+"""Gerenciador de configurações globais baseado em dados (``00_config_global.csv``).
+
+Carrega parâmetros operacionais e limiares metodológicos da Família 00 com
+cache em memória (padrão Singleton com invalidação opcional por carimbo de
+modificação de arquivo) e métodos de acesso tipados com fallback seguro.
+"""
+
+from __future__ import annotations
+
+import csv
+from pathlib import Path
+from threading import Lock
+from typing import ClassVar
+
+
+class ConfigGlobal:
+    """Leitor com cache em memória para ``dados/00_config_global.csv``.
+
+    A primeira chamada a qualquer método ``get_*`` carrega o arquivo CSV para
+    um dicionário interno indexado por ``cfg_key``. Chamadas subsequentes
+    respondem diretamente da memória sem I/O de disco, a menos que o arquivo
+    tenha sido modificado no sistema de arquivos ou ``recarregar()`` seja
+    invocado explicitamente.
+    """
+
+    _instancia: ClassVar[ConfigGlobal | None] = None
+    _lock: ClassVar[Lock] = Lock()
+
+    def __init__(self, caminho_csv: Path) -> None:
+        self._caminho_csv: Path = caminho_csv
+        self._cache: dict[str, str] | None = None
+        self._mtime_carregado: float | None = None
+
+    @classmethod
+    def obter_instancia(cls, caminho_csv: Path) -> ConfigGlobal:
+        """Retorna a instância compartilhada vinculada ao caminho informado."""
+        with cls._lock:
+            if (
+                cls._instancia is None
+                or cls._instancia._caminho_csv != caminho_csv
+            ):
+                cls._instancia = cls(caminho_csv)
+            return cls._instancia
+
+    def _garantir_cache(self) -> dict[str, str]:
+        """Carrega o CSV para o cache caso esteja vazio ou desatualizado."""
+        with self._lock:
+            if not self._caminho_csv.exists():
+                if self._cache is None:
+                    self._cache = {}
+                return self._cache
+
+            mtime_atual = self._caminho_csv.stat().st_mtime
+            if self._cache is not None and self._mtime_carregado == mtime_atual:
+                return self._cache
+
+            dados: dict[str, str] = {}
+            with self._caminho_csv.open(
+                mode="r", encoding="utf-8-sig", newline=""
+            ) as f:
+                leitor = csv.DictReader(f)
+                for linha in leitor:
+                    chave = str(linha.get("cfg_key", "")).strip()
+                    valor = str(linha.get("cfg_value", "")).strip()
+                    if chave:
+                        dados[chave] = valor
+
+            self._cache = dados
+            self._mtime_carregado = mtime_atual
+            return self._cache
+
+    def recarregar(self) -> None:
+        """Invalida o cache em memória e força nova leitura do disco."""
+        with self._lock:
+            self._cache = None
+            self._mtime_carregado = None
+        self._garantir_cache()
+
+    def limpar_cache(self) -> None:
+        """Esvazia o cache em memória (útil para isolamento em testes)."""
+        with self._lock:
+            self._cache = None
+            self._mtime_carregado = None
+
+    def get_str(self, chave: str, padrao: str = "") -> str:
+        """Obtém uma configuração textual ou retorna ``padrao`` se ausente."""
+        cache = self._garantir_cache()
+        valor = cache.get(chave)
+        return valor if valor not in (None, "") else padrao
+
+    def get_int(self, chave: str, padrao: int) -> int:
+        """Obtém uma configuração inteira com conversão segura."""
+        bruto = self.get_str(chave, "")
+        if not bruto:
+            return padrao
+        try:
+            return int(float(bruto))
+        except ValueError:
+            return padrao
+
+    def get_float(self, chave: str, padrao: float) -> float:
+        """Obtém uma configuração decimal (``float``) com conversão segura."""
+        bruto = self.get_str(chave, "")
+        if not bruto:
+            return padrao
+        try:
+            return float(bruto.replace(",", "."))
+        except ValueError:
+            return padrao
+
+    def get_bool(self, chave: str, padrao: bool) -> bool:
+        """Obtém uma configuração booleana (aceita ``Sim``/``Não``, ``True``/``False``, ``1``/``0``)."""
+        bruto = self.get_str(chave, "").lower()
+        if not bruto:
+            return padrao
+        if bruto in {"sim", "s", "true", "1", "yes", "y"}:
+            return True
+        if bruto in {"nao", "não", "n", "false", "0", "no"}:
+            return False
+        return padrao
+
+    def get_tuple(
+        self,
+        chave: str,
+        padrao: tuple[str, ...],
+        separador: str = "|",
+    ) -> tuple[str, ...]:
+        """Obtém uma sequência imutável de strings separadas por ``separador``."""
+        bruto = self.get_str(chave, "")
+        if not bruto:
+            return padrao
+        itens = tuple(
+            item.strip() for item in bruto.split(separador) if item.strip()
+        )
+        return itens if itens else padrao
+
+    def todas(self) -> dict[str, str]:
+        """Retorna uma cópia rasa do dicionário de configurações em cache."""
+        return dict(self._garantir_cache())
