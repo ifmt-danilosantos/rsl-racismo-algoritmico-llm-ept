@@ -15,6 +15,7 @@ for file in \
     scripts/deduplicar_corpus.py \
     scripts/deduplicar_identificacao.py \
     scripts/enriquecer_metadados.py \
-    scripts/executar_pipeline.py; do
+    scripts/executar_pipeline.py \
+    scripts/exportar_matriz_sintese.py; do
     python -m py_compile "$file"
 done
