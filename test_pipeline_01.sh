@@ -25,6 +25,7 @@ for file in \
     scripts/migrar_estrutura_dados.py \
     scripts/normalizacao_campos.py \
     scripts/normalizar_csv.py \
-    scripts/sincronizar_metadados_derivados.py; do
+    scripts/sincronizar_metadados_derivados.py \
+    scripts/validar_dados.py; do
     python -m py_compile "$file"
 done
