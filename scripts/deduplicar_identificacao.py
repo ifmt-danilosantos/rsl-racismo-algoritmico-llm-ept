@@ -7,9 +7,10 @@ inter-bases antes da etapa de triagem, mantendo rastreabilidade completa dos
 agrupamentos realizados.
 
 Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
-ResultadoEtapa``), emitindo métricas estruturadas, alertas não-bloqueantes
-(código 2), erros bloqueantes (código 1) e suporte completo a execução
-simulada (``--dry-run``) e saída JSON (``--json``).
+ResultadoEtapa``) e o sistema unificado de logging (``obter_logger``),
+emitindo métricas estruturadas, alertas não-bloqueantes (código 2), erros
+bloqueantes (código 1) e suporte completo a execução simulada (``--dry-run``)
+e saída JSON (``--json``).
 
 O fluxo algorítmico de deduplicação compreende:
     1. Blocagem eficiente por DOI normalizado e por prefixo de título sem
@@ -31,6 +32,7 @@ Saídas:
     - ``dados/01_identificacao_unica.csv`` (ou caminho via ``--saida``; omitido em ``--dry-run``)
     - ``dados/01_deduplicacao_log.csv`` (omitido em ``--dry-run``)
     - ``logs/relatorio_deduplicacao_prisma.md`` (omitido em ``--dry-run``)
+    - ``logs/pipeline.log``: Registro contínuo da execução via logger padrão.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
+import logging
 from pathlib import Path
 import re
 import sys
@@ -63,6 +66,8 @@ from base import (
     limpar_texto_bibliografico,
     normalizar_ano,
     obter_esquema_datapackage,
+    obter_logger,
+    registrar_separador_etapa,
     remover_acentos,
     resolver_recurso_datapackage,
     salvar_csv_atomico,
@@ -279,8 +284,10 @@ class UnionFind:
 def agrupar_duplicatas(
     registros: list[dict[str, str]],
     params: ParametrosDeduplicacao = ParametrosDeduplicacao(),
+    logger: logging.Logger | None = None,
 ) -> tuple[dict[int, list[int]], dict[tuple[int, int], tuple[str, float]]]:
     """Indexa registros em blocos e agrupa duplicatas transitivamente."""
+    log = logger or obter_logger("deduplicar_identificacao", familia="01")
     n = len(registros)
     uf = UnionFind(n)
     pares_detectados: dict[tuple[int, int], tuple[str, float]] = {}
@@ -304,6 +311,13 @@ def agrupar_duplicatas(
             for idx_b in range(idx_a + 1, len(grupo)):
                 candidatos_pares.add((grupo[idx_a], grupo[idx_b]))
 
+    log.debug(
+        "Blocagem concluída: %d blocos DOI, %d blocos prefixo, %d pares candidatos.",
+        len(indice_doi),
+        len(indice_prefixo),
+        len(candidatos_pares),
+    )
+
     for i, j in sorted(candidatos_pares):
         eh_dup, regra, sim = verificar_duplicata(
             registros[i], registros[j], params
@@ -323,8 +337,10 @@ def consolidar_clusters(
     registros: list[dict[str, str]],
     clusters: dict[int, list[int]],
     pares_detectados: dict[tuple[int, int], tuple[str, float]],
+    logger: logging.Logger | None = None,
 ) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     """Elege o registro canônico de cada cluster e herda metadados faltantes."""
+    log = logger or obter_logger("deduplicar_identificacao", familia="01")
     registros_unicos: list[dict[str, str]] = []
     logs_duplicatas: list[dict[str, str]] = []
 
@@ -370,14 +386,22 @@ def consolidar_clusters(
                 _limpar_str(canon.get("base_busca", "")).lower()
                 == _limpar_str(dup.get("base_busca", "")).lower()
             )
+            tipo_dup = "INTRA_BASE" if mesma_base else "INTER_BASES"
+
+            log.debug(
+                "Duplicata consolidada: %s -> %s (%s | regra=%s | sim=%.4f)",
+                dup["id_ref"],
+                canon["id_ref"],
+                tipo_dup,
+                regra_usada,
+                sim_usada,
+            )
 
             logs_duplicatas.append(
                 {
                     "id_ref_duplicado": dup["id_ref"],
                     "id_ref_canonico": canon["id_ref"],
-                    "tipo_duplicata": (
-                        "INTRA_BASE" if mesma_base else "INTER_BASES"
-                    ),
+                    "tipo_duplicata": tipo_dup,
                     "base_duplicado": _limpar_str(dup.get("base_busca", "")),
                     "base_canonico": _limpar_str(canon.get("base_busca", "")),
                     "regra_match": regra_usada,
@@ -486,6 +510,7 @@ def executar(
     criar_backup: bool = True,
 ) -> ResultadoEtapa:
     """Executa a deduplicação da identificação bruta seguindo ``EtapaPipeline``."""
+    logger = obter_logger("deduplicar_identificacao", familia="01")
     resultado = ResultadoEtapa(
         etapa="deduplicar_identificacao",
         familia="01",
@@ -497,13 +522,28 @@ def executar(
         entrada, saida
     )
 
+    registrar_separador_etapa(
+        logger,
+        "Deduplicação da Identificação Bruta (PRISMA)",
+        dry_run=dry_run,
+    )
+    logger.debug(
+        "Parâmetros ativos: sim_autor=%.2f, sim_titulo_estrito=%.2f, "
+        "tolerancia_anos=%d, prefixo=%d (min=%d)",
+        params.limiar_sim_autor,
+        params.limiar_sim_titulo_estrito,
+        params.tolerancia_anos,
+        params.tamanho_prefixo,
+        params.tamanho_minimo_prefixo,
+    )
+
     if not arq_bruto.exists():
-        resultado.registrar_erro(
-            f"Arquivo bruto de identificação não encontrado: `{arq_bruto}`."
-        )
+        msg_erro = f"Arquivo bruto de identificação não encontrado: `{arq_bruto}`."
+        resultado.registrar_erro(msg_erro)
         resultado.mensagem = (
             "Deduplicação abortada: arquivo `01_identificacao_bruta.csv` ausente."
         )
+        logger.error("%s", msg_erro)
         return resultado
 
     try:
@@ -511,21 +551,31 @@ def executar(
             arq_bruto, sep=",", encoding="utf-8", dtype=str
         ).fillna("")
     except Exception as exc:
-        resultado.registrar_erro(
+        msg_erro = (
             f"Falha ao ler `{arq_bruto.name}` (verifique UTF-8 e delimitadores): {exc}"
         )
+        resultado.registrar_erro(msg_erro)
         resultado.mensagem = (
             "Deduplicação abortada por erro de leitura na base bruta."
         )
+        logger.error("%s", msg_erro)
         return resultado
 
     if "id_ref" in df.columns:
         df["id_ref"] = df["id_ref"].str.strip()
 
+    logger.debug(
+        "Dataset bruto '%s' carregado com %d registro(s).",
+        arq_bruto.name,
+        len(df),
+    )
+
     if df.empty:
-        resultado.registrar_alerta(
+        msg_vazio = (
             f"A base `{arq_bruto.name}` está vazia (0 registros identificados)."
         )
+        resultado.registrar_alerta(msg_vazio)
+        logger.warning("%s", msg_vazio)
 
     colunas_base = list(df.columns)
     for col_extra in ("bases_encontradas", "ids_duplicados_agrupados"):
@@ -533,9 +583,11 @@ def executar(
             colunas_base.append(col_extra)
 
     registros: list[dict[str, str]] = df.to_dict(orient="records")
-    clusters, pares_detectados = agrupar_duplicatas(registros, params)
+    clusters, pares_detectados = agrupar_duplicatas(
+        registros, params, logger=logger
+    )
     registros_unicos, logs_duplicatas = consolidar_clusters(
-        registros, clusters, pares_detectados
+        registros, clusters, pares_detectados, logger=logger
     )
 
     df_unico = _alinhar_colunas_datapackage(
@@ -574,6 +626,12 @@ def executar(
         resultado.registrar_artefato(arq_unico)
         resultado.registrar_artefato(arq_log_csv)
         resultado.registrar_artefato(ARQUIVO_RELATORIO_MD)
+        logger.info(
+            "Artefatos salvos: '%s', '%s' e '%s'.",
+            arq_unico,
+            arq_log_csv,
+            ARQUIVO_RELATORIO_MD,
+        )
 
     resultado.registrar_metrica("registros_brutos", len(df))
     resultado.registrar_metrica("registros_unicos", len(df_unico))
@@ -590,6 +648,7 @@ def executar(
         f"{modo} concluída: {len(df)} brutos -> {len(df_unico)} únicos "
         f"({len(df_log)} duplicatas removidas: {qtd_inter} inter-bases, {qtd_intra} intra-base)."
     )
+    logger.info("%s", resultado.mensagem)
     return resultado
 
 

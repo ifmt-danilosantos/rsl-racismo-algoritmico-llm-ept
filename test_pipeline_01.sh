@@ -44,6 +44,7 @@ for file in \
     scripts/base/config_global.py \
     scripts/base/manifesto_execucao.py \
     scripts/base/http_client.py \
-    scripts/base/etapa_protocolo.py; do
+    scripts/base/etapa_protocolo.py \
+    scripts/base/logger.py; do
     python -m py_compile "$file"
 done

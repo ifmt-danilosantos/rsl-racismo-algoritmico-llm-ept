@@ -79,6 +79,13 @@ from .etapa_protocolo import (
     executar_cli_etapa,
     invocar_etapa_segura,
 )
+from .logger import (
+    ARQUIVO_PIPELINE_LOG,
+    configurar_modo_json,
+    inicializar_logging,
+    obter_logger,
+    registrar_separador_etapa,
+)
 
 __all__: list[str] = [
     "ARQUIVO_BLACKLIST_ENRIQUECIMENTO",
@@ -126,4 +133,16 @@ __all__: list[str] = [
     "coletar_ambiente_execucao",
     "coletar_inventario_arquivos",
     "ClienteHTTPResiliente",
+    "CodigoRetorno",
+    "EtapaPipeline",
+    "FuncaoEtapa",
+    "ResultadoEtapa",
+    "executar_cli_etapa",
+    "invocar_etapa_segura",
+    "ARQUIVO_PIPELINE_LOG",
+    "configurar_modo_json",
+    "inicializar_logging",
+    "obter_logger",
+    "registrar_separador_etapa",
+    
 ]

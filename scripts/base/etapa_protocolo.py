@@ -25,6 +25,7 @@ import traceback
 from typing import Any, Protocol, runtime_checkable
 
 from .config_global import CONFIG, ConfigGlobal
+from .logger import obter_logger
 
 
 class CodigoRetorno(IntEnum):
@@ -171,7 +172,7 @@ class FuncaoEtapa(Protocol):
         self, config: ConfigGlobal, dry_run: bool = False
     ) -> ResultadoEtapa:
         ...
-
+ 
 
 def invocar_etapa_segura(
     fn_executar: FuncaoEtapa,
@@ -198,6 +199,49 @@ def invocar_etapa_segura(
         return resultado
     except Exception as exc:
         duracao = time.perf_counter() - inicio
+        res_erro = ResultadoEtapa(
+            etapa=etapa,
+            familia=familia,
+            codigo_retorno=CodigoRetorno.ERRO_BLOQUEANTE,
+            mensagem=f"Falha não tratada ({type(exc).__name__}): {exc}",
+            dry_run=dry_run,
+            duracao_segundos=duracao,
+        )
+        res_erro.registrar_erro(f"{type(exc).__name__}: {exc}")
+        res_erro.registrar_metrica(
+            "traceback_resumido", traceback.format_exc().splitlines()[-1]
+        )
+        return res_erro
+
+def invocar_etapa_segura(
+    fn_executar: FuncaoEtapa,
+    *,
+    etapa: str,
+    familia: str = "01",
+    config: ConfigGlobal | None = None,
+    dry_run: bool = False,
+) -> ResultadoEtapa:
+    """Executa uma função ``executar`` medindo tempo e capturando falhas inesperadas.
+
+    Garante que qualquer exceção não tratada seja convertida em um
+    ResultadoEtapa`` com ``CodigoRetorno.ERRO_BLOQUEANTE (1)``, preservando
+    a rastreabilidade no relatório consolidado.
+    """
+    cfg = config if config is not None else CONFIG
+    inicio = time.perf_counter()
+
+    try:
+        resultado = fn_executar(cfg, dry_run=dry_run)
+        if resultado.duracao_segundos <= 0.0:
+            resultado.duracao_segundos = time.perf_counter() - inicio
+        resultado.dry_run = dry_run
+        return resultado
+    except Exception as exc:
+        duracao = time.perf_counter() - inicio
+        logger = obter_logger(etapa, familia=familia)
+        logger.exception(
+            "Exceção não tratada na etapa '%s' (família %s).", etapa, familia
+        )
         res_erro = ResultadoEtapa(
             etapa=etapa,
             familia=familia,

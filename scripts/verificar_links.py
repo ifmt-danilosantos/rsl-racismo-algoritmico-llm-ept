@@ -7,9 +7,10 @@ Sistemática da Literatura (protocolo PRISMA), cruzando-os com o status de
 triagem para priorizar pendências em obras aprovadas.
 
 Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
-ResultadoEtapa``), emitindo métricas estruturadas, alertas não-bloqueantes
-(código 2), erros bloqueantes (código 1) e suporte completo a execução
-simulada (``--dry-run``) e saída JSON (``--json``).
+ResultadoEtapa``) e o sistema unificado de logging (``obter_logger``),
+emitindo métricas estruturadas, alertas não-bloqueantes (código 2), erros
+bloqueantes (código 1) e suporte completo a execução simulada (``--dry-run``)
+e saída JSON (``--json``).
 
 As verificações executadas incluem:
     - Seleção automática do artefato mais atualizado e deduplicado da
@@ -37,6 +38,7 @@ Entradas:
 Saídas:
     - ``logs/relatorio_links.md``: Relatório quantitativo e lista detalhada
       de URLs/DOIs com pendências de acesso (omitido em ``--dry-run``).
+    - ``logs/pipeline.log``: Registro contínuo da execução via logger padrão.
 """
 
 from __future__ import annotations
@@ -49,6 +51,7 @@ from concurrent.futures import (
 )
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import logging
 from pathlib import Path
 import re
 import sys
@@ -76,6 +79,8 @@ from base import (
     ResultadoEtapa,
     executar_cli_etapa,
     extrair_doi_puro,
+    obter_logger,
+    registrar_separador_etapa,
     resolver_recurso_datapackage,
     salvar_texto_atomico,
 )
@@ -96,6 +101,7 @@ TIMEOUT_VERIFICACAO: int = min(8, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS)
 TIMEOUT_API_DOI: int = min(6, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS)
 TIMEOUT_GLOBAL_EXECUCAO: int = 180
 MAX_WORKERS: int = MAX_WORKERS_VERIFICACAO_LINKS
+INTERVALO_LOG_PROGRESSO: int = 25
 
 
 @dataclass(frozen=True)
@@ -206,19 +212,24 @@ def _criar_item_resultado(
 def testar_url(
     registro: dict[str, Any],
     params: ParametrosVerificacaoLinks = ParametrosVerificacaoLinks(),
+    logger: logging.Logger | None = None,
 ) -> dict[str, str]:
     """Avalia a acessibilidade HTTP ou validade via API de um registro."""
+    log = logger or obter_logger("verificar_links", familia="01")
     http = ClienteHTTPResiliente.obter_instancia()
     resultado = _criar_item_resultado(registro)
+    id_ref = resultado["id_ref"]
     url = resultado["url"]
     doi_puro = extrair_doi_puro(url)
 
     if not url or url.upper() == "N/A" or url.lower() == "nan":
         resultado["situacao"] = "VAZIO / SEM LINK"
+        log.debug("[%s] Sem URL/DOI registrado.", id_ref)
         return resultado
 
     if not url.startswith(("http://", "https://")):
         resultado["situacao"] = "FORMATO INVÁLIDO (falta http/https)"
+        log.debug("[%s] Formato de URL inválido: '%s'", id_ref, url)
         return resultado
 
     try:
@@ -293,6 +304,13 @@ def testar_url(
     except Exception as erro:
         resultado["situacao"] = f"ERRO INESPERADO ({type(erro).__name__})"
 
+    log.debug(
+        "[%s] HTTP %s | %s (%s)",
+        id_ref,
+        resultado["codigo_http"],
+        resultado["situacao"],
+        url,
+    )
     return resultado
 
 
@@ -332,22 +350,41 @@ def carregar_registros_alvo(
 def executar_verificacao_concorrente(
     registros: list[dict[str, Any]],
     params: ParametrosVerificacaoLinks = ParametrosVerificacaoLinks(),
+    logger: logging.Logger | None = None,
 ) -> tuple[pd.DataFrame, int]:
     """Executa ``testar_url`` em paralelo respeitando o timeout global."""
+    log = logger or obter_logger("verificar_links", familia="01")
     resultados: list[dict[str, str]] = []
     concluidos_ids: set[str] = set()
     timeouts_globais = 0
+    total = len(registros)
+
+    log.info(
+        "Iniciando verificação concorrente de %d link(s) (%d workers, timeout global %ds)...",
+        total,
+        params.max_workers,
+        params.timeout_global,
+    )
 
     executor = ThreadPoolExecutor(max_workers=params.max_workers)
     futuros = {
-        executor.submit(testar_url, reg, params): reg for reg in registros
+        executor.submit(testar_url, reg, params, log): reg for reg in registros
     }
 
     try:
-        for futuro in as_completed(futuros, timeout=params.timeout_global):
+        for i, futuro in enumerate(
+            as_completed(futuros, timeout=params.timeout_global), start=1
+        ):
             res = futuro.result()
             resultados.append(res)
             concluidos_ids.add(res["id_ref"])
+            if i % INTERVALO_LOG_PROGRESSO == 0 or i == total:
+                log.info(
+                    "Progresso: %d/%d links verificados (%.1f%%)...",
+                    i,
+                    total,
+                    (i / total) * 100.0,
+                )
     except FuturesTimeoutError:
         pendentes = [
             reg for reg in registros if reg.get("id_ref") not in concluidos_ids
@@ -452,6 +489,7 @@ def executar(
     apenas_aprovados: bool = False,
 ) -> ResultadoEtapa:
     """Executa a auditoria concorrente de links/DOIs seguindo ``EtapaPipeline``."""
+    logger = obter_logger("verificar_links", familia="01")
     resultado = ResultadoEtapa(
         etapa="verificar_links",
         familia="01",
@@ -461,13 +499,31 @@ def executar(
     params = ParametrosVerificacaoLinks.a_partir_config(config)
     arq_01, arq_triagem = resolver_arquivos_alvo(arquivo)
 
+    registrar_separador_etapa(
+        logger,
+        "Auditoria Concorrente de Links e DOIs",
+        dry_run=dry_run,
+    )
+    logger.debug(
+        "Parâmetros ativos: arquivo='%s', apenas_aprovados=%s, workers=%d, "
+        "timeout_http=%ds, timeout_api=%ds, timeout_global=%ds",
+        arq_01.name,
+        apenas_aprovados,
+        params.max_workers,
+        params.timeout_verificacao,
+        params.timeout_api_doi,
+        params.timeout_global,
+    )
+
     if not arq_01.exists():
-        resultado.registrar_erro(
+        msg_erro = (
             f"Arquivo da Família 01 não encontrado para auditoria de links: `{arq_01}`."
         )
+        resultado.registrar_erro(msg_erro)
         resultado.mensagem = (
             "Auditoria de links abortada: dataset de origem ausente."
         )
+        logger.error("%s", msg_erro)
         return resultado
 
     try:
@@ -477,18 +533,21 @@ def executar(
             apenas_aprovados=apenas_aprovados,
         )
     except Exception as exc:
-        resultado.registrar_erro(
+        msg_erro = (
             f"Falha ao ler `{arq_01.name}` para verificação de links: {exc}"
         )
+        resultado.registrar_erro(msg_erro)
         resultado.mensagem = (
             "Auditoria de links abortada por erro de leitura na base."
         )
+        logger.error("%s", msg_erro)
         return resultado
 
     if not registros:
-        resultado.registrar_alerta(
+        msg_vazio = (
             f"Nenhum registro selecionado em `{arq_01.name}` para verificação de links."
         )
+        resultado.registrar_alerta(msg_vazio)
         resultado.registrar_metrica("links_analisados", 0)
         resultado.registrar_metrica("links_validos", 0)
         resultado.registrar_metrica("links_com_pendencia", 0)
@@ -496,15 +555,17 @@ def executar(
         resultado.mensagem = (
             "Auditoria concluída: nenhum registro elegível para verificação."
         )
+        logger.warning("%s", msg_vazio)
         return resultado
 
     df_res, timeouts_globais = executar_verificacao_concorrente(
-        registros, params
+        registros, params, logger=logger
     )
 
     if not dry_run:
         gerar_relatorio_markdown(df_res, arq_01.name, RELATORIO_LOG_MD)
         resultado.registrar_artefato(RELATORIO_LOG_MD)
+        logger.info("Relatório de links salvo em: %s", RELATORIO_LOG_MD)
 
     ok_mask = df_res["situacao"].str.startswith("OK")
     total_ok = int(ok_mask.sum())
@@ -529,23 +590,28 @@ def executar(
     resultado.registrar_metrica("timeouts_globais", timeouts_globais)
 
     if timeouts_globais > 0:
-        resultado.registrar_alerta(
+        msg_timeout = (
             f"Limite global de {params.timeout_global}s atingido; "
             f"{timeouts_globais} link(s) ficaram pendentes por lentidão do servidor."
         )
+        resultado.registrar_alerta(msg_timeout)
+        logger.warning("%s", msg_timeout)
 
     if total_problemas > 0:
-        resultado.registrar_alerta(
+        msg_pendencia = (
             f"{total_problemas} link(s) apresentaram pendência ou falha de acesso "
             f"({aprovados_com_pendencia} em registros aprovados na triagem)."
         )
+        resultado.registrar_alerta(msg_pendencia)
         resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
+        logger.warning("%s", msg_pendencia)
 
     modo = "Simulação (dry-run)" if dry_run else "Auditoria de links"
     resultado.mensagem = (
         f"{modo} concluída ({arq_01.name}): {total_ok}/{len(registros)} válidos "
         f"({total_problemas} pendência(s), {aprovados_com_pendencia} em aprovados)."
     )
+    logger.info("%s", resultado.mensagem)
     return resultado
 
 

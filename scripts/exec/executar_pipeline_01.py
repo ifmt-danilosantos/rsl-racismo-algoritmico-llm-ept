@@ -6,9 +6,10 @@ normalização, deduplicação, enriquecimento, extração de resumos, verifica�
 de links, auditoria e análise exploratória da Família 01, protegidas por
 portões de validação (*quality gates*) antes e depois do processamento.
 
-Consume diretamente o contrato padrão ``EtapaPipeline`` (``executar(config,
-dry_run) -> ResultadoEtapa``) de cada módulo, preservando métricas estruturadas,
-artefatos gerados e a semântica uniforme de códigos de retorno:
+Consome diretamente o contrato padrão ``EtapaPipeline`` (``executar(config,
+dry_run) -> ResultadoEtapa``) de cada módulo e o sistema unificado de logging
+(``obter_logger``), preservando métricas estruturadas, artefatos gerados e a
+semântica uniforme de códigos de retorno:
     - ``0`` (`SUCESSO`): Execução concluída sem erros ou pendências.
     - ``1`` (`ERRO`): Falha bloqueante em etapa crítica ou erro de I/O.
     - ``2`` (`ALERTA_NAO_BLOQUEANTE`): Concluído com pendências/avisos
@@ -32,6 +33,7 @@ Saídas:
       de retorno, métricas e alertas de cada etapa (omitido em ``--dry-run``).
     - ``logs/manifesto_execucao.json``: Manifesto de linhagem com hashes
       SHA-256 de entrada/saída, ambiente Python e snapshot de configuração.
+    - ``logs/pipeline.log``: Registro contínuo da orquestração via logger padrão.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ import argparse
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import importlib
+import logging
 from pathlib import Path
 import sys
 import time
@@ -55,13 +58,15 @@ from base import (
     ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
     ARQUIVO_MANIFESTO_PADRAO,
     CONFIG,
+    PASTA_DADOS,
+    PASTA_LOGS,
     CodigoRetorno,
     ConfigGlobal,
     ManifestoExecucao,
-    PASTA_DADOS,
-    PASTA_LOGS,
     ResultadoEtapa,
     executar_cli_etapa,
+    obter_logger,
+    registrar_separador_etapa,
     salvar_texto_atomico,
 )
 
@@ -176,13 +181,16 @@ def invocar_etapa_modulo(
     config: ConfigGlobal,
     dry_run: bool = False,
     forcar_reconsulta: bool = False,
+    logger: logging.Logger | None = None,
 ) -> tuple[ResultadoEtapa, float, str]:
     """Importa o módulo da etapa e executa ``executar(config, dry_run)``."""
+    log = logger or obter_logger("executar_pipeline_01", familia="01")
     kwargs_efetivos = dict(spec.kwargs)
     if forcar_reconsulta and spec.aceita_forcar_reconsulta:
         kwargs_efetivos["forcar_reconsulta"] = True
 
     assinatura = _formatar_chamada(spec, kwargs_efetivos, dry_run)
+    log.debug("Invocando etapa '%s' via: %s", spec.chave, assinatura)
     inicio = time.perf_counter()
 
     try:
@@ -194,10 +202,15 @@ def invocar_etapa_modulo(
                 familia="01",
                 dry_run=dry_run,
             )
-            res_erro.registrar_erro(
-                f"Módulo `{spec.modulo}` não expõe a função padrão `executar(config, dry_run)`."
+            msg = (
+                f"Módulo `{spec.modulo}` não expõe a função padrão "
+                "`executar(config, dry_run)`."
             )
-            res_erro.mensagem = f"Contrato EtapaPipeline ausente em `{spec.script}`."
+            res_erro.registrar_erro(msg)
+            res_erro.mensagem = (
+                f"Contrato EtapaPipeline ausente em `{spec.script}`."
+            )
+            log.error("%s", msg)
             return res_erro, time.perf_counter() - inicio, assinatura
 
         res = fn_executar(config=config, dry_run=dry_run, **kwargs_efetivos)
@@ -207,10 +220,15 @@ def invocar_etapa_modulo(
                 familia="01",
                 dry_run=dry_run,
             )
-            res_erro.registrar_erro(
-                f"`{spec.modulo}.executar()` retornou `{type(res).__name__}` em vez de `ResultadoEtapa`."
+            msg = (
+                f"`{spec.modulo}.executar()` retornou `{type(res).__name__}` "
+                "em vez de `ResultadoEtapa`."
             )
-            res_erro.mensagem = "Tipo de retorno inválido no contrato EtapaPipeline."
+            res_erro.registrar_erro(msg)
+            res_erro.mensagem = (
+                "Tipo de retorno inválido no contrato EtapaPipeline."
+            )
+            log.error("%s", msg)
             return res_erro, time.perf_counter() - inicio, assinatura
 
         return res, time.perf_counter() - inicio, assinatura
@@ -221,10 +239,10 @@ def invocar_etapa_modulo(
             familia="01",
             dry_run=dry_run,
         )
-        res_exc.registrar_erro(
-            f"Exceção não tratada em `{spec.script}`: {type(exc).__name__}: {exc}"
-        )
+        msg = f"Exceção não tratada em `{spec.script}`: {type(exc).__name__}: {exc}"
+        res_exc.registrar_erro(msg)
         res_exc.mensagem = f"Falha interna ao executar `{spec.script}`."
+        log.exception("Exceção não tratada durante '%s'.", spec.script)
         return res_exc, time.perf_counter() - inicio, assinatura
 
 
@@ -289,6 +307,13 @@ def executar(
     silencioso: bool = False,
 ) -> ResultadoEtapa:
     """Executa a pipeline da Família 01 implementando ``EtapaPipeline``."""
+    nivel_console = logging.ERROR if silencioso else logging.INFO
+    logger = obter_logger(
+        "executar_pipeline_01",
+        familia="01",
+        nivel_console=nivel_console,
+    )
+
     resultado_global = ResultadoEtapa(
         etapa="executar_pipeline_01",
         familia="01",
@@ -298,16 +323,35 @@ def executar(
     chaves_disponiveis = [e.chave for e in ETAPAS_FAMILIA_01]
     chave_inicial = inicio_etapa or chaves_disponiveis[0]
     if chave_inicial not in chaves_disponiveis:
-        resultado_global.registrar_erro(
+        msg_invalida = (
             f"Chave de início inválida: `{chave_inicial}`. "
             f"Opções válidas: {', '.join(chaves_disponiveis)}."
         )
-        resultado_global.mensagem = "Orquestração abortada: etapa inicial inválida."
+        resultado_global.registrar_erro(msg_invalida)
+        resultado_global.mensagem = (
+            "Orquestração abortada: etapa inicial inválida."
+        )
+        logger.error("%s", msg_invalida)
         return resultado_global
 
     idx_inicio = chaves_disponiveis.index(chave_inicial)
     etapas_selecionadas = ETAPAS_FAMILIA_01[idx_inicio:]
     etapas_puladas = set(pular or ())
+
+    registrar_separador_etapa(
+        logger,
+        "Orquestração da Pipeline — Família 01 (RSL PRISMA)",
+        dry_run=dry_run,
+    )
+    logger.info(
+        "Parâmetros de execução: inicio_etapa='%s', etapas_selecionadas=%d, "
+        "pular=%s, offline=%s, forcar_reconsulta=%s",
+        chave_inicial,
+        len(etapas_selecionadas),
+        sorted(etapas_puladas) if etapas_puladas else "[]",
+        offline,
+        forcar_reconsulta,
+    )
 
     manifesto: ManifestoExecucao | None = None
     if not dry_run:
@@ -331,6 +375,10 @@ def executar(
                 ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO,
             ]
         )
+        logger.debug(
+            "Manifesto de execução inicializado: id='%s'.",
+            manifesto.execucao_id,
+        )
 
     linhas_relatorio: list[dict[str, str]] = []
     artefatos_acumulados: list[Path] = []
@@ -349,8 +397,7 @@ def executar(
                 else "Pulado (--pular)"
             )
             etapas_puladas_qtd += 1
-            if not silencioso:
-                print(f"[SKIP] {spec.nome} -> {motivo}")
+            logger.info("[SKIP] %s (%s) -> %s", spec.nome, spec.script, motivo)
 
             linhas_relatorio.append(
                 {
@@ -372,17 +419,18 @@ def executar(
                 )
             continue
 
-        if not silencioso:
-            prefixo = "[DRY-RUN] " if dry_run else ""
-            print(f"\n{'=' * 72}")
-            print(f"{prefixo}EXECUTANDO: {spec.nome} ({spec.script})")
-            print(f"{'=' * 72}")
+        registrar_separador_etapa(
+            logger,
+            f"{spec.nome} ({spec.script})",
+            dry_run=dry_run,
+        )
 
         res_etapa, duracao, _ = invocar_etapa_modulo(
             spec=spec,
             config=config,
             dry_run=dry_run,
             forcar_reconsulta=forcar_reconsulta,
+            logger=logger,
         )
         cod = int(res_etapa.codigo_retorno)
 
@@ -401,16 +449,36 @@ def executar(
             etapas_concluidas += 1
             status_item = "🔍 Dry-Run OK" if dry_run else "✅ OK"
             status_manifesto = "DRY_RUN" if dry_run else "CONCLUIDA"
+            logger.info(
+                "Etapa '%s' concluída (%s) em %.2fs | %s",
+                spec.chave,
+                status_manifesto,
+                duracao,
+                res_etapa.mensagem or "OK",
+            )
         elif cod == int(CodigoRetorno.ALERTA_NAO_BLOQUEANTE):
             etapas_concluidas += 1
             etapas_com_alerta += 1
             status_item = "⚠️ Alerta (Cód. 2)"
             status_manifesto = "CONCLUIDA_COM_ALERTA"
+            logger.warning(
+                "Etapa '%s' concluída com alerta (código 2) em %.2fs | %s",
+                spec.chave,
+                duracao,
+                res_etapa.mensagem or "Pendências registradas.",
+            )
         elif spec.critica:
             status_item = "❌ Falha Crítica"
             status_manifesto = "FALHA_CRITICA"
             for erro in res_etapa.erros or [res_etapa.mensagem]:
                 resultado_global.registrar_erro(f"[{spec.chave}] {erro}")
+            logger.error(
+                "Etapa crítica '%s' falhou (código %d) em %.2fs | %s",
+                spec.chave,
+                cod,
+                duracao,
+                res_etapa.mensagem or "Erro bloqueante.",
+            )
         else:
             status_item = "⚠️ Falha Não-Crítica"
             status_manifesto = "FALHA_NAO_CRITICA"
@@ -418,9 +486,13 @@ def executar(
                 resultado_global.registrar_alerta(
                     f"[{spec.chave}] Etapa não-crítica falhou: {erro}"
                 )
-
-        if not silencioso:
-            print(f"-> Status: {status_item} ({duracao:.2f}s) | {res_etapa.mensagem}")
+            logger.warning(
+                "Etapa não-crítica '%s' falhou (código %d) em %.2fs; prosseguindo | %s",
+                spec.chave,
+                cod,
+                duracao,
+                res_etapa.mensagem or "Falha isolada.",
+            )
 
         linhas_relatorio.append(
             {
@@ -444,11 +516,10 @@ def executar(
 
         if cod == int(CodigoRetorno.ERRO) and spec.critica:
             falha_bloqueante = True
-            if not silencioso:
-                print(
-                    f"\n[ABORTADO] Etapa crítica '{spec.nome}' retornou erro bloqueante (código 1). "
-                    "Pipeline interrompida para preservar integridade."
-                )
+            logger.error(
+                "Pipeline da Família 01 abortada na etapa crítica '%s' para preservar integridade dos dados.",
+                spec.nome,
+            )
             break
 
     tempo_total = time.perf_counter() - inicio_global
@@ -483,6 +554,10 @@ def executar(
             caminho_relatorio=RELATORIO_ORQUESTRADOR,
         )
         resultado_global.registrar_artefato(RELATORIO_ORQUESTRADOR)
+        logger.info(
+            "Relatório de orquestração gravado em '%s'.",
+            RELATORIO_ORQUESTRADOR,
+        )
 
         for art in artefatos_acumulados:
             resultado_global.registrar_artefato(art)
@@ -498,18 +573,36 @@ def executar(
             manifesto.registrar_saidas(saidas_manifesto)
             manifesto.finalizar_e_salvar(status_geral=status_manifesto_geral)
             resultado_global.registrar_artefato(ARQUIVO_MANIFESTO_PADRAO)
+            logger.info(
+                "Manifesto de execução salvo em '%s' (id='%s', status='%s').",
+                ARQUIVO_MANIFESTO_PADRAO,
+                manifesto.execucao_id,
+                status_manifesto_geral,
+            )
 
-    resultado_global.registrar_metrica("etapas_selecionadas", len(etapas_selecionadas))
+    resultado_global.registrar_metrica(
+        "etapas_selecionadas", len(etapas_selecionadas)
+    )
     resultado_global.registrar_metrica("etapas_concluidas", etapas_concluidas)
     resultado_global.registrar_metrica("etapas_com_alerta", etapas_com_alerta)
     resultado_global.registrar_metrica("etapas_puladas", etapas_puladas_qtd)
-    resultado_global.registrar_metrica("tempo_total_segundos", round(tempo_total, 3))
+    resultado_global.registrar_metrica(
+        "tempo_total_segundos", round(tempo_total, 3)
+    )
 
     modo = "Simulação (dry-run)" if dry_run else "Pipeline Família 01"
     resultado_global.mensagem = (
         f"{modo}: {status_geral} em {tempo_total:.2f}s "
         f"({etapas_concluidas} concluída(s), {etapas_com_alerta} com alerta, {etapas_puladas_qtd} pulada(s))."
     )
+
+    if falha_bloqueante:
+        logger.error("%s", resultado_global.mensagem)
+    elif resultado_global.avisos:
+        logger.warning("%s", resultado_global.mensagem)
+    else:
+        logger.info("%s", resultado_global.mensagem)
+
     return resultado_global
 
 

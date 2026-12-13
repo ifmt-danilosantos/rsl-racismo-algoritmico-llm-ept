@@ -7,9 +7,10 @@ Literatura (protocolo PRISMA), preenchendo lacunas em ``veiculo_publicacao``,
 abertas, aplicando validação cruzada rigorosa para evitar colisões.
 
 Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
-ResultadoEtapa``), emitindo métricas estruturadas, alertas não-bloqueantes
-(código 2), erros bloqueantes (código 1) e suporte completo a execução
-simulada (``--dry-run``) e saída JSON (``--json``).
+ResultadoEtapa``) e o sistema unificado de logging (``obter_logger``),
+emitindo métricas estruturadas, alertas não-bloqueantes (código 2), erros
+bloqueantes (código 1) e suporte completo a execução simulada (``--dry-run``)
+e saída JSON (``--json``).
 
 A ordem de resolução de metadados aplicada a cada registro incompleto é:
     1. Consulta direta por DOI na API Crossref (quando já existe DOI válido).
@@ -37,6 +38,7 @@ Entradas:
 Saídas:
     - ``dados/01_identificacao_bruta_enriquecido.csv`` (omitido em ``--dry-run``)
     - ``logs/relatorio_enriquecimento.md`` (omitido em ``--dry-run``)
+    - ``logs/pipeline.log``: Registro contínuo da execução via logger padrão.
 
 Variáveis de Ambiente / ``00_config_global.csv``:
     EMAIL_CONTATO (str, opcional): E-mail enviado no ``User-Agent`` e no
@@ -52,6 +54,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -86,6 +89,8 @@ from base import (
     normalizar_ano,
     normalizar_doi_ou_url,
     obter_esquema_datapackage,
+    obter_logger,
+    registrar_separador_etapa,
     remover_acentos,
     resolver_recurso_datapackage,
     salvar_csv_atomico,
@@ -332,8 +337,10 @@ def consultar_por_doi(
     http: ClienteHTTPResiliente,
     doi: str,
     params_cfg: ParametrosEnriquecimento = ParametrosEnriquecimento(),
+    logger: logging.Logger | None = None,
 ) -> dict[str, object] | None:
     """Recupera metadados oficiais diretamente pelo DOI na API Crossref."""
+    log = logger or obter_logger("enriquecer_metadados", familia="01")
     url = f"https://api.crossref.org/works/{doi}"
     try:
         dados = http.get_json(url, timeout=params_cfg.timeout_http)
@@ -355,7 +362,8 @@ def consultar_por_doi(
             "doi_ou_url": f"https://doi.org/{doi}",
             "ano": ano,
         }
-    except requests.RequestException:
+    except requests.RequestException as exc:
+        log.debug("Falha HTTP ao consultar DOI '%s' no Crossref: %s", doi, exc)
         return None
 
 
@@ -366,8 +374,10 @@ def consultar_openalex(
     ano_local: str = "",
     autores_local: str = "",
     params_cfg: ParametrosEnriquecimento = ParametrosEnriquecimento(),
+    logger: logging.Logger | None = None,
 ) -> dict[str, object] | None:
     """Consulta metadados bibliográficos na API OpenAlex em múltiplas etapas."""
+    log = logger or obter_logger("enriquecer_metadados", familia="01")
     url = "https://api.openalex.org/works"
     queries: list[tuple[str, str]] = []
     if sobrenome_autor:
@@ -438,7 +448,8 @@ def consultar_openalex(
                     }
             if melhor_match:
                 return melhor_match
-        except requests.RequestException:
+        except requests.RequestException as exc:
+            log.debug("Falha HTTP na consulta '%s': %s", label_fonte, exc)
             continue
 
     return None
@@ -451,8 +462,10 @@ def consultar_crossref(
     ano_local: str = "",
     autores_local: str = "",
     params_cfg: ParametrosEnriquecimento = ParametrosEnriquecimento(),
+    logger: logging.Logger | None = None,
 ) -> dict[str, object] | None:
     """Consulta metadados bibliográficos na API Crossref por título e autor."""
+    log = logger or obter_logger("enriquecer_metadados", familia="01")
     url = "https://api.crossref.org/works"
     tentativas: list[tuple[str, str, str]] = []
     if sobrenome_autor:
@@ -531,7 +544,8 @@ def consultar_crossref(
                     }
             if melhor_match:
                 return melhor_match
-        except requests.RequestException:
+        except requests.RequestException as exc:
+            log.debug("Falha HTTP na consulta '%s': %s", label_fonte, exc)
             continue
 
     return None
@@ -543,8 +557,10 @@ def consultar_semantic_scholar(
     ano_local: str = "",
     autores_local: str = "",
     params_cfg: ParametrosEnriquecimento = ParametrosEnriquecimento(),
+    logger: logging.Logger | None = None,
 ) -> dict[str, object] | None:
     """Consulta a API pública do Semantic Scholar para anais e PDFs abertos."""
+    log = logger or obter_logger("enriquecer_metadados", familia="01")
     url = "https://api.semanticscholar.org/graph/v1/paper/search"
     params: dict[str, str | int] = {
         "query": titulo,
@@ -608,7 +624,8 @@ def consultar_semantic_scholar(
                     "ano": ano_api,
                 }
         return melhor_match
-    except requests.RequestException:
+    except requests.RequestException as exc:
+        log.debug("Falha HTTP na consulta 'Semantic Scholar': %s", exc)
         return None
 
 
@@ -619,11 +636,13 @@ def consultar_core(
     ano_local: str = "",
     autores_local: str = "",
     params_cfg: ParametrosEnriquecimento = ParametrosEnriquecimento(),
+    logger: logging.Logger | None = None,
 ) -> dict[str, object] | None:
     """Consulta a API v3 do CORE para repositórios institucionais e teses."""
     if not params_cfg.core_api_key:
         return None
 
+    log = logger or obter_logger("enriquecer_metadados", familia="01")
     url = "https://api.core.ac.uk/v3/search/works"
     headers_core = {"Authorization": f"Bearer {params_cfg.core_api_key}"}
 
@@ -718,7 +737,8 @@ def consultar_core(
                     }
             if melhor_match:
                 return melhor_match
-        except requests.RequestException:
+        except requests.RequestException as exc:
+            log.debug("Falha HTTP na consulta '%s': %s", label_fonte, exc)
             continue
 
     return None
@@ -762,6 +782,7 @@ def consultar_apis_cascata(
     precisa_link: bool,
     precisa_ano: bool,
     params_cfg: ParametrosEnriquecimento = ParametrosEnriquecimento(),
+    logger: logging.Logger | None = None,
 ) -> tuple[dict[str, object] | None, list[str]]:
     """Executa consultas em cascata nas APIs acadêmicas até preencher lacunas."""
     match: dict[str, object] | None = None
@@ -780,7 +801,10 @@ def consultar_apis_cascata(
     if doi_existente:
         apis_consultadas.append("Crossref (DOI)")
         match = mesclar_match(
-            match, consultar_por_doi(http, doi_existente, params_cfg)
+            match,
+            consultar_por_doi(
+                http, doi_existente, params_cfg, logger=logger
+            ),
         )
 
     if falta_algo(match):
@@ -794,6 +818,7 @@ def consultar_apis_cascata(
                 ano_local=ano_atual,
                 autores_local=autores,
                 params_cfg=params_cfg,
+                logger=logger,
             ),
         )
 
@@ -808,6 +833,7 @@ def consultar_apis_cascata(
                 ano_local=ano_atual,
                 autores_local=autores,
                 params_cfg=params_cfg,
+                logger=logger,
             ),
         )
 
@@ -821,6 +847,7 @@ def consultar_apis_cascata(
                 ano_local=ano_atual,
                 autores_local=autores,
                 params_cfg=params_cfg,
+                logger=logger,
             ),
         )
 
@@ -835,6 +862,7 @@ def consultar_apis_cascata(
                 ano_local=ano_atual,
                 autores_local=autores,
                 params_cfg=params_cfg,
+                logger=logger,
             ),
         )
 
@@ -979,6 +1007,7 @@ def executar(
     criar_backup: bool = True,
 ) -> ResultadoEtapa:
     """Executa o enriquecimento de metadados via APIs seguindo ``EtapaPipeline``."""
+    logger = obter_logger("enriquecer_metadados", familia="01")
     resultado = ResultadoEtapa(
         etapa="enriquecer_metadados",
         familia="01",
@@ -990,13 +1019,32 @@ def executar(
         carregar_config_execucao(entrada)
     )
 
+    registrar_separador_etapa(
+        logger,
+        "Enriquecimento Automático de Metadados via APIs",
+        dry_run=dry_run,
+    )
+    logger.debug(
+        "Parâmetros ativos: entrada='%s', saida='%s', limiar_sim=%.2f, "
+        "limiar_sem_autor=%.2f, timeout=%ds, core_api=%s, forcar_reconsulta=%s",
+        arq_entrada.name,
+        arq_saida.name,
+        params_cfg.limiar_similaridade,
+        params_cfg.limiar_sem_autor,
+        params_cfg.timeout_http,
+        "ativa" if params_cfg.core_api_key else "inativa",
+        forcar_reconsulta,
+    )
+
     if not arq_entrada.exists():
-        resultado.registrar_erro(
+        msg_erro = (
             f"Base de entrada para enriquecimento não encontrada: `{arq_entrada}`."
         )
+        resultado.registrar_erro(msg_erro)
         resultado.mensagem = (
             "Enriquecimento abortado: arquivo de identificação ausente."
         )
+        logger.error("%s", msg_erro)
         return resultado
 
     try:
@@ -1004,12 +1052,12 @@ def executar(
             arq_entrada, arq_saida, colunas_saida
         )
     except Exception as exc:
-        resultado.registrar_erro(
-            f"Falha ao carregar `{arq_entrada.name}`: {exc}"
-        )
+        msg_erro = f"Falha ao carregar `{arq_entrada.name}`: {exc}"
+        resultado.registrar_erro(msg_erro)
         resultado.mensagem = (
             "Enriquecimento abortado por erro de leitura na base de entrada."
         )
+        logger.error("%s", msg_erro)
         return resultado
 
     cache_neg = CacheNegativo(
@@ -1018,6 +1066,13 @@ def executar(
     mapa_triagem = carregar_mapa_triagem(arq_triagem)
     http = ClienteHTTPResiliente.obter_instancia()
     blacklist = carregar_blacklist()
+
+    logger.debug(
+        "Base carregada (%d registros); blacklist=%d item(ns); triagem_mapeada=%d.",
+        len(df_out),
+        len(blacklist),
+        len(mapa_triagem),
+    )
 
     alteracoes: list[dict[str, str]] = []
     nao_encontrados: list[dict[str, str]] = []
@@ -1036,11 +1091,18 @@ def executar(
                     df_out[colunas_saida], arq_saida, criar_backup=False
                 )
                 cache_neg.salvar()
+                logger.debug(
+                    "Checkpoint periódico salvo após %d registro(s) consultado(s).",
+                    total_consultados,
+                )
 
             id_ref = row["id_ref"]
 
             if id_ref in blacklist:
                 ignorados_blacklist += 1
+                logger.debug(
+                    "[%s] Ignorado (Blacklist): %s", id_ref, blacklist[id_ref]
+                )
                 continue
 
             titulo = str(row["titulo"]).strip()
@@ -1071,6 +1133,11 @@ def executar(
             if not (precisa_veiculo or precisa_link or precisa_ano):
                 continue
             if "codificação corrompida" in titulo.lower() or len(titulo) < 10:
+                logger.debug(
+                    "[%s] Ignorado por título curto ou corrompido: '%s'",
+                    id_ref,
+                    titulo,
+                )
                 continue
 
             assinatura = gerar_assinatura_registro(
@@ -1085,9 +1152,24 @@ def executar(
 
             if cache_neg.deve_pular(id_ref, assinatura):
                 ignorados_cache += 1
+                logger.debug("[%s] Pulado via cache negativo.", id_ref)
                 continue
 
             total_consultados += 1
+            logger.info(
+                "[%s] Consultando metadados (%s): %s",
+                id_ref,
+                ",".join(
+                    c
+                    for c, flag in (
+                        ("veículo", precisa_veiculo),
+                        ("DOI/link", precisa_link),
+                        ("ano", precisa_ano),
+                    )
+                    if flag
+                ),
+                titulo[:70],
+            )
 
             match, apis_consultadas = consultar_apis_cascata(
                 http=http,
@@ -1100,6 +1182,7 @@ def executar(
                 precisa_link=precisa_link,
                 precisa_ano=precisa_ano,
                 params_cfg=params_cfg,
+                logger=logger,
             )
 
             enriquecido = False
@@ -1130,13 +1213,21 @@ def executar(
                 if campos_atualizados:
                     enriquecido = True
                     sim_val = float(match.get("similaridade", 0.0))
+                    detalhes_str = " ; ".join(campos_atualizados)
+                    logger.info(
+                        "[%s] Enriquecido via %s (sim=%.1f%%): %s",
+                        id_ref,
+                        match["fonte_api"],
+                        sim_val * 100.0,
+                        detalhes_str,
+                    )
                     alteracoes.append(
                         {
                             "id_ref": id_ref,
                             "status": mapa_triagem.get(id_ref, "N/A"),
                             "fonte": str(match["fonte_api"]),
                             "sim": f"{sim_val * 100:.1f}%",
-                            "detalhes": " ; ".join(campos_atualizados),
+                            "detalhes": detalhes_str,
                         }
                     )
 
@@ -1144,6 +1235,11 @@ def executar(
                 if not dry_run:
                     cache_neg.limpar_registro(id_ref)
             else:
+                logger.debug(
+                    "[%s] Nenhum novo metadado encontrado (APIs: %s).",
+                    id_ref,
+                    ", ".join(apis_consultadas),
+                )
                 if not dry_run:
                     cache_neg.registrar_falha(
                         id_ref, assinatura, motivo="sem_novos_metadados"
@@ -1181,6 +1277,9 @@ def executar(
         )
         resultado.registrar_artefato(arq_saida)
         resultado.registrar_artefato(ARQUIVO_LOG)
+        logger.info(
+            "Artefatos salvos: '%s' e '%s'.", arq_saida, ARQUIVO_LOG
+        )
 
     resultado.registrar_metrica("registros_totais", len(df_out))
     resultado.registrar_metrica("registros_consultados", total_consultados)
@@ -1190,17 +1289,20 @@ def executar(
     resultado.registrar_metrica("ignorados_blacklist", ignorados_blacklist)
 
     if nao_encontrados:
-        resultado.registrar_alerta(
+        msg_alerta = (
             f"{len(nao_encontrados)} registro(s) permanecem com metadados incompletos "
             "para revisão manual (veja `logs/relatorio_enriquecimento.md`)."
         )
+        resultado.registrar_alerta(msg_alerta)
         resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
+        logger.warning("%s", msg_alerta)
 
     modo = "Simulação (dry-run)" if dry_run else "Enriquecimento"
     resultado.mensagem = (
         f"{modo} concluído: {len(alteracoes)}/{total_consultados} registros enriquecidos "
         f"({ignorados_cache} pulados via cache negativo; {len(nao_encontrados)} pendentes)."
     )
+    logger.info("%s", resultado.mensagem)
     return resultado
 
 

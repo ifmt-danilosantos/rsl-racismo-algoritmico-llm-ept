@@ -7,9 +7,10 @@ PRISMA), verificando a conformidade das famílias de tabelas ``00`` a ``04``
 tanto antes quanto após as etapas de enriquecimento e sincronização.
 
 Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
-ResultadoEtapa``), emitindo métricas estruturadas, alertas não-bloqueantes
-(código 2), erros bloqueantes (código 1) e suporte completo a execução
-simulada (``--dry-run``) e saída JSON (``--json``).
+ResultadoEtapa``) e o sistema unificado de logging (``obter_logger``),
+emitindo métricas estruturadas, alertas não-bloqueantes (código 2), erros
+bloqueantes (código 1) e suporte completo a execução simulada (``--dry-run``)
+e saída JSON (``--json``).
 
 As verificações executadas abrangem:
     - Conformidade com o contrato FAIR declarado em ``datapackage.json``
@@ -35,6 +36,7 @@ Entradas:
 Saídas:
     - ``logs/relatorio_validacao.md``: Relatório técnico de auditoria
       gravado atomicamente em Markdown (omitido em ``--dry-run``).
+    - ``logs/pipeline.log``: Registro contínuo da execução via logger padrão.
     - Código de saída do processo: ``0`` (aprovado sem alertas), ``2``
       (aprovado com alertas não-bloqueantes) ou ``1`` (reprovado por erros
       críticos bloqueantes).
@@ -62,6 +64,8 @@ from base import (
     ResultadoEtapa,
     executar_cli_etapa,
     obter_esquema_datapackage,
+    obter_logger,
+    registrar_separador_etapa,
     resolver_recurso_datapackage,
     salvar_texto_atomico,
 )
@@ -960,6 +964,7 @@ def executar(
     pos_enriquecimento: bool = False,
 ) -> ResultadoEtapa:
     """Orquestra a auditoria de integridade do repositório PRISMA seguindo ``EtapaPipeline``."""
+    logger = obter_logger("validar_dados", familia=familia)
     resultado = ResultadoEtapa(
         etapa="validar_dados",
         familia=familia,
@@ -974,6 +979,19 @@ def executar(
     escopo = familias_ativas(familia)
     etapa_nome = (
         "Pós-Enriquecimento" if pos_enriquecimento else "Portão de Entrada"
+    )
+
+    registrar_separador_etapa(
+        logger,
+        f"Auditoria de Integridade ({etapa_nome} | Família {familia})",
+        dry_run=dry_run,
+    )
+    logger.debug(
+        "Parâmetros ativos: diretorio='%s', escopo=%s, janela_anos=%d..%d",
+        diretorio_dados,
+        sorted(escopo),
+        ano_minimo,
+        ano_maximo,
     )
 
     catalogo_obrigatorios: dict[str, tuple[str, Path]] = {
@@ -1115,6 +1133,12 @@ def executar(
             resumo_arquivos.append(
                 (caminho.name, len(df), len(df.columns), "OK")
             )
+            logger.debug(
+                "Dataset obrigatório carregado: '%s' (%d registros, %d colunas).",
+                caminho.name,
+                len(df),
+                len(df.columns),
+            )
         except Exception as exc:
             erros.append(
                 f"Falha ao ler `{caminho.name}` (verifique UTF-8 e vírgulas): {exc}"
@@ -1157,6 +1181,12 @@ def executar(
                 resumo_arquivos.append(
                     (caminho.name, len(df_der), len(df_der.columns), "OK")
                 )
+                logger.debug(
+                    "Dataset derivado carregado: '%s' (%d registros, %d colunas).",
+                    caminho.name,
+                    len(df_der),
+                    len(df_der.columns),
+                )
             except Exception as exc:
                 erros.append(f"Falha ao ler `{caminho.name}`: {exc}")
                 resumo_arquivos.append((caminho.name, 0, 0, "Erro de leitura"))
@@ -1168,10 +1198,13 @@ def executar(
                 etapa_nome, familia, resumo_arquivos, {}, {}, erros, avisos
             )
             resultado.registrar_artefato(ARQUIVO_LOG)
+            logger.info("Relatório de auditoria salvo em: %s", ARQUIVO_LOG)
         for av in avisos:
             resultado.registrar_alerta(av)
+            logger.warning("%s", av)
         for err in erros:
             resultado.registrar_erro(err)
+            logger.error("%s", err)
         resultado.registrar_metrica("datasets_auditados", len(dfs))
         resultado.registrar_metrica("erros_bloqueantes", len(erros))
         resultado.registrar_metrica("alertas_nao_bloqueantes", len(avisos))
@@ -1179,6 +1212,7 @@ def executar(
             f"Auditoria ({etapa_nome} | Família {familia}) reprovada: "
             f"{len(faltantes_obrigatorios)} arquivo(s) obrigatório(s) ausente(s) ou ilegível(is)."
         )
+        logger.error("%s", resultado.mensagem)
         return resultado
 
     # 4. Validar Família 00 (sempre presente no escopo)
@@ -1257,6 +1291,7 @@ def executar(
             avisos,
         )
         resultado.registrar_artefato(ARQUIVO_LOG)
+        logger.info("Relatório de auditoria salvo em: %s", ARQUIVO_LOG)
 
     for chave_m, valor_m in metricas_prisma.items():
         resultado.registrar_metrica(chave_m, valor_m)
@@ -1266,24 +1301,29 @@ def executar(
 
     for av in avisos:
         resultado.registrar_alerta(av)
+        logger.warning("%s", av)
     for err in erros:
         resultado.registrar_erro(err)
+        logger.error("%s", err)
 
     if erros:
         resultado.mensagem = (
             f"Auditoria ({etapa_nome} | Família {familia}) reprovada com "
             f"{len(erros)} erro(s) bloqueante(s) e {len(avisos)} alerta(s)."
         )
+        logger.error("%s", resultado.mensagem)
     elif avisos:
         resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
         resultado.mensagem = (
             f"Auditoria ({etapa_nome} | Família {familia}) aprovada com "
             f"{len(avisos)} alerta(s) não-bloqueante(s)."
         )
+        logger.warning("%s", resultado.mensagem)
     else:
         resultado.mensagem = (
             f"Auditoria ({etapa_nome} | Família {familia}) concluída sem falhas!"
         )
+        logger.info("%s", resultado.mensagem)
 
     return resultado
 
@@ -1301,13 +1341,6 @@ def validar_repositorio(
         familia=familia,
         pos_enriquecimento=pos_enriquecimento,
     )
-    if res.erros:
-        print("--- FALHAS ENCONTRADAS ---")
-        for err in res.erros:
-            print(f"[ERRO] {err}")
-    for av in res.avisos:
-        print(f"[AVISO] {av}")
-    print(res.mensagem)
     sys.exit(int(res.codigo_retorno))
 
 

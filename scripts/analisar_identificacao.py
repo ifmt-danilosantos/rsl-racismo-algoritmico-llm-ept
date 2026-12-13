@@ -7,9 +7,10 @@ recuperação, deduplicação, completude pós-enriquecimento, integridade
 semântica dos metadados e análises bibliométricas descritivas.
 
 Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
-ResultadoEtapa``), emitindo métricas estruturadas, alertas não-bloqueantes
-(código 2) e suporte completo a execução simulada (``--dry-run``) e saída
-JSON (``--json``).
+ResultadoEtapa``) e o sistema unificado de logging (``obter_logger``),
+emitindo métricas estruturadas, alertas não-bloqueantes (código 2), erros
+bloqueantes (código 1) e suporte completo a execução simulada (``--dry-run``)
+e saída JSON (``--json``).
 
 As análises realizadas contemplam:
     - Métricas PRISMA por base de busca e por string (registros brutos,
@@ -42,12 +43,14 @@ Saídas:
     - ``report/analise_familia_01.md``: Relatório técnico completo em Markdown.
     - ``dados/resumo_01_*.csv``: Até 20 tabelas estatísticas derivadas.
     - ``figuras/01_*.png``: Até 22 visualizações bibliométricas e de auditoria.
+    - ``logs/pipeline.log``: Registro contínuo da execução via logger padrão.
 """
 
 from __future__ import annotations
 
 import argparse
 from collections import Counter
+import logging
 from pathlib import Path
 import re
 import sys
@@ -69,9 +72,12 @@ from base import (
     SENTINELAS_NULAS,
     STOPWORDS_TRILINGUES,
     VEICULOS_GENERICOS,
+    CodigoRetorno,
     ConfigGlobal,
     ResultadoEtapa,
     executar_cli_etapa,
+    obter_logger,
+    registrar_separador_etapa,
     resolver_recurso_datapackage,
     salvar_csv_atomico,
     salvar_texto_atomico,
@@ -201,8 +207,11 @@ def resolver_caminhos() -> dict[str, Path]:
     }
 
 
-def carregar_dados() -> dict[str, pd.DataFrame]:
+def carregar_dados(
+    logger: logging.Logger | None = None,
+) -> dict[str, pd.DataFrame]:
     """Carrega em memória os DataFrames obrigatórios e opcionais da Família 01."""
+    log = logger or obter_logger("analisar_identificacao", familia="01")
     caminhos = resolver_caminhos()
     dados: dict[str, pd.DataFrame] = {}
 
@@ -211,12 +220,27 @@ def carregar_dados() -> dict[str, pd.DataFrame]:
         if not caminho.exists():
             raise FileNotFoundError(f"Arquivo obrigatório ausente: {caminho}")
         dados[chave] = pd.read_csv(caminho, dtype=str).fillna("")
+        log.debug(
+            "Artefato '%s' carregado de '%s' (%d linha(s)).",
+            chave,
+            caminho,
+            len(dados[chave]),
+        )
 
-    dados["dedup"] = (
-        pd.read_csv(caminhos["dedup"], dtype=str).fillna("")
-        if caminhos["dedup"].exists()
-        else pd.DataFrame()
-    )
+    if caminhos["dedup"].exists():
+        dados["dedup"] = pd.read_csv(caminhos["dedup"], dtype=str).fillna("")
+        log.debug(
+            "Log de deduplicação carregado de '%s' (%d linha(s)).",
+            caminhos["dedup"],
+            len(dados["dedup"]),
+        )
+    else:
+        dados["dedup"] = pd.DataFrame()
+        log.debug(
+            "Log de deduplicação opcional ausente em '%s'.",
+            caminhos["dedup"],
+        )
+
     return dados
 
 
@@ -3730,6 +3754,7 @@ def executar(
     dry_run: bool = False,
 ) -> ResultadoEtapa:
     """Executa a análise bibliométrica e PRISMA da Família 01 seguindo ``EtapaPipeline``."""
+    logger = obter_logger("analisar_identificacao", familia="01")
     resultado = ResultadoEtapa(
         etapa="analisar_identificacao",
         familia="01",
@@ -3741,7 +3766,41 @@ def executar(
     top_n_padrao = config.get_int("ANALISE_TOP_N_PADRAO", 15)
     top_n_lexico = config.get_int("ANALISE_TOP_N_LEXICO", 20)
 
-    dados = carregar_dados()
+    registrar_separador_etapa(
+        logger,
+        "Análise PRISMA e Perfil Bibliométrico — Família 01",
+        dry_run=dry_run,
+    )
+    logger.debug(
+        "Parâmetros ativos: ano_minimo=%d, ano_maximo=%d, top_n_padrao=%d, top_n_lexico=%d",
+        ano_minimo,
+        ano_maximo,
+        top_n_padrao,
+        top_n_lexico,
+    )
+
+    try:
+        dados = carregar_dados(logger=logger)
+    except FileNotFoundError as exc:
+        msg_erro = str(exc)
+        resultado.registrar_erro(msg_erro)
+        resultado.mensagem = (
+            "Análise da Família 01 abortada: artefato obrigatório ausente."
+        )
+        logger.error("%s", msg_erro)
+        return resultado
+    except Exception as exc:
+        msg_erro = f"Falha ao carregar bases da Família 01: {exc}"
+        resultado.registrar_erro(msg_erro)
+        resultado.mensagem = (
+            "Análise da Família 01 abortada por erro de leitura."
+        )
+        logger.error("%s", msg_erro)
+        return resultado
+
+    logger.info(
+        "Calculando indicadores PRISMA, qualidade de metadados e perfil bibliométrico..."
+    )
 
     df_bases, stats_bases = calcular_metricas_bases(dados)
     df_strings, stats_strings = calcular_rendimento_strings(dados)
@@ -3835,15 +3894,19 @@ def executar(
         stats_diag_qualidade.get("obras_com_alguma_pendencia", 0)
     )
     if pendencias_qualidade > 0:
-        resultado.registrar_alerta(
+        msg_qual = (
             f"{pendencias_qualidade} registro(s) apresentam alguma pendência de metadados na auditoria de qualidade."
         )
+        resultado.registrar_alerta(msg_qual)
+        logger.warning("%s", msg_qual)
 
     sem_ano = int(stats_tempo.get("sem_ano", 0))
     if sem_ano > 0:
-        resultado.registrar_alerta(
+        msg_ano = (
             f"{sem_ano} registro(s) estão sem ano válido no intervalo {ano_minimo}–{ano_maximo}."
         )
+        resultado.registrar_alerta(msg_ano)
+        logger.warning("%s", msg_ano)
 
     saidas_csv: tuple[tuple[str, pd.DataFrame], ...] = (
         ("resumo_01_prisma_bases.csv", df_bases),
@@ -3885,6 +3948,7 @@ def executar(
             f"Simulação (dry-run) concluída: {total_unico} registros únicos analisados "
             f"({len(csvs_ativos)} tabelas CSV previstas)."
         )
+        logger.info("%s", resultado.mensagem)
         return resultado
 
     PASTA_REPORT.mkdir(parents=True, exist_ok=True)
@@ -3894,6 +3958,17 @@ def executar(
         destino_csv = PASTA_DADOS / nome_arquivo
         salvar_csv_atomico(df_saida, destino_csv, criar_backup=False)
         resultado.registrar_artefato(destino_csv)
+        logger.debug(
+            "Tabela CSV salva: '%s' (%d linha(s)).",
+            destino_csv,
+            len(df_saida),
+        )
+
+    logger.info(
+        "Exportadas %d tabela(s) analítica(s) em '%s'.",
+        len(csvs_ativos),
+        PASTA_DADOS,
+    )
 
     antes_figuras = set(PASTA_FIGURAS.glob("01_*.png"))
 
@@ -3923,9 +3998,14 @@ def executar(
     depois_figuras = sorted(PASTA_FIGURAS.glob("01_*.png"))
     for fig_path in depois_figuras:
         resultado.registrar_artefato(fig_path)
+    novas_figuras = len(set(depois_figuras) - antes_figuras)
     resultado.registrar_metrica("figuras_geradas", len(depois_figuras))
-    resultado.registrar_metrica(
-        "novas_figuras_criadas", len(set(depois_figuras) - antes_figuras)
+    resultado.registrar_metrica("novas_figuras_criadas", novas_figuras)
+    logger.info(
+        "Visualizações atualizadas em '%s': %d figura(s) ativa(s) (%d nova(s)).",
+        PASTA_FIGURAS,
+        len(depois_figuras),
+        novas_figuras,
     )
 
     gerar_relatorio_markdown(
@@ -3969,12 +4049,17 @@ def executar(
         caminho_saida=caminho_relatorio,
     )
     resultado.registrar_artefato(caminho_relatorio)
+    logger.info("Relatório Markdown consolidado salvo em '%s'.", caminho_relatorio)
+
+    if resultado.avisos:
+        resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
 
     resultado.mensagem = (
         f"Análise da Família 01 concluída ({total_unico} registros únicos, "
         f"{len(csvs_ativos)} tabelas CSV, {len(depois_figuras)} figuras): "
         f"report/analise_familia_01.md"
     )
+    logger.info("%s", resultado.mensagem)
     return resultado
 
 

@@ -7,9 +7,10 @@ em que o resumo extraído por APIs ou scraping pertence a outro documento
 (como apresentações de coletâneas, expedientes editoriais ou homônimos).
 
 Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
-ResultadoEtapa``), emitindo métricas estruturadas, alertas não-bloqueantes
-(código 2), erros bloqueantes (código 1) e suporte completo a execução
-simulada (``--dry-run``) e saída JSON (``--json``).
+ResultadoEtapa``) e o sistema unificado de logging (``obter_logger``),
+emitindo métricas estruturadas, alertas não-bloqueantes (código 2), erros
+bloqueantes (código 1) e suporte completo a execução simulada (``--dry-run``)
+e saída JSON (``--json``).
 
 As verificações realizadas incluem:
     1. Detecção de padrões textuais genéricos (dossiês, anais, expedientes).
@@ -27,6 +28,7 @@ Entradas:
 
 Saídas:
     - ``logs/relatorio_falsos_positivos.md`` (omitido em ``--dry-run``)
+    - ``logs/pipeline.log``: Registro contínuo da execução via logger padrão.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ import argparse
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
+import logging
 from pathlib import Path
 import re
 import sys
@@ -54,6 +57,8 @@ from base import (
     ResultadoEtapa,
     executar_cli_etapa,
     limpar_texto_bibliografico,
+    obter_logger,
+    registrar_separador_etapa,
     remover_acentos,
     resolver_recurso_datapackage,
     salvar_texto_atomico,
@@ -308,8 +313,10 @@ def auditar_registros(
     blacklist_atual: dict[str, str],
     limiar: float = LIMIAR_COMPATIBILIDADE_PADRAO,
     min_chars_resumo: int = 100,
+    logger: logging.Logger | None = None,
 ) -> tuple[int, list[dict[str, object]], list[dict[str, object]]]:
     """Avalia todos os registros com resumo e classifica candidatos suspeitos."""
+    log = logger or obter_logger("auditar_falsos_positivos", familia="01")
     suspeitos: list[dict[str, object]] = []
     total_com_resumo = 0
 
@@ -336,15 +343,28 @@ def auditar_registros(
         )
 
         if score < limiar or alerta:
+            na_blacklist = id_ref in blacklist_atual
+            bilingue = "bilíngue" in alerta.lower()
+            diagnostico = alerta or "Sobreposição abaixo do limiar"
+
+            log.debug(
+                "[%s] Sinalizado (status=%s, blacklist=%s, compat=%.0f%%): %s",
+                id_ref,
+                status,
+                "sim" if na_blacklist else "não",
+                score * 100.0,
+                diagnostico,
+            )
+
             suspeitos.append(
                 {
                     "id_ref": id_ref,
                     "status": status,
                     "prioridade": 0 if status == "Aprovado" else 1,
-                    "na_blacklist": id_ref in blacklist_atual,
-                    "bilingue": "bilíngue" in alerta.lower(),
+                    "na_blacklist": na_blacklist,
+                    "bilingue": bilingue,
                     "score": score,
-                    "alerta": alerta or "Sobreposição abaixo do limiar",
+                    "alerta": diagnostico,
                     "titulo": limpar_md(titulo, 120),
                     "resumo_inicio": limpar_md(resumo, 180),
                     "ausentes": ", ".join(ausentes[:6]) if ausentes else "-",
@@ -464,6 +484,7 @@ def executar(
     limiar: float | None = None,
 ) -> ResultadoEtapa:
     """Executa a auditoria de falsos positivos seguindo ``EtapaPipeline``."""
+    logger = obter_logger("auditar_falsos_positivos", familia="01")
     resultado = ResultadoEtapa(
         etapa="auditar_falsos_positivos",
         familia="01",
@@ -473,13 +494,28 @@ def executar(
     params = ParametrosAuditoriaFP.a_partir_config(config, limiar)
     arq_entrada, arq_triagem = resolver_caminhos(entrada)
 
+    registrar_separador_etapa(
+        logger,
+        "Auditoria de Falsos Positivos (Título × Resumo)",
+        dry_run=dry_run,
+    )
+    logger.debug(
+        "Parâmetros ativos: entrada='%s', triagem='%s', limiar_compat=%.2f, min_chars=%d",
+        arq_entrada.name,
+        arq_triagem.name,
+        params.limiar_compatibilidade,
+        params.min_chars_resumo,
+    )
+
     if not arq_entrada.exists():
-        resultado.registrar_erro(
+        msg_erro = (
             f"Base de identificação completa não encontrada: `{arq_entrada}`."
         )
+        resultado.registrar_erro(msg_erro)
         resultado.mensagem = (
             "Auditoria de falsos positivos abortada: arquivo de origem ausente."
         )
+        logger.error("%s", msg_erro)
         return resultado
 
     try:
@@ -487,16 +523,23 @@ def executar(
             arq_entrada, sep=",", encoding="utf-8", dtype=str
         ).fillna("")
     except Exception as exc:
-        resultado.registrar_erro(
-            f"Falha ao ler `{arq_entrada.name}`: {exc}"
-        )
+        msg_erro = f"Falha ao ler `{arq_entrada.name}`: {exc}"
+        resultado.registrar_erro(msg_erro)
         resultado.mensagem = (
             "Auditoria de falsos positivos abortada por erro de leitura na base."
         )
+        logger.error("%s", msg_erro)
         return resultado
 
     mapa_triagem = carregar_mapa_triagem(arq_triagem)
     blacklist_atual = carregar_blacklist()
+
+    logger.debug(
+        "Base carregada (%d obras); triagem_mapeada=%d; blacklist_atual=%d.",
+        len(df),
+        len(mapa_triagem),
+        len(blacklist_atual),
+    )
 
     total_com_resumo, suspeitos, novos_suspeitos = auditar_registros(
         df=df,
@@ -504,6 +547,15 @@ def executar(
         blacklist_atual=blacklist_atual,
         limiar=params.limiar_compatibilidade,
         min_chars_resumo=params.min_chars_resumo,
+        logger=logger,
+    )
+
+    logger.info(
+        "Varredura lexical concluída: %d obra(s) com resumo avaliada(s), "
+        "%d sinalizada(s) (%d novo(s) candidato(s) para blacklist).",
+        total_com_resumo,
+        len(suspeitos),
+        len(novos_suspeitos),
     )
 
     if not dry_run:
@@ -518,6 +570,7 @@ def executar(
         )
         salvar_texto_atomico(conteudo_md, ARQUIVO_RELATORIO)
         resultado.registrar_artefato(ARQUIVO_RELATORIO)
+        logger.info("Relatório de falsos positivos salvo em: %s", ARQUIVO_RELATORIO)
 
     aprovados_suspeitos = sum(
         1 for item in suspeitos if item.get("status") == "Aprovado"
@@ -540,18 +593,21 @@ def executar(
     )
 
     if novos_suspeitos or aprovados_suspeitos > 0:
-        resultado.registrar_alerta(
+        msg_alerta = (
             f"{len(novos_suspeitos)} novo(s) candidato(s) crítico(s) para blacklist e "
             f"{aprovados_suspeitos} obra(s) aprovada(s) com resumo suspeito "
             "(veja `logs/relatorio_falsos_positivos.md`)."
         )
+        resultado.registrar_alerta(msg_alerta)
         resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
+        logger.warning("%s", msg_alerta)
 
     modo = "Simulação (dry-run)" if dry_run else "Auditoria de falsos positivos"
     resultado.mensagem = (
         f"{modo} concluída ({arq_entrada.name}): {len(suspeitos)} sinalizado(s) "
         f"em {total_com_resumo} obra(s) com resumo ({len(novos_suspeitos)} recomendado(s) para blacklist)."
     )
+    logger.info("%s", resultado.mensagem)
     return resultado
 
 

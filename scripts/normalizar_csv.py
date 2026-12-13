@@ -7,9 +7,10 @@ todas as tabelas CSV do pipeline da Revisão Sistemática da Literatura
 ``datapackage.json`` (padrão Frictionless Data).
 
 Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
-ResultadoEtapa``), emitindo métricas estruturadas, alertas não-bloqueantes
-(código 2), erros bloqueantes (código 1) e suporte completo a execução
-simulada (``--dry-run``) e saída JSON (``--json``).
+ResultadoEtapa``) e o sistema unificado de logging (``obter_logger``),
+emitindo métricas estruturadas, alertas não-bloqueantes (código 2), erros
+bloqueantes (código 1) e suporte completo a execução simulada (``--dry-run``)
+e saída JSON (``--json``).
 
 As operações aplicadas sobre cada tabela incluem:
     1. Leitura resiliente com detecção automática de separador e tentativa
@@ -37,12 +38,14 @@ Saídas:
       (omitido em ``--dry-run``).
     - ``logs/relatorio_normalizacao.md``: Resumo técnico da execução
       (omitido em ``--dry-run``).
+    - ``logs/pipeline.log``: Registro contínuo da execução via logger padrão.
 """
 
 from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import logging
 from pathlib import Path
 import re
 import sys
@@ -63,6 +66,8 @@ from base import (
     normalizar_ano,
     normalizar_doi_ou_url,
     obter_esquema_datapackage,
+    obter_logger,
+    registrar_separador_etapa,
     resolver_recurso_datapackage,
     salvar_csv_atomico,
     salvar_texto_atomico,
@@ -363,12 +368,15 @@ def normalizar_arquivo(
     ano_maximo: int = ANO_MAXIMO_PADRAO,
     dry_run: bool = False,
     criar_backup: bool = True,
+    logger: logging.Logger | None = None,
 ) -> dict[str, Any]:
     """Executa o pipeline completo de normalização sobre um arquivo CSV."""
+    log = logger or obter_logger("normalizar_csv")
     caminho = resolver_recurso_datapackage(
         Path(nome_arquivo).stem, PASTA_DADOS / nome_arquivo
     )
     if not caminho.exists():
+        log.debug("Dataset não localizado em '%s'; pulando.", caminho)
         return {
             "arquivo": f"dados/{nome_arquivo}",
             "caminho": caminho,
@@ -411,11 +419,13 @@ def normalizar_arquivo(
     linhas_vazias_removidas = antes_limpeza - len(df)
 
     # 4. Garante colunas declaradas no datapackage.json (preenchendo com "" se ausentes)
+    colunas_adicionadas: list[str] = []
     if nome_arquivo in schemas_dp:
         colunas_esperadas = schemas_dp[nome_arquivo]
         for col_esp in colunas_esperadas:
             if col_esp not in df.columns:
                 df[col_esp] = ""
+                colunas_adicionadas.append(col_esp)
         extras = [c for c in df.columns if c not in colunas_esperadas]
         df = df[colunas_esperadas + extras]
 
@@ -444,6 +454,17 @@ def normalizar_arquivo(
         )
 
     anos_fora = _detectar_anos_fora_janela(df, ano_minimo, ano_maximo)
+
+    log.debug(
+        "Processado '%s': encoding=%s, registros=%d, vazias_removidas=%d, "
+        "dois_corrigidos=%d, colunas_adicionadas=%s",
+        nome_arquivo,
+        enc_origem,
+        len(df),
+        linhas_vazias_removidas,
+        dois_corrigidos,
+        colunas_adicionadas or "nenhuma",
+    )
 
     # 9. Salva estritamente em UTF-8 com separador vírgula e escrita atômica
     if not dry_run:
@@ -505,6 +526,7 @@ def executar(
     criar_backup: bool = True,
 ) -> ResultadoEtapa:
     """Executa a normalização estrutural dos CSVs seguindo ``EtapaPipeline``."""
+    logger = obter_logger("normalizar_csv", familia=familia)
     resultado = ResultadoEtapa(
         etapa="normalizar_csv",
         familia=familia,
@@ -516,6 +538,20 @@ def executar(
 
     arquivos_alvo = _selecionar_arquivos_por_familia(familia)
     schemas_dp = carregar_schemas_datapackage(arquivos_alvo)
+
+    registrar_separador_etapa(
+        logger,
+        f"Normalização Estrutural CSV (Escopo: Família {familia})",
+        dry_run=dry_run,
+    )
+    logger.debug(
+        "Parâmetros ativos: arquivos_alvo=%d, schemas_dp=%d, janela_anos=%d..%d, backup=%s",
+        len(arquivos_alvo),
+        len(schemas_dp),
+        ano_minimo,
+        ano_maximo,
+        criar_backup,
+    )
 
     resultados: list[dict[str, Any]] = []
     arquivos_processados = 0
@@ -533,18 +569,22 @@ def executar(
             ano_maximo=ano_maximo,
             dry_run=dry_run,
             criar_backup=criar_backup,
+            logger=logger,
         )
         resultados.append(res_arq)
 
         if res_arq["erro"]:
             resultado.registrar_erro(res_arq["erro"])
+            logger.error("%s", res_arq["erro"])
             continue
 
         if not res_arq["presente"]:
             arquivos_ausentes += 1
-            resultado.registrar_alerta(
+            msg_ausente = (
                 f"Arquivo opcional/pendente não encontrado: `{res_arq['arquivo']}`."
             )
+            resultado.registrar_alerta(msg_ausente)
+            logger.warning("%s", msg_ausente)
             continue
 
         arquivos_processados += 1
@@ -554,15 +594,21 @@ def executar(
 
         if str(res_arq["encoding_origem"]).lower() not in {"utf-8", "—"}:
             encodings_legados += 1
-            resultado.registrar_alerta(
-                f"`{res_arq['arquivo']}` estava codificado em `{res_arq['encoding_origem']}` e foi convertido para UTF-8."
+            msg_enc = (
+                f"`{res_arq['arquivo']}` estava codificado em `{res_arq['encoding_origem']}` "
+                "e foi convertido para UTF-8."
             )
+            resultado.registrar_alerta(msg_enc)
+            logger.warning("%s", msg_enc)
 
         anos_fora = res_arq["anos_fora_janela"]
         if anos_fora:
-            resultado.registrar_alerta(
-                f"`{res_arq['arquivo']}` contém {len(anos_fora)} registro(s) com `ano` fora da janela {ano_minimo}–{ano_maximo}: {anos_fora[:10]}"
+            msg_ano = (
+                f"`{res_arq['arquivo']}` contém {len(anos_fora)} registro(s) com `ano` "
+                f"fora da janela {ano_minimo}–{ano_maximo}: {anos_fora[:10]}"
             )
+            resultado.registrar_alerta(msg_ano)
+            logger.warning("%s", msg_ano)
 
         if not dry_run:
             resultado.registrar_artefato(res_arq["caminho"])
@@ -570,6 +616,7 @@ def executar(
     if not dry_run:
         gerar_log_normalizacao(resultados, ARQUIVO_LOG)
         resultado.registrar_artefato(ARQUIVO_LOG)
+        logger.info("Relatório de normalização salvo em: %s", ARQUIVO_LOG)
 
     resultado.registrar_metrica("arquivos_alvo", len(arquivos_alvo))
     resultado.registrar_metrica("arquivos_normalizados", arquivos_processados)
@@ -584,6 +631,7 @@ def executar(
             f"Normalização concluída com {len(resultado.erros)} erro(s) de leitura "
             f"({arquivos_processados}/{len(arquivos_alvo)} arquivos processados)."
         )
+        logger.error("%s", resultado.mensagem)
     elif resultado.avisos:
         resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
         modo = "Simulação (dry-run)" if dry_run else "Normalização"
@@ -591,12 +639,14 @@ def executar(
             f"{modo} concluída com alertas: {arquivos_processados} arquivo(s) "
             f"({total_registros} registros, {total_dois_corrigidos} DOIs padronizados)."
         )
+        logger.warning("%s", resultado.mensagem)
     else:
         modo = "Simulação (dry-run)" if dry_run else "Normalização"
         resultado.mensagem = (
             f"{modo} concluída com sucesso: {arquivos_processados} arquivo(s) "
             f"({total_registros} registros, {total_dois_corrigidos} DOIs padronizados)."
         )
+        logger.info("%s", resultado.mensagem)
 
     return resultado
 

@@ -7,9 +7,10 @@ da Revisão Sistemática da Literatura (protocolo PRISMA), produzindo a tabela
 consolidada ``01_identificacao_completa.csv`` a partir da base enriquecida.
 
 Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
-ResultadoEtapa``), emitindo métricas estruturadas, alertas não-bloqueantes
-(código 2), erros bloqueantes (código 1) e suporte completo a execução
-simulada (``--dry-run``) e saída JSON (``--json``).
+ResultadoEtapa``) e o sistema unificado de logging (``obter_logger``),
+emitindo métricas estruturadas, alertas não-bloqueantes (código 2), erros
+bloqueantes (código 1) e suporte completo a execução simulada (``--dry-run``)
+e saída JSON (``--json``).
 
 As etapas executadas pelo fluxo incluem:
     1. Leitura dos caminhos e esquemas de colunas a partir de
@@ -44,6 +45,7 @@ Saídas:
       resumos e palavras-chave higienizados (omitido em ``--dry-run``).
     - ``logs/relatorio_resumos.md``: Relatório quantitativo de cobertura e
       listagem de registros sem resumo recuperado (omitido em ``--dry-run``).
+    - ``logs/pipeline.log``: Registro contínuo da execução via logger padrão.
 """
 
 from __future__ import annotations
@@ -52,6 +54,7 @@ import argparse
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -89,6 +92,8 @@ from base import (
     limpar_texto_bibliografico,
     normalizar_doi_ou_url,
     obter_esquema_datapackage,
+    obter_logger,
+    registrar_separador_etapa,
     remover_acentos,
     resolver_recurso_datapackage,
     salvar_csv_atomico,
@@ -327,8 +332,10 @@ def consultar_openalex_por_doi(
     precisa_resumo: bool,
     precisa_kw: bool,
     params_cfg: ParametrosExtracaoResumos = ParametrosExtracaoResumos(),
+    logger: logging.Logger | None = None,
 ) -> tuple[str, str]:
     """Consulta resumo e/ou palavras-chave faltantes na API OpenAlex via DOI."""
+    log = logger or obter_logger("extrair_resumos_palavras_chave", familia="01")
     url = f"https://api.openalex.org/works/https://doi.org/{urllib.parse.quote(doi, safe='/')}"
     params = (
         {"mailto": params_cfg.email_contato} if params_cfg.email_contato else {}
@@ -347,8 +354,8 @@ def consultar_openalex_por_doi(
             )
             kw = extrair_keywords_openalex(data) if precisa_kw else ""
             return resumo, kw
-    except Exception:
-        pass
+    except Exception as exc:
+        log.debug("Falha na consulta OpenAlex por DOI '%s': %s", doi, exc)
     return "", ""
 
 
@@ -358,8 +365,10 @@ def consultar_crossref_por_doi(
     precisa_resumo: bool,
     precisa_kw: bool,
     params_cfg: ParametrosExtracaoResumos = ParametrosExtracaoResumos(),
+    logger: logging.Logger | None = None,
 ) -> tuple[str, str]:
     """Consulta resumo e/ou assuntos faltantes na API CrossRef via DOI."""
+    log = logger or obter_logger("extrair_resumos_palavras_chave", familia="01")
     url = f"https://api.crossref.org/works/{urllib.parse.quote(doi, safe='')}"
     params = (
         {"mailto": params_cfg.email_contato} if params_cfg.email_contato else {}
@@ -384,8 +393,8 @@ def consultar_crossref_por_doi(
                 ]
                 kw = "; ".join(dict.fromkeys(assuntos))
             return resumo, kw
-    except Exception:
-        pass
+    except Exception as exc:
+        log.debug("Falha na consulta CrossRef por DOI '%s': %s", doi, exc)
     return "", ""
 
 
@@ -397,10 +406,12 @@ def consultar_openalex_por_titulo(
     ano_local: str = "",
     autores_local: str = "",
     params_cfg: ParametrosExtracaoResumos = ParametrosExtracaoResumos(),
+    logger: logging.Logger | None = None,
 ) -> tuple[str, str]:
     """Busca metadados na OpenAlex pelo título com validação cruzada rigorosa."""
     if not isinstance(titulo, str) or len(titulo.strip()) < 10:
         return "", ""
+    log = logger or obter_logger("extrair_resumos_palavras_chave", familia="01")
     titulo_limpo = re.sub(r"[^\w\s]", " ", titulo).strip()
     url = "https://api.openalex.org/works"
     params: dict[str, Any] = {"search": titulo_limpo, "per-page": 5}
@@ -442,8 +453,8 @@ def consultar_openalex_por_titulo(
                     )
                     kw = extrair_keywords_openalex(obra) if precisa_kw else ""
                     return resumo, kw
-    except Exception:
-        pass
+    except Exception as exc:
+        log.debug("Falha na consulta OpenAlex por título: %s", exc)
     return "", ""
 
 
@@ -453,6 +464,7 @@ def fazer_scraping_metadados(
     precisa_resumo: bool,
     precisa_kw: bool,
     params_cfg: ParametrosExtracaoResumos = ParametrosExtracaoResumos(),
+    logger: logging.Logger | None = None,
 ) -> tuple[str, str]:
     """Extrai resumo e palavras-chave de páginas HTML acadêmicas (OJS/SciELO/DSpace)."""
     if not isinstance(url, str) or not url.startswith("http"):
@@ -461,6 +473,7 @@ def fazer_scraping_metadados(
     if url.lower().endswith(".pdf") or "/download/" in url.lower():
         return "", ""
 
+    log = logger or obter_logger("extrair_resumos_palavras_chave", familia="01")
     try:
         with http.requisitar(
             "GET",
@@ -481,6 +494,13 @@ def fazer_scraping_metadados(
                 or "text/html" not in content_type
                 or content_length > params_cfg.max_html_bytes
             ):
+                log.debug(
+                    "Scraping ignorado para '%s' (HTTP=%s, type='%s', size=%d)",
+                    url,
+                    resp.status_code,
+                    content_type,
+                    content_length,
+                )
                 return "", ""
 
             raw_bytes = resp.raw.read(
@@ -571,7 +591,8 @@ def fazer_scraping_metadados(
         keywords_unicas = list(dict.fromkeys(keywords))
         return resumo, "; ".join(keywords_unicas)
 
-    except Exception:
+    except Exception as exc:
+        log.debug("Falha no scraping HTML de '%s': %s", url, exc)
         return "", ""
 
 
@@ -586,6 +607,7 @@ def recuperar_metadados_cascata(
     kw_inicial: str,
     fonte_inicial: str,
     params_cfg: ParametrosExtracaoResumos = ParametrosExtracaoResumos(),
+    logger: logging.Logger | None = None,
 ) -> tuple[str, str, str]:
     """Executa consulta em cascata (DOI -> Título -> Scraping) para campos vazios."""
     resumo = resumo_inicial
@@ -600,6 +622,7 @@ def recuperar_metadados_cascata(
             precisa_resumo=(not resumo),
             precisa_kw=(not kw),
             params_cfg=params_cfg,
+            logger=logger,
         )
         if not resumo and resumo_oa:
             resumo = resumo_oa
@@ -614,6 +637,7 @@ def recuperar_metadados_cascata(
                 precisa_resumo=(not resumo),
                 precisa_kw=(not kw),
                 params_cfg=params_cfg,
+                logger=logger,
             )
             if not resumo and resumo_cr:
                 resumo = resumo_cr
@@ -631,6 +655,7 @@ def recuperar_metadados_cascata(
             ano_local=ano_local,
             autores_local=autores_local,
             params_cfg=params_cfg,
+            logger=logger,
         )
         if not resumo and resumo_t:
             resumo = resumo_t
@@ -646,6 +671,7 @@ def recuperar_metadados_cascata(
             precisa_resumo=(not resumo),
             precisa_kw=(not kw),
             params_cfg=params_cfg,
+            logger=logger,
         )
         if not resumo and resumo_web:
             resumo = resumo_web
@@ -745,6 +771,7 @@ def executar(
     criar_backup: bool = True,
 ) -> ResultadoEtapa:
     """Executa a extração incremental de resumos e palavras-chave seguindo ``EtapaPipeline``."""
+    logger = obter_logger("extrair_resumos_palavras_chave", familia="01")
     resultado = ResultadoEtapa(
         etapa="extrair_resumos_palavras_chave",
         familia="01",
@@ -756,13 +783,33 @@ def executar(
         carregar_config_execucao(entrada)
     )
 
+    registrar_separador_etapa(
+        logger,
+        "Extração Incremental de Resumos e Palavras-Chave",
+        dry_run=dry_run,
+    )
+    logger.debug(
+        "Parâmetros ativos: entrada='%s', saida='%s', limiar_sim=%.2f, "
+        "timeout_api=%ds, timeout_web=%ds, max_html=%dB, min_chars=%d, forcar_reconsulta=%s",
+        arq_entrada.name,
+        arq_saida.name,
+        params_cfg.limiar_similaridade,
+        params_cfg.timeout_api,
+        params_cfg.timeout_web,
+        params_cfg.max_html_bytes,
+        params_cfg.min_chars_resumo,
+        forcar_reconsulta,
+    )
+
     if not arq_entrada.exists():
-        resultado.registrar_erro(
+        msg_erro = (
             f"Base de entrada para extração de resumos não encontrada: `{arq_entrada}`."
         )
+        resultado.registrar_erro(msg_erro)
         resultado.mensagem = (
             "Extração de resumos abortada: arquivo de origem ausente."
         )
+        logger.error("%s", msg_erro)
         return resultado
 
     try:
@@ -774,12 +821,12 @@ def executar(
             keep_default_na=False,
         ).fillna("")
     except Exception as exc:
-        resultado.registrar_erro(
-            f"Falha ao ler `{arq_entrada.name}`: {exc}"
-        )
+        msg_erro = f"Falha ao ler `{arq_entrada.name}`: {exc}"
+        resultado.registrar_erro(msg_erro)
         resultado.mensagem = (
             "Extração de resumos abortada por erro de leitura na base."
         )
+        logger.error("%s", msg_erro)
         return resultado
 
     if "id_ref" in df.columns:
@@ -792,6 +839,14 @@ def executar(
     mapa_triagem = carregar_mapa_triagem(arq_triagem)
     cache = carregar_cache_existente(arq_saida)
     blacklist = carregar_blacklist()
+
+    logger.debug(
+        "Base carregada (%d registros); cache_positivo=%d; blacklist=%d; triagem=%d.",
+        len(df),
+        len(cache),
+        len(blacklist),
+        len(mapa_triagem),
+    )
 
     resumos: list[str] = []
     palavras_chave_lista: list[str] = []
@@ -825,6 +880,9 @@ def executar(
                 resumos.append("")
                 palavras_chave_lista.append("")
                 contagem_fontes["Ignorado (Blacklist)"] += 1
+                logger.debug(
+                    "[%s] Ignorado (Blacklist): %s", id_ref, blacklist[id_ref]
+                )
                 continue
 
             resumo_entrada = limpar_texto_bibliografico(row.get("resumo", ""))
@@ -877,6 +935,7 @@ def executar(
                 contagem_fontes["Ignorado (Cache Negativo)"] = (
                     contagem_fontes.get("Ignorado (Cache Negativo)", 0) + 1
                 )
+                logger.debug("[%s] Pulado via cache negativo.", id_ref)
                 if not resumo:
                     sem_resumo.append(
                         {
@@ -889,6 +948,19 @@ def executar(
                 continue
 
             consultas_realizadas += 1
+            logger.info(
+                "[%s] Buscando %s: %s",
+                id_ref,
+                ",".join(
+                    c
+                    for c, flag in (
+                        ("resumo", not resumo_antes),
+                        ("palavras-chave", not kw_antes),
+                    )
+                    if flag
+                ),
+                titulo[:70],
+            )
             resumo_limpo, kw_limpo, fonte = recuperar_metadados_cascata(
                 http=http,
                 doi=doi,
@@ -900,15 +972,33 @@ def executar(
                 kw_inicial=kw,
                 fonte_inicial=fonte,
                 params_cfg=params_cfg,
+                logger=logger,
             )
 
             resumos.append(resumo_limpo)
             palavras_chave_lista.append(kw_limpo)
 
+            novos_campos: list[str] = []
+            if resumo_limpo and not resumo_antes:
+                novos_campos.append(f"resumo ({len(resumo_limpo)} chars)")
+            if kw_limpo and not kw_antes:
+                novos_campos.append("palavras-chave")
+
+            if novos_campos:
+                logger.info(
+                    "[%s] Recuperado via %s: %s",
+                    id_ref,
+                    fonte,
+                    ", ".join(novos_campos),
+                )
+            else:
+                logger.debug(
+                    "[%s] Nenhum novo resumo ou palavra-chave recuperado.",
+                    id_ref,
+                )
+
             if not dry_run:
-                if (resumo_limpo and not resumo_antes) or (
-                    kw_limpo and not kw_antes
-                ):
+                if novos_campos:
                     cache_neg.limpar_registro(id_ref)
                 else:
                     cache_neg.registrar_falha(
@@ -933,6 +1023,10 @@ def executar(
                 and consultas_realizadas % BATCH_SALVAMENTO_ENRIQUECIMENTO == 0
             ):
                 cache_neg.salvar()
+                logger.debug(
+                    "Checkpoint do cache negativo salvo após %d consulta(s).",
+                    consultas_realizadas,
+                )
     finally:
         if not dry_run:
             cache_neg.salvar()
@@ -957,6 +1051,9 @@ def executar(
         )
         resultado.registrar_artefato(arq_saida)
         resultado.registrar_artefato(ARQUIVO_LOG)
+        logger.info(
+            "Artefatos salvos: '%s' e '%s'.", arq_saida, ARQUIVO_LOG
+        )
 
     encontrados_resumo = sum(1 for r in resumos if r.strip())
     encontrados_kw = sum(1 for k in palavras_chave_lista if k.strip())
@@ -975,17 +1072,20 @@ def executar(
     resultado.registrar_metrica("ignorados_cache_negativo", ignorados_cache_neg)
 
     if sem_resumo:
-        resultado.registrar_alerta(
+        msg_alerta = (
             f"{len(sem_resumo)} registro(s) permanecem sem resumo recuperado "
             f"({aprovados_sem_resumo} aprovado(s) na triagem; veja `logs/relatorio_resumos.md`)."
         )
+        resultado.registrar_alerta(msg_alerta)
         resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
+        logger.warning("%s", msg_alerta)
 
     modo = "Simulação (dry-run)" if dry_run else "Extração de resumos"
     resultado.mensagem = (
         f"{modo} concluída: {encontrados_resumo}/{total} com resumo e "
         f"{encontrados_kw}/{total} com palavras-chave ({consultas_realizadas} consulta(s) à rede)."
     )
+    logger.info("%s", resultado.mensagem)
     return resultado
 
 
