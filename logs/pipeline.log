@@ -182,3 +182,45 @@ Traceback (most recent call last):
   File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 126, in etapa_falha_generica
     raise ValueError("Coluna obrigatória inexistente")
 ValueError: Coluna obrigatória inexistente
+2026-12-13 07:49:54 UTC | ERROR    | rsl.01.01.rede                     | MainThread | Exceção não tratada na etapa '01.rede' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 208, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 114, in etapa_falha_rede
+    raise requests.ConnectionError("Timeout simulado na API externa")
+requests.exceptions.ConnectionError: Timeout simulado na API externa
+2026-12-13 07:49:54 UTC | ERROR    | rsl.01.01.dados                    | MainThread | Exceção não tratada na etapa '01.dados' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 208, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 126, in etapa_falha_generica
+    raise ValueError("Coluna obrigatória inexistente")
+ValueError: Coluna obrigatória inexistente
+2026-12-13 15:54:50 UTC | ERROR    | rsl.01.01.rede                     | MainThread | Exceção não tratada na etapa '01.rede' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 208, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 114, in etapa_falha_rede
+    raise requests.ConnectionError("Timeout simulado na API externa")
+requests.exceptions.ConnectionError: Timeout simulado na API externa
+2026-12-13 15:54:50 UTC | ERROR    | rsl.01.01.dados                    | MainThread | Exceção não tratada na etapa '01.dados' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 208, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 126, in etapa_falha_generica
+    raise ValueError("Coluna obrigatória inexistente")
+ValueError: Coluna obrigatória inexistente
+2026-12-13 16:02:33 UTC | ERROR    | rsl.01.01.rede                     | MainThread | Exceção não tratada na etapa '01.rede' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 208, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 114, in etapa_falha_rede
+    raise requests.ConnectionError("Timeout simulado na API externa")
+requests.exceptions.ConnectionError: Timeout simulado na API externa
+2026-12-13 16:02:33 UTC | ERROR    | rsl.01.01.dados                    | MainThread | Exceção não tratada na etapa '01.dados' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 208, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 126, in etapa_falha_generica
+    raise ValueError("Coluna obrigatória inexistente")
+ValueError: Coluna obrigatória inexistente

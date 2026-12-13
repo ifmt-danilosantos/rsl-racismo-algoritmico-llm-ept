@@ -92,6 +92,7 @@ start_pipeline_01.sh
 *.local.py
 *.local.txt
 dados/.historico/
+*.local.md
 
 # ==========================================
 # Arquivos e Artefatos Auditáveis do Projeto (PRISMA / FAIR)
