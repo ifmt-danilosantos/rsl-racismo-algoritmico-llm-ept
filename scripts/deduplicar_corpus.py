@@ -66,11 +66,11 @@ from base import (
     extrair_sobrenomes,
     limpar_texto_bibliografico,
     normalizar_ano,
+    normalizar_titulo_para_match,
     obter_esquema_datapackage,
     obter_logger,
     pontuar_completude_registro,
     registrar_separador_etapa,
-    remover_acentos,
     resolver_recurso_datapackage,
     salvar_csv_atomico,
     salvar_texto_atomico,
@@ -125,9 +125,16 @@ class ParametrosDeduplicacao:
         )
 
 
+def _resolver_caminho_opcional(valor: str | Path) -> Path:
+    """Converte string ou Path em caminho absoluto ancorado em ``DIRETORIO_RAIZ``."""
+    p = Path(valor)
+    return p if p.is_absolute() else DIRETORIO_RAIZ / p
+
+
 def resolver_caminhos(
-    entrada_cli: str | None = None,
-    saida_cli: str | None = None,
+    entrada_cli: str | Path | None = None,
+    saida_cli: str | Path | None = None,
+    log_csv_cli: str | Path | None = None,
 ) -> tuple[Path, Path, Path]:
     """Resolve caminhos de entrada, saída única e log de deduplicação."""
     arq_bruto = resolver_recurso_datapackage(
@@ -141,35 +148,23 @@ def resolver_caminhos(
     )
 
     if entrada_cli:
-        p = Path(entrada_cli)
-        arq_bruto = p if p.is_absolute() else DIRETORIO_RAIZ / p
+        arq_bruto = _resolver_caminho_opcional(entrada_cli)
     if saida_cli:
-        p = Path(saida_cli)
-        arq_unico = p if p.is_absolute() else DIRETORIO_RAIZ / p
+        arq_unico = _resolver_caminho_opcional(saida_cli)
+    if log_csv_cli:
+        arq_log = _resolver_caminho_opcional(log_csv_cli)
 
     return arq_bruto, arq_unico, arq_log
 
 
-def _norm_basico(texto: str | None) -> str:
-    """Normaliza texto removendo acentos, pontuação e caixa alta."""
-    if not texto or pd.isna(texto):
-        return ""
-    sem_acento = remover_acentos(str(texto).lower())
-    return re.sub(r"[^a-z0-9\s]", " ", sem_acento).strip()
-
-
 def _chave_prefixo_titulo(titulo: str, tamanho_prefixo: int = 18) -> str:
-    """Gera chave de blocagem removendo artigos iniciais comuns."""
-    norm = re.sub(r"\s+", " ", _norm_basico(titulo))
-    norm_sem_artigo = re.sub(
-        r"^(?:o|a|os|as|um|uma|the|an|el|la|los|las)\s+", "", norm
-    )
-    return norm_sem_artigo[:tamanho_prefixo]
+    """Gera chave de blocagem a partir do título normalizado."""
+    return normalizar_titulo_para_match(titulo)[:tamanho_prefixo]
 
 
 def extrair_marcadores_seriados(titulo: str) -> set[str]:
     """Detecta indicadores de partes, volumes, edições ou anos no título."""
-    t = _norm_basico(titulo)
+    t = normalizar_titulo_para_match(titulo)
     padroes = (
         r"\b(?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+)\b",
         r"\b([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao)\b",
@@ -467,8 +462,10 @@ def executar(
     config: ConfigGlobal = CONFIG,
     dry_run: bool = False,
     *,
-    entrada: str | None = None,
-    saida: str | None = None,
+    entrada: str | Path | None = None,
+    saida: str | Path | None = None,
+    log_csv: str | Path | None = None,
+    relatorio_md: Path = ARQUIVO_RELATORIO_MD,
     criar_backup: bool = True,
 ) -> ResultadoEtapa:
     """Executa a deduplicação do corpus bruto seguindo ``EtapaPipeline``."""
@@ -480,7 +477,9 @@ def executar(
     )
 
     params = ParametrosDeduplicacao.a_partir_config(config)
-    arq_bruto, arq_unico, arq_log_csv = resolver_caminhos(entrada, saida)
+    arq_bruto, arq_unico, arq_log_csv = resolver_caminhos(
+        entrada, saida, log_csv
+    )
 
     registrar_separador_etapa(
         logger,
@@ -512,7 +511,11 @@ def executar(
 
     try:
         df = pd.read_csv(
-            arq_bruto, sep=",", encoding="utf-8", dtype=str
+            arq_bruto,
+            sep=",",
+            encoding="utf-8",
+            dtype=str,
+            keep_default_na=False,
         ).fillna("")
     except Exception as exc:
         msg_erro = (
@@ -586,16 +589,16 @@ def executar(
             logs_duplicatas=logs_duplicatas,
             arq_bruto=arq_bruto,
             arq_unico=arq_unico,
-            caminho_relatorio=ARQUIVO_RELATORIO_MD,
+            caminho_relatorio=relatorio_md,
         )
         resultado.registrar_artefato(arq_unico)
         resultado.registrar_artefato(arq_log_csv)
-        resultado.registrar_artefato(ARQUIVO_RELATORIO_MD)
+        resultado.registrar_artefato(relatorio_md)
         logger.info(
             "Artefatos salvos: '%s', '%s' e '%s'.",
             arq_unico,
             arq_log_csv,
-            ARQUIVO_RELATORIO_MD,
+            relatorio_md,
         )
 
     resultado.registrar_metrica("registros_brutos", len(df))
@@ -605,7 +608,7 @@ def executar(
     resultado.registrar_metrica("duplicatas_intra_base", qtd_intra)
     resultado.registrar_metrica("registros_brutos_sem_doi", qtd_sem_doi)
 
-    if resultado.avisos:
+    if resultado.alertas:
         resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
 
     modo = "Simulação (dry-run)" if dry_run else "Deduplicação"
@@ -646,7 +649,7 @@ def main() -> None:
     parser.add_argument(
         "--sem-backup",
         action="store_true",
-        help="Não gera cópias de segurança (.bak) antes de sobrescrever os CSVs.",
+        help="Não gera snapshots pré-escrita em dados/.historico/ antes de sobrescrever os CSVs.",
     )
     parser.add_argument(
         "--dry-run",

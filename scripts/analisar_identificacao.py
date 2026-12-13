@@ -65,6 +65,7 @@ from base import (
     ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO,
     ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO,
     CONFIG,
+    DIRETORIO_RAIZ,
     PASTA_DADOS,
     PASTA_FIGURAS,
     PASTA_LOGS,
@@ -76,6 +77,7 @@ from base import (
     ConfigGlobal,
     ResultadoEtapa,
     executar_cli_etapa,
+    extrair_doi_puro,
     obter_logger,
     registrar_separador_etapa,
     resolver_recurso_datapackage,
@@ -181,14 +183,16 @@ NOMES_BASES_GENERICOS: frozenset[str] = VEICULOS_GENERICOS | SENTINELAS_NULAS | 
 )
 
 
-def resolver_caminhos() -> dict[str, Path]:
+def resolver_caminhos(
+    overrides: dict[str, Path] | None = None,
+) -> dict[str, Path]:
     """Resolve os caminhos dos artefatos de entrada via ``datapackage.json``."""
     dedup_log_padrao = (
         PASTA_LOGS / "01_deduplicacao_log.csv"
         if (PASTA_LOGS / "01_deduplicacao_log.csv").exists()
         else ARQUIVO_DEDUP_LOG_PADRAO
     )
-    return {
+    caminhos = {
         "bases": resolver_recurso_datapackage(
             "00_base_busca", PASTA_DADOS / "00_base_busca.csv"
         ),
@@ -205,21 +209,27 @@ def resolver_caminhos() -> dict[str, Path]:
             "01_deduplicacao_log", dedup_log_padrao
         ),
     }
+    if overrides:
+        caminhos.update(overrides)
+    return caminhos
 
 
 def carregar_dados(
     logger: logging.Logger | None = None,
+    caminhos_override: dict[str, Path] | None = None,
 ) -> dict[str, pd.DataFrame]:
     """Carrega em memória os DataFrames obrigatórios e opcionais da Família 01."""
     log = logger or obter_logger("analisar_identificacao", familia="01")
-    caminhos = resolver_caminhos()
+    caminhos = resolver_caminhos(caminhos_override)
     dados: dict[str, pd.DataFrame] = {}
 
     for chave in ("bases", "strings", "bruta", "completa"):
         caminho = caminhos[chave]
         if not caminho.exists():
             raise FileNotFoundError(f"Arquivo obrigatório ausente: {caminho}")
-        dados[chave] = pd.read_csv(caminho, dtype=str).fillna("")
+        dados[chave] = pd.read_csv(
+            caminho, dtype=str, keep_default_na=False
+        ).fillna("")
         log.debug(
             "Artefato '%s' carregado de '%s' (%d linha(s)).",
             chave,
@@ -228,7 +238,9 @@ def carregar_dados(
         )
 
     if caminhos["dedup"].exists():
-        dados["dedup"] = pd.read_csv(caminhos["dedup"], dtype=str).fillna("")
+        dados["dedup"] = pd.read_csv(
+            caminhos["dedup"], dtype=str, keep_default_na=False
+        ).fillna("")
         log.debug(
             "Log de deduplicação carregado de '%s' (%d linha(s)).",
             caminhos["dedup"],
@@ -258,6 +270,35 @@ def detectar_coluna(
             f"Nenhuma das colunas {candidatas} foi encontrada em {list(df.columns)}"
         )
     return None
+
+
+def _extrair_series_doi_url(
+    df: pd.DataFrame,
+) -> tuple[pd.Series, pd.Series, bool, bool]:
+    """Extrai máscaras booleanas de DOI e URL suportando colunas separadas ou ``doi_ou_url``."""
+    tem_col_doi = "doi" in df.columns
+    tem_col_url = "url" in df.columns
+    tem_col_unificada = "doi_ou_url" in df.columns
+
+    if tem_col_doi:
+        s_doi = df["doi"].astype(str).str.strip().ne("")
+    elif tem_col_unificada:
+        s_doi = df["doi_ou_url"].apply(lambda v: bool(extrair_doi_puro(v)))
+    else:
+        s_doi = pd.Series(False, index=df.index)
+
+    if tem_col_url:
+        s_url = df["url"].astype(str).str.strip().ne("")
+    elif tem_col_unificada:
+        s_url = df["doi_ou_url"].astype(str).str.strip().str.startswith(
+            ("http://", "https://")
+        )
+    else:
+        s_url = pd.Series(False, index=df.index)
+
+    suporta_doi = tem_col_doi or tem_col_unificada
+    suporta_url = tem_col_url or tem_col_unificada
+    return s_doi, s_url, suporta_doi, suporta_url
 
 
 def _extrair_tokens_unicos(valor: str) -> list[str]:
@@ -605,9 +646,8 @@ def analisar_doi_url_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
     col_bc = detectar_coluna(
         df_comp, ("id_base", "base_busca", "base", "fonte"), obrigatoria=False
     )
-    if not col_bc or (
-        "doi" not in df_comp.columns and "url" not in df_comp.columns
-    ):
+    s_doi, s_url, suporta_doi, suporta_url = _extrair_series_doi_url(df_comp)
+    if not col_bc or (not suporta_doi and not suporta_url):
         return pd.DataFrame()
 
     total_por_base: Counter[str] = Counter()
@@ -615,17 +655,13 @@ def analisar_doi_url_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
     com_url_por_base: Counter[str] = Counter()
     com_doi_ou_url_por_base: Counter[str] = Counter()
 
-    for _, row in df_comp.iterrows():
+    for idx, row in df_comp.iterrows():
         bases_tokens = _extrair_tokens_unicos(row[col_bc])
         if not bases_tokens:
             continue
 
-        tem_doi = (
-            bool(str(row["doi"]).strip()) if "doi" in df_comp.columns else False
-        )
-        tem_url = (
-            bool(str(row["url"]).strip()) if "url" in df_comp.columns else False
-        )
+        tem_doi = bool(s_doi.loc[idx])
+        tem_url = bool(s_url.loc[idx])
 
         for b_id in bases_tokens:
             total_por_base[b_id] += 1
@@ -691,9 +727,8 @@ def analisar_doi_url_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
         ("id_string", "string_busca", "codigo_string"),
         obrigatoria=False,
     )
-    if not col_sc or (
-        "doi" not in df_comp.columns and "url" not in df_comp.columns
-    ):
+    s_doi, s_url, suporta_doi, suporta_url = _extrair_series_doi_url(df_comp)
+    if not col_sc or (not suporta_doi and not suporta_url):
         return pd.DataFrame()
 
     total_por_string: Counter[str] = Counter()
@@ -701,17 +736,13 @@ def analisar_doi_url_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
     com_url_por_string: Counter[str] = Counter()
     com_doi_ou_url_por_string: Counter[str] = Counter()
 
-    for _, row in df_comp.iterrows():
+    for idx, row in df_comp.iterrows():
         strings_tokens = _extrair_tokens_unicos(row[col_sc])
         if not strings_tokens:
             continue
 
-        tem_doi = (
-            bool(str(row["doi"]).strip()) if "doi" in df_comp.columns else False
-        )
-        tem_url = (
-            bool(str(row["url"]).strip()) if "url" in df_comp.columns else False
-        )
+        tem_doi = bool(s_doi.loc[idx])
+        tem_url = bool(s_url.loc[idx])
 
         for s_id in strings_tokens:
             total_por_string[s_id] += 1
@@ -779,6 +810,7 @@ def analisar_veiculos_por_base(
         (
             "periodico",
             "veiculo",
+            "veiculo_publicacao",
             "journal",
             "fonte_publicacao",
             "evento",
@@ -885,6 +917,7 @@ def analisar_veiculos_por_string(
         (
             "periodico",
             "veiculo",
+            "veiculo_publicacao",
             "journal",
             "fonte_publicacao",
             "evento",
@@ -1394,10 +1427,12 @@ def calcular_completude(
     """Compara a taxa de preenchimento dos campos entre a base bruta e a completa."""
     campos_candidatos = (
         "doi",
+        "doi_ou_url",
         "titulo",
         "autores",
         "ano",
         "periodico",
+        "veiculo_publicacao",
         "tipo_documento",
         "idioma",
         "resumo",
@@ -1451,6 +1486,7 @@ def analisar_diagnostico_qualidade_metadados(
         (
             "periodico",
             "veiculo",
+            "veiculo_publicacao",
             "journal",
             "fonte_publicacao",
             "evento",
@@ -1556,17 +1592,10 @@ def analisar_diagnostico_qualidade_metadados(
             "Média",
         )
 
-    tem_doi = (
-        df_comp["doi"].astype(str).str.strip().ne("")
-        if "doi" in df_comp.columns
-        else pd.Series(False, index=df_comp.index)
+    tem_doi, tem_url, suporta_doi, suporta_url = _extrair_series_doi_url(
+        df_comp
     )
-    tem_url = (
-        df_comp["url"].astype(str).str.strip().ne("")
-        if "url" in df_comp.columns
-        else pd.Series(False, index=df_comp.index)
-    )
-    if "doi" in df_comp.columns or "url" in df_comp.columns:
+    if suporta_doi or suporta_url:
         sem_identificador = (~tem_doi) & (~tem_url)
         registrar(
             "Sem identificador digital (DOI e URL ausentes)",
@@ -1574,7 +1603,7 @@ def analisar_diagnostico_qualidade_metadados(
             int(sem_identificador.sum()),
             "Alta",
         )
-        if "doi" in df_comp.columns:
+        if suporta_doi:
             registrar(
                 "DOI ausente",
                 "Rastreabilidade",
@@ -1632,7 +1661,7 @@ def analisar_diagnostico_qualidade_metadados(
         mascara_integra &= (~v_n.eq("")) & (~v_n.isin(nomes_bases_norm))
     if col_resumo:
         mascara_integra &= df_comp[col_resumo].astype(str).str.strip().ne("")
-    if "doi" in df_comp.columns or "url" in df_comp.columns:
+    if suporta_doi or suporta_url:
         mascara_integra &= tem_doi | tem_url
 
     obras_integras = int(mascara_integra.sum())
@@ -1891,12 +1920,13 @@ def analisar_resolucao_links_doi(df_comp: pd.DataFrame) -> pd.DataFrame:
     total = max(len(df_comp), 1)
     linhas = []
 
-    if "doi" in df_comp.columns:
-        com_doi = df_comp["doi"].str.strip().ne("").sum()
+    s_doi, s_url, suporta_doi, suporta_url = _extrair_series_doi_url(df_comp)
+    if suporta_doi:
+        com_doi = int(s_doi.sum())
         linhas.append(
             {
                 "indicador": "Registros com DOI válido/preenchido",
-                "registros": int(com_doi),
+                "registros": com_doi,
                 "participacao_pct": round((com_doi / total) * 100, 2),
             }
         )
@@ -1925,12 +1955,12 @@ def analisar_resolucao_links_doi(df_comp: pd.DataFrame) -> pd.DataFrame:
                     "participacao_pct": round((qtd / total) * 100, 2),
                 }
             )
-    elif "url" in df_comp.columns:
-        com_url = df_comp["url"].str.strip().ne("").sum()
+    elif suporta_url:
+        com_url = int(s_url.sum())
         linhas.append(
             {
                 "indicador": "Registros com URL preenchida",
-                "registros": int(com_url),
+                "registros": com_url,
                 "participacao_pct": round((com_url / total) * 100, 2),
             }
         )
@@ -1947,6 +1977,7 @@ def analisar_veiculos_publicacao(
         (
             "periodico",
             "veiculo",
+            "veiculo_publicacao",
             "journal",
             "fonte_publicacao",
             "evento",
@@ -2067,6 +2098,7 @@ def analisar_tipologia_por_veiculo(
         (
             "periodico",
             "veiculo",
+            "veiculo_publicacao",
             "journal",
             "fonte_publicacao",
             "evento",
@@ -2468,7 +2500,9 @@ def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
     return resumo
 
 
-def plotar_tipologia_por_veiculo(df_tipologia: pd.DataFrame) -> None:
+def plotar_tipologia_por_veiculo(
+    df_tipologia: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico de barras horizontais da tipologia documental por veículo."""
     if df_tipologia.empty:
         return
@@ -2498,11 +2532,13 @@ def plotar_tipologia_por_veiculo(df_tipologia: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["obras"].max(), 1) * 1.32)
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_tipologia_por_veiculo.png")
+    plt.savefig(pasta_figuras / "01_tipologia_por_veiculo.png")
     plt.close(fig)
 
 
-def plotar_diagnostico_qualidade_metadados(df_diag: pd.DataFrame) -> None:
+def plotar_diagnostico_qualidade_metadados(
+    df_diag: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico horizontal do diagnóstico de qualidade por severidade."""
     if df_diag.empty:
         return
@@ -2542,11 +2578,13 @@ def plotar_diagnostico_qualidade_metadados(df_diag: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["registros_afetados"].max(), 1) * 1.24)
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_diagnostico_qualidade_metadados.png")
+    plt.savefig(pasta_figuras / "01_diagnostico_qualidade_metadados.png")
     plt.close(fig)
 
 
-def plotar_perfil_coautoria(df_coautoria: pd.DataFrame) -> None:
+def plotar_perfil_coautoria(
+    df_coautoria: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico horizontal das configurações de tamanho de equipe autoral."""
     if df_coautoria.empty:
         return
@@ -2577,11 +2615,13 @@ def plotar_perfil_coautoria(df_coautoria: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["obras"].max(), 1) * 1.24)
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_perfil_coautoria.png")
+    plt.savefig(pasta_figuras / "01_perfil_coautoria.png")
     plt.close(fig)
 
 
-def plotar_idioma_estimado_titulos(df_idioma_est: pd.DataFrame) -> None:
+def plotar_idioma_estimado_titulos(
+    df_idioma_est: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico empilhado de idiomas (metadado oficial vs. inferido)."""
     if df_idioma_est.empty:
         return
@@ -2627,11 +2667,13 @@ def plotar_idioma_estimado_titulos(df_idioma_est: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["registros_totais"].max(), 1) * 1.22)
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_idioma_estimado_titulos.png")
+    plt.savefig(pasta_figuras / "01_idioma_estimado_titulos.png")
     plt.close(fig)
 
 
-def plotar_doi_url_por_base(df_doi_base: pd.DataFrame) -> None:
+def plotar_doi_url_por_base(
+    df_doi_base: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico comparativo de cobertura percentual de DOI e URL por base."""
     if df_doi_base.empty:
         return
@@ -2684,11 +2726,13 @@ def plotar_doi_url_por_base(df_doi_base: pd.DataFrame) -> None:
         )
 
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_doi_url_por_base.png")
+    plt.savefig(pasta_figuras / "01_doi_url_por_base.png")
     plt.close(fig)
 
 
-def plotar_doi_url_por_string(df_doi_str: pd.DataFrame) -> None:
+def plotar_doi_url_por_string(
+    df_doi_str: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico comparativo de cobertura percentual de DOI e URL por string."""
     if df_doi_str.empty:
         return
@@ -2741,11 +2785,13 @@ def plotar_doi_url_por_string(df_doi_str: pd.DataFrame) -> None:
         )
 
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_doi_url_por_string.png")
+    plt.savefig(pasta_figuras / "01_doi_url_por_string.png")
     plt.close(fig)
 
 
-def plotar_veiculos_por_base(df_veic_base: pd.DataFrame) -> None:
+def plotar_veiculos_por_base(
+    df_veic_base: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera mapa de calor (heatmap) dos Top veículos por base de busca."""
     if df_veic_base.empty:
         return
@@ -2796,11 +2842,13 @@ def plotar_veiculos_por_base(df_veic_base: pd.DataFrame) -> None:
 
     fig.colorbar(im, ax=ax, label="Obras Únicas (Alcance)")
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_veiculos_por_base.png")
+    plt.savefig(pasta_figuras / "01_veiculos_por_base.png")
     plt.close(fig)
 
 
-def plotar_veiculos_por_string(df_veic_str: pd.DataFrame) -> None:
+def plotar_veiculos_por_string(
+    df_veic_str: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera mapa de calor (heatmap) dos Top veículos por string de busca."""
     if df_veic_str.empty:
         return
@@ -2851,11 +2899,13 @@ def plotar_veiculos_por_string(df_veic_str: pd.DataFrame) -> None:
 
     fig.colorbar(im, ax=ax, label="Obras Únicas (Alcance)")
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_veiculos_por_string.png")
+    plt.savefig(pasta_figuras / "01_veiculos_por_string.png")
     plt.close(fig)
 
 
-def plotar_anos_por_base(df_ano_base: pd.DataFrame) -> None:
+def plotar_anos_por_base(
+    df_ano_base: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera mapa de calor da distribuição anual por base de busca."""
     if df_ano_base.empty:
         return
@@ -2901,11 +2951,13 @@ def plotar_anos_por_base(df_ano_base: pd.DataFrame) -> None:
 
     fig.colorbar(im, ax=ax, label="Obras Únicas (Alcance)")
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_anos_por_base.png")
+    plt.savefig(pasta_figuras / "01_anos_por_base.png")
     plt.close(fig)
 
 
-def plotar_anos_por_string(df_ano_str: pd.DataFrame) -> None:
+def plotar_anos_por_string(
+    df_ano_str: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera mapa de calor da distribuição anual por string de busca."""
     if df_ano_str.empty:
         return
@@ -2953,11 +3005,13 @@ def plotar_anos_por_string(df_ano_str: pd.DataFrame) -> None:
 
     fig.colorbar(im, ax=ax, label="Obras Únicas (Alcance)")
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_anos_por_string.png")
+    plt.savefig(pasta_figuras / "01_anos_por_string.png")
     plt.close(fig)
 
 
-def plotar_palavras_resumos(df_resumos_kw: pd.DataFrame) -> None:
+def plotar_palavras_resumos(
+    df_resumos_kw: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico horizontal das 15 palavras mais frequentes nos resumos."""
     if df_resumos_kw.empty:
         return
@@ -2986,11 +3040,13 @@ def plotar_palavras_resumos(df_resumos_kw: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_top["obras_presentes"].max(), 1) * 1.24)
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_top_palavras_resumos.png")
+    plt.savefig(pasta_figuras / "01_top_palavras_resumos.png")
     plt.close(fig)
 
 
-def plotar_palavras_titulos(df_titulos_kw: pd.DataFrame) -> None:
+def plotar_palavras_titulos(
+    df_titulos_kw: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico horizontal das 15 palavras mais frequentes nos títulos."""
     if df_titulos_kw.empty:
         return
@@ -3019,11 +3075,13 @@ def plotar_palavras_titulos(df_titulos_kw: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_top["obras_presentes"].max(), 1) * 1.24)
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_top_palavras_titulos.png")
+    plt.savefig(pasta_figuras / "01_top_palavras_titulos.png")
     plt.close(fig)
 
 
-def plotar_strings_por_base(df_str_base: pd.DataFrame) -> None:
+def plotar_strings_por_base(
+    df_str_base: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera mapa de calor de alcance cruzando base de busca e string."""
     if df_str_base.empty:
         return
@@ -3069,11 +3127,13 @@ def plotar_strings_por_base(df_str_base: pd.DataFrame) -> None:
 
     fig.colorbar(im, ax=ax, label="Obras Únicas (Alcance)")
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_strings_por_base.png")
+    plt.savefig(pasta_figuras / "01_strings_por_base.png")
     plt.close(fig)
 
 
-def plotar_prisma_bases(df_bases: pd.DataFrame) -> None:
+def plotar_prisma_bases(
+    df_bases: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico comparativo de registros brutos vs. únicos por base."""
     df_plot = df_bases.sort_values("registros_brutos", ascending=True)
     fig, ax = plt.subplots(figsize=(9.2, 4.8))
@@ -3113,11 +3173,13 @@ def plotar_prisma_bases(df_bases: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["registros_brutos"].max(), 1) * 1.18)
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_prisma_identificacao_bases.png")
+    plt.savefig(pasta_figuras / "01_prisma_identificacao_bases.png")
     plt.close(fig)
 
 
-def plotar_rendimento_strings(df_strings: pd.DataFrame) -> None:
+def plotar_rendimento_strings(
+    df_strings: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico comparativo de rendimento bruto vs. único por string."""
     if df_strings.empty:
         return
@@ -3154,11 +3216,13 @@ def plotar_rendimento_strings(df_strings: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["registros_brutos"].max(), 1) * 1.25)
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_rendimento_strings.png")
+    plt.savefig(pasta_figuras / "01_rendimento_strings.png")
     plt.close(fig)
 
 
-def plotar_evolucao_temporal(df_tempo: pd.DataFrame) -> None:
+def plotar_evolucao_temporal(
+    df_tempo: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico de colunas verticais da distribuição anual das publicações."""
     if df_tempo.empty:
         return
@@ -3188,11 +3252,13 @@ def plotar_evolucao_temporal(df_tempo: pd.DataFrame) -> None:
 
     ax.set_ylim(0, df_tempo["publicacoes"].max() * 1.22)
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_evolucao_temporal.png")
+    plt.savefig(pasta_figuras / "01_evolucao_temporal.png")
     plt.close(fig)
 
 
-def plotar_completude(df_comp_stats: pd.DataFrame) -> None:
+def plotar_completude(
+    df_comp_stats: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico de barras agrupadas comparando completude pré e pós-enriquecimento."""
     if df_comp_stats.empty:
         return
@@ -3224,11 +3290,13 @@ def plotar_completude(df_comp_stats: pd.DataFrame) -> None:
     ax.grid(axis="y", linestyle="--", alpha=0.4)
 
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_completude_enriquecimento.png")
+    plt.savefig(pasta_figuras / "01_completude_enriquecimento.png")
     plt.close(fig)
 
 
-def plotar_acesso_aberto(df_oa: pd.DataFrame) -> None:
+def plotar_acesso_aberto(
+    df_oa: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico horizontal de distribuição por status de acesso aberto."""
     if df_oa.empty:
         return
@@ -3263,11 +3331,13 @@ def plotar_acesso_aberto(df_oa: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["registros"].max(), 1) * 1.22)
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_acesso_aberto.png")
+    plt.savefig(pasta_figuras / "01_acesso_aberto.png")
     plt.close(fig)
 
 
-def plotar_resolucao_links_doi(df_links: pd.DataFrame) -> None:
+def plotar_resolucao_links_doi(
+    df_links: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico horizontal de cobertura de DOIs e resolução HTTP de URLs."""
     if df_links.empty:
         return
@@ -3298,11 +3368,13 @@ def plotar_resolucao_links_doi(df_links: pd.DataFrame) -> None:
         )
 
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_resolucao_links_doi.png")
+    plt.savefig(pasta_figuras / "01_resolucao_links_doi.png")
     plt.close(fig)
 
 
-def plotar_veiculos_publicacao(df_veiculos: pd.DataFrame) -> None:
+def plotar_veiculos_publicacao(
+    df_veiculos: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico horizontal dos principais veículos de publicação."""
     if df_veiculos.empty:
         return
@@ -3330,11 +3402,13 @@ def plotar_veiculos_publicacao(df_veiculos: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["registros"].max(), 1) * 1.22)
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_top_veiculos_publicacao.png")
+    plt.savefig(pasta_figuras / "01_top_veiculos_publicacao.png")
     plt.close(fig)
 
 
-def plotar_autores_recorrentes(df_autores: pd.DataFrame) -> None:
+def plotar_autores_recorrentes(
+    df_autores: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico horizontal dos autores mais produtivos no corpus."""
     if df_autores.empty:
         return
@@ -3362,11 +3436,13 @@ def plotar_autores_recorrentes(df_autores: pd.DataFrame) -> None:
 
     ax.set_xlim(0, max(df_plot["obras"].max(), 1) * 1.22)
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_top_autores_recorrentes.png")
+    plt.savefig(pasta_figuras / "01_top_autores_recorrentes.png")
     plt.close(fig)
 
 
-def plotar_palavras_chave(df_kw: pd.DataFrame) -> None:
+def plotar_palavras_chave(
+    df_kw: pd.DataFrame, pasta_figuras: Path = PASTA_FIGURAS
+) -> None:
     """Gera gráfico horizontal das 15 palavras-chave/descritores mais frequentes."""
     if df_kw.empty:
         return
@@ -3377,8 +3453,16 @@ def plotar_palavras_chave(df_kw: pd.DataFrame) -> None:
     ax.set_title("Top 15 Palavras-Chave / Descritores (Família 01)")
     ax.grid(axis="x", linestyle="--", alpha=0.4)
     plt.tight_layout()
-    plt.savefig(PASTA_FIGURAS / "01_top_palavras_chave.png")
+    plt.savefig(pasta_figuras / "01_top_palavras_chave.png")
     plt.close(fig)
+
+
+def _formatar_caminho_relativo(caminho: Path) -> str:
+    """Formata um caminho relativo a ``DIRETORIO_RAIZ`` quando aplicável."""
+    try:
+        return caminho.relative_to(DIRETORIO_RAIZ).as_posix()
+    except ValueError:
+        return caminho.as_posix()
 
 
 def gerar_relatorio_markdown(
@@ -3419,6 +3503,7 @@ def gerar_relatorio_markdown(
     stats_diag_qualidade: dict[str, float | int],
     df_tipologia_veiculo: pd.DataFrame,
     stats_tipologia_veiculo: dict[str, float | int],
+    artefatos_gerados: list[Path],
     caminho_saida: Path,
 ) -> None:
     """Consolida todas as tabelas e estatísticas em ``report/analise_familia_01.md``."""
@@ -3701,50 +3786,11 @@ def gerar_relatorio_markdown(
             ),
             "",
             "## 4. Artefatos Gerados",
-            "- `dados/resumo_01_prisma_bases.csv`",
-            "- `dados/resumo_01_rendimento_strings.csv`",
-            "- `dados/resumo_01_completude.csv`",
-            "- `dados/resumo_01_veiculos_publicacao.csv`",
-            "- `dados/resumo_01_distribuicao_anual.csv`",
-            "- `dados/resumo_01_autores_recorrentes.csv`",
-            "- `dados/resumo_01_strings_por_base.csv`",
-            "- `dados/resumo_01_autores_multiplas_obras.csv`",
-            "- `dados/resumo_01_palavras_titulos.csv`",
-            "- `dados/resumo_01_palavras_resumos.csv`",
-            "- `dados/resumo_01_anos_por_string.csv`",
-            "- `dados/resumo_01_anos_por_base.csv`",
-            "- `dados/resumo_01_veiculos_por_string.csv`",
-            "- `dados/resumo_01_veiculos_por_base.csv`",
-            "- `dados/resumo_01_doi_url_por_string.csv`",
-            "- `dados/resumo_01_doi_url_por_base.csv`",
-            "- `dados/resumo_01_idioma_estimado_titulos.csv`",
-            "- `dados/resumo_01_perfil_coautoria.csv`",
-            "- `dados/resumo_01_diagnostico_qualidade_metadados.csv`",
-            "- `dados/resumo_01_tipologia_por_veiculo.csv`",
-            "- `figuras/01_strings_por_base.png`",
-            "- `figuras/01_tipologia_por_veiculo.png`",
-            "- `figuras/01_diagnostico_qualidade_metadados.png`",
-            "- `figuras/01_perfil_coautoria.png`",
-            "- `figuras/01_idioma_estimado_titulos.png`",
-            "- `figuras/01_doi_url_por_base.png`",
-            "- `figuras/01_doi_url_por_string.png`",
-            "- `figuras/01_veiculos_por_base.png`",
-            "- `figuras/01_veiculos_por_string.png`",
-            "- `figuras/01_anos_por_base.png`",
-            "- `figuras/01_anos_por_string.png`",
-            "- `figuras/01_top_palavras_resumos.png`",
-            "- `figuras/01_top_palavras_titulos.png`",
-            "- `figuras/01_prisma_identificacao_bases.png`",
-            "- `figuras/01_rendimento_strings.png`",
-            "- `figuras/01_evolucao_temporal.png`",
-            "- `figuras/01_completude_enriquecimento.png`",
-            "- `figuras/01_acesso_aberto.png`",
-            "- `figuras/01_resolucao_links_doi.png`",
-            "- `figuras/01_top_veiculos_publicacao.png`",
-            "- `figuras/01_top_autores_recorrentes.png`",
-            "- `figuras/01_top_palavras_chave.png`",
         ]
     )
+
+    for caminho in artefatos_gerados:
+        linhas.append(f"- `{_formatar_caminho_relativo(caminho)}`")
 
     salvar_texto_atomico("\n".join(linhas) + "\n", caminho_saida)
 
@@ -3752,6 +3798,11 @@ def gerar_relatorio_markdown(
 def executar(
     config: ConfigGlobal = CONFIG,
     dry_run: bool = False,
+    *,
+    caminhos_entrada: dict[str, Path] | None = None,
+    pasta_dados: Path = PASTA_DADOS,
+    pasta_figuras: Path = PASTA_FIGURAS,
+    pasta_report: Path = PASTA_REPORT,
 ) -> ResultadoEtapa:
     """Executa a análise bibliométrica e PRISMA da Família 01 seguindo ``EtapaPipeline``."""
     logger = obter_logger("analisar_identificacao", familia="01")
@@ -3780,7 +3831,7 @@ def executar(
     )
 
     try:
-        dados = carregar_dados(logger=logger)
+        dados = carregar_dados(logger=logger, caminhos_override=caminhos_entrada)
     except FileNotFoundError as exc:
         msg_erro = str(exc)
         resultado.registrar_erro(msg_erro)
@@ -3938,11 +3989,11 @@ def executar(
     ]
     resultado.registrar_metrica("tabelas_csv_geradas", len(csvs_ativos))
 
-    caminho_relatorio = PASTA_REPORT / "analise_familia_01.md"
+    caminho_relatorio = pasta_report / "analise_familia_01.md"
 
     if dry_run:
         for nome_arquivo, _ in csvs_ativos:
-            resultado.registrar_artefato(PASTA_DADOS / nome_arquivo)
+            resultado.registrar_artefato(pasta_dados / nome_arquivo)
         resultado.registrar_artefato(caminho_relatorio)
         resultado.mensagem = (
             f"Simulação (dry-run) concluída: {total_unico} registros únicos analisados "
@@ -3951,11 +4002,12 @@ def executar(
         logger.info("%s", resultado.mensagem)
         return resultado
 
-    PASTA_REPORT.mkdir(parents=True, exist_ok=True)
-    PASTA_FIGURAS.mkdir(parents=True, exist_ok=True)
+    pasta_dados.mkdir(parents=True, exist_ok=True)
+    pasta_report.mkdir(parents=True, exist_ok=True)
+    pasta_figuras.mkdir(parents=True, exist_ok=True)
 
     for nome_arquivo, df_saida in csvs_ativos:
-        destino_csv = PASTA_DADOS / nome_arquivo
+        destino_csv = pasta_dados / nome_arquivo
         salvar_csv_atomico(df_saida, destino_csv, criar_backup=False)
         resultado.registrar_artefato(destino_csv)
         logger.debug(
@@ -3967,35 +4019,35 @@ def executar(
     logger.info(
         "Exportadas %d tabela(s) analítica(s) em '%s'.",
         len(csvs_ativos),
-        PASTA_DADOS,
+        pasta_dados,
     )
 
-    antes_figuras = set(PASTA_FIGURAS.glob("01_*.png"))
+    antes_figuras = set(pasta_figuras.glob("01_*.png"))
 
-    plotar_prisma_bases(df_bases)
-    plotar_rendimento_strings(df_strings)
-    plotar_evolucao_temporal(df_tempo)
-    plotar_completude(df_completude)
-    plotar_acesso_aberto(df_oa)
-    plotar_resolucao_links_doi(df_links)
-    plotar_veiculos_publicacao(df_veiculos)
-    plotar_autores_recorrentes(df_autores)
-    plotar_palavras_chave(df_kw)
-    plotar_strings_por_base(df_str_base)
-    plotar_palavras_titulos(df_titulos_kw)
-    plotar_palavras_resumos(df_resumos_kw)
-    plotar_anos_por_string(df_ano_str)
-    plotar_anos_por_base(df_ano_base)
-    plotar_veiculos_por_string(df_veic_str)
-    plotar_veiculos_por_base(df_veic_base)
-    plotar_doi_url_por_string(df_doi_str)
-    plotar_doi_url_por_base(df_doi_base)
-    plotar_idioma_estimado_titulos(df_idioma_est)
-    plotar_perfil_coautoria(df_coautoria)
-    plotar_diagnostico_qualidade_metadados(df_diag_qualidade)
-    plotar_tipologia_por_veiculo(df_tipologia_veiculo)
+    plotar_prisma_bases(df_bases, pasta_figuras)
+    plotar_rendimento_strings(df_strings, pasta_figuras)
+    plotar_evolucao_temporal(df_tempo, pasta_figuras)
+    plotar_completude(df_completude, pasta_figuras)
+    plotar_acesso_aberto(df_oa, pasta_figuras)
+    plotar_resolucao_links_doi(df_links, pasta_figuras)
+    plotar_veiculos_publicacao(df_veiculos, pasta_figuras)
+    plotar_autores_recorrentes(df_autores, pasta_figuras)
+    plotar_palavras_chave(df_kw, pasta_figuras)
+    plotar_strings_por_base(df_str_base, pasta_figuras)
+    plotar_palavras_titulos(df_titulos_kw, pasta_figuras)
+    plotar_palavras_resumos(df_resumos_kw, pasta_figuras)
+    plotar_anos_por_string(df_ano_str, pasta_figuras)
+    plotar_anos_por_base(df_ano_base, pasta_figuras)
+    plotar_veiculos_por_string(df_veic_str, pasta_figuras)
+    plotar_veiculos_por_base(df_veic_base, pasta_figuras)
+    plotar_doi_url_por_string(df_doi_str, pasta_figuras)
+    plotar_doi_url_por_base(df_doi_base, pasta_figuras)
+    plotar_idioma_estimado_titulos(df_idioma_est, pasta_figuras)
+    plotar_perfil_coautoria(df_coautoria, pasta_figuras)
+    plotar_diagnostico_qualidade_metadados(df_diag_qualidade, pasta_figuras)
+    plotar_tipologia_por_veiculo(df_tipologia_veiculo, pasta_figuras)
 
-    depois_figuras = sorted(PASTA_FIGURAS.glob("01_*.png"))
+    depois_figuras = sorted(pasta_figuras.glob("01_*.png"))
     for fig_path in depois_figuras:
         resultado.registrar_artefato(fig_path)
     novas_figuras = len(set(depois_figuras) - antes_figuras)
@@ -4003,11 +4055,14 @@ def executar(
     resultado.registrar_metrica("novas_figuras_criadas", novas_figuras)
     logger.info(
         "Visualizações atualizadas em '%s': %d figura(s) ativa(s) (%d nova(s)).",
-        PASTA_FIGURAS,
+        pasta_figuras,
         len(depois_figuras),
         novas_figuras,
     )
 
+    artefatos_para_relatorio = [
+        Path(p) for p in resultado.artefatos_gerados
+    ]
     gerar_relatorio_markdown(
         df_bruta=dados["bruta"],
         df_comp=dados["completa"],
@@ -4046,18 +4101,19 @@ def executar(
         stats_diag_qualidade=stats_diag_qualidade,
         df_tipologia_veiculo=df_tipologia_veiculo,
         stats_tipologia_veiculo=stats_tipologia_veiculo,
+        artefatos_gerados=artefatos_para_relatorio,
         caminho_saida=caminho_relatorio,
     )
     resultado.registrar_artefato(caminho_relatorio)
     logger.info("Relatório Markdown consolidado salvo em '%s'.", caminho_relatorio)
 
-    if resultado.avisos:
+    if resultado.alertas:
         resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
 
     resultado.mensagem = (
         f"Análise da Família 01 concluída ({total_unico} registros únicos, "
         f"{len(csvs_ativos)} tabelas CSV, {len(depois_figuras)} figuras): "
-        f"report/analise_familia_01.md"
+        f"{_formatar_caminho_relativo(caminho_relatorio)}"
     )
     logger.info("%s", resultado.mensagem)
     return resultado

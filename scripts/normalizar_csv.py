@@ -352,6 +352,7 @@ def normalizar_arquivo(
     nome_arquivo: str,
     schemas_dp: dict[str, list[str]],
     *,
+    pasta_dados: Path = PASTA_DADOS,
     ano_minimo: int = ANO_MINIMO_PADRAO,
     ano_maximo: int = ANO_MAXIMO_PADRAO,
     dry_run: bool = False,
@@ -361,13 +362,16 @@ def normalizar_arquivo(
     """Executa o pipeline completo de normalização sobre um arquivo CSV."""
     log = logger or obter_logger("normalizar_csv")
     nome_recurso = Path(nome_arquivo).stem
-    caminho = resolver_recurso_datapackage(
-        nome_recurso, PASTA_DADOS / nome_arquivo
-    )
+    fallback_caminho = pasta_dados / nome_arquivo
+    if pasta_dados == PASTA_DADOS:
+        caminho = resolver_recurso_datapackage(nome_recurso, fallback_caminho)
+    else:
+        caminho = fallback_caminho
+
     if not caminho.exists():
         log.debug("Dataset não localizado em '%s'; pulando.", caminho)
         return {
-            "arquivo": f"dados/{nome_arquivo}",
+            "arquivo": f"{pasta_dados.name}/{nome_arquivo}",
             "caminho": caminho,
             "presente": False,
             "status": "⚠️ Ausente",
@@ -383,7 +387,7 @@ def normalizar_arquivo(
         df, enc_origem = ler_csv_robusto(caminho)
     except Exception as exc:
         return {
-            "arquivo": f"dados/{nome_arquivo}",
+            "arquivo": f"{pasta_dados.name}/{nome_arquivo}",
             "caminho": caminho,
             "presente": True,
             "status": "❌ Erro de leitura",
@@ -463,7 +467,7 @@ def normalizar_arquivo(
         salvar_csv_atomico(df, caminho, criar_backup=criar_backup)
 
     return {
-        "arquivo": f"dados/{nome_arquivo}",
+        "arquivo": f"{pasta_dados.name}/{nome_arquivo}",
         "caminho": caminho,
         "presente": True,
         "status": "🔍 Simulado (dry-run)" if dry_run else "✅ Normalizado",
@@ -516,6 +520,8 @@ def executar(
     *,
     familia: str = "all",
     criar_backup: bool = True,
+    pasta_dados: Path = PASTA_DADOS,
+    caminho_log: Path = ARQUIVO_LOG,
 ) -> ResultadoEtapa:
     """Executa a normalização estrutural dos CSVs seguindo ``EtapaPipeline``."""
     logger = obter_logger("normalizar_csv", familia=familia)
@@ -557,6 +563,7 @@ def executar(
         res_arq = normalizar_arquivo(
             arquivo,
             schemas_dp,
+            pasta_dados=pasta_dados,
             ano_minimo=ano_minimo,
             ano_maximo=ano_maximo,
             dry_run=dry_run,
@@ -606,9 +613,9 @@ def executar(
             resultado.registrar_artefato(res_arq["caminho"])
 
     if not dry_run:
-        gerar_log_normalizacao(resultados, ARQUIVO_LOG)
-        resultado.registrar_artefato(ARQUIVO_LOG)
-        logger.info("Relatório de normalização salvo em: %s", ARQUIVO_LOG)
+        gerar_log_normalizacao(resultados, caminho_log)
+        resultado.registrar_artefato(caminho_log)
+        logger.info("Relatório de normalização salvo em: %s", caminho_log)
 
     resultado.registrar_metrica("arquivos_alvo", len(arquivos_alvo))
     resultado.registrar_metrica("arquivos_normalizados", arquivos_processados)
@@ -624,7 +631,7 @@ def executar(
             f"({arquivos_processados}/{len(arquivos_alvo)} arquivos processados)."
         )
         logger.error("%s", resultado.mensagem)
-    elif resultado.avisos:
+    elif resultado.alertas:
         resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
         modo = "Simulação (dry-run)" if dry_run else "Normalização"
         resultado.mensagem = (
@@ -657,7 +664,7 @@ def main() -> None:
     parser.add_argument(
         "--sem-backup",
         action="store_true",
-        help="Não gera cópias de segurança (.bak) antes de sobrescrever os CSVs.",
+        help="Não gera snapshots pré-escrita em dados/.historico/ antes de sobrescrever os CSVs.",
     )
     parser.add_argument(
         "--dry-run",

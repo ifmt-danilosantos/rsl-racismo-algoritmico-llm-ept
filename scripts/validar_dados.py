@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
-import json
 from pathlib import Path
 import re
 import sys
@@ -35,24 +34,19 @@ from base import (
     CodigoRetorno,
     ConfigGlobal,
     ResultadoEtapa,
+    carregar_datapackage,
     executar_cli_etapa,
+    limpar_texto_bibliografico,
     obter_esquema_datapackage,
     obter_logger,
     obter_restricoes_recurso,
     registrar_separador_etapa,
+    reparar_mojibake,
     resolver_recurso_datapackage,
     salvar_texto_atomico,
 )
 
 ARQUIVO_LOG: Path = PASTA_LOGS / "relatorio_validacao.md"
-
-PADRAO_MOJIBAKE: re.Pattern[str] = re.compile(
-    r"(?:Ã[§£¡©ª­³´º¼]|â€[œ”™–—]|ï¿½)"
-)
-PADRAO_TAG_HTML: re.Pattern[str] = re.compile(
-    r"<(?:jats:|p |div |span |i |b |em |strong |sup |sub )[^>]*>",
-    re.IGNORECASE,
-)
 
 ORDEM_FAMILIAS: tuple[str, ...] = ("00", "01", "02", "03", "04")
 ANO_MINIMO_PADRAO: int = 2000
@@ -203,6 +197,21 @@ def _prefixo_pertence_escopo(nome_arquivo: str, escopo: set[str]) -> bool:
     return m.group(1) in escopo
 
 
+def _contem_mojibake(texto: str) -> bool:
+    """Detecta mojibake reaproveitando ``reparar_mojibake`` da camada base."""
+    if not texto:
+        return False
+    return reparar_mojibake(texto) != texto
+
+
+def _contem_tags_html_ou_jats(texto: str) -> bool:
+    """Detecta marcações HTML/JATS residuais reaproveitando ``limpar_texto_bibliografico``."""
+    if not texto or "<" not in texto:
+        return False
+    sem_mojibake = reparar_mojibake(texto)
+    return limpar_texto_bibliografico(sem_mojibake) != sem_mojibake
+
+
 def _validar_chave_primaria_id_ref(
     df: pd.DataFrame, nome_arquivo: str, erros: list[str]
 ) -> bool:
@@ -312,18 +321,10 @@ def validar_datapackage(
     avisos: list[str],
 ) -> None:
     """Valida o contrato FAIR do ``datapackage.json`` para o escopo ativo."""
-    caminho_dp = DIRETORIO_RAIZ / "datapackage.json"
-    if not caminho_dp.exists():
+    dp = carregar_datapackage()
+    if not dp:
         avisos.append(
-            "Arquivo `datapackage.json` não encontrado na raiz para validação FAIR."
-        )
-        return
-
-    try:
-        dp = json.loads(caminho_dp.read_text(encoding="utf-8"))
-    except Exception as exc:
-        erros.append(
-            f"`datapackage.json` possui sintaxe JSON inválida: {exc}"
+            "Arquivo `datapackage.json` ausente ou ilegível na raiz para validação FAIR."
         )
         return
 
@@ -343,7 +344,7 @@ def validar_datapackage(
     for res in recursos:
         rel_path = res.get("path", "")
         caminhos_declarados.add(rel_path)
-        arq_csv = DIRETORIO_RAIZ / rel_path
+        arq_csv = base_dir / Path(rel_path).name
         nome_arq = arq_csv.name
 
         if not _prefixo_pertence_escopo(nome_arq, escopo):
@@ -392,10 +393,10 @@ def validar_datapackage(
                 continue
             if csv_real.name.startswith("resumo_"):
                 continue
-            rel_real = f"{diretorio_dados}/{csv_real.name}"
-            if rel_real not in caminhos_declarados:
+            rel_real = f"dados/{csv_real.name}"
+            if rel_real not in caminhos_declarados and f"{diretorio_dados}/{csv_real.name}" not in caminhos_declarados:
                 avisos.append(
-                    f"CSV `{rel_real}` existe em `{diretorio_dados}/`, mas não está catalogado no `datapackage.json`."
+                    f"CSV `{diretorio_dados}/{csv_real.name}` existe, mas não está catalogado no `datapackage.json`."
                 )
 
 
@@ -593,7 +594,7 @@ def validar_regras_identificacao_bruta(
         texto_inspecao = (
             f"{titulo} {row.get('autores', '')} {row.get('resumo', '')}"
         )
-        if PADRAO_MOJIBAKE.search(texto_inspecao):
+        if _contem_mojibake(texto_inspecao):
             ids_mojibake.append(id_ref)
 
         ano = row.get("ano", "").strip()
@@ -679,9 +680,9 @@ def auditar_qualidade_textual_derivados(
                     "palavras_chave",
                 )
             )
-            if PADRAO_TAG_HTML.search(bloco):
+            if _contem_tags_html_ou_jats(bloco):
                 ids_html.append(id_ref)
-            if PADRAO_MOJIBAKE.search(bloco):
+            if _contem_mojibake(bloco):
                 ids_moji.append(id_ref)
 
             ano = str(row.get("ano", "")).strip()
@@ -999,6 +1000,7 @@ def executar(
     diretorio_dados: str = "dados",
     familia: str = "all",
     pos_enriquecimento: bool = False,
+    caminho_relatorio: Path = ARQUIVO_LOG,
 ) -> ResultadoEtapa:
     """Orquestra a auditoria de integridade do repositório PRISMA seguindo ``EtapaPipeline``."""
     logger = obter_logger("validar_dados", familia=familia)
@@ -1011,7 +1013,9 @@ def executar(
     ano_minimo = config.get_int("ANO_MINIMO_VALIDO", ANO_MINIMO_PADRAO)
     ano_maximo = config.get_int("ANO_MAXIMO_VALIDO", ANO_MAXIMO_PADRAO)
 
-    base_dir = DIRETORIO_RAIZ / diretorio_dados
+    base_dir = Path(diretorio_dados)
+    if not base_dir.is_absolute():
+        base_dir = DIRETORIO_RAIZ / base_dir
     usar_dp = diretorio_dados == "dados"
     escopo = familias_ativas(familia)
     etapa_nome = (
@@ -1232,10 +1236,17 @@ def executar(
     if faltantes_obrigatorios:
         if not dry_run:
             gravar_relatorio(
-                etapa_nome, familia, resumo_arquivos, {}, {}, erros, avisos
+                etapa_nome,
+                familia,
+                resumo_arquivos,
+                {},
+                {},
+                erros,
+                avisos,
+                caminho_log=caminho_relatorio,
             )
-            resultado.registrar_artefato(ARQUIVO_LOG)
-            logger.info("Relatório de auditoria salvo em: %s", ARQUIVO_LOG)
+            resultado.registrar_artefato(caminho_relatorio)
+            logger.info("Relatório de auditoria salvo em: %s", caminho_relatorio)
         for av in avisos:
             resultado.registrar_alerta(av)
             logger.warning("%s", av)
@@ -1338,9 +1349,10 @@ def executar(
             contagem_origens,
             erros,
             avisos,
+            caminho_log=caminho_relatorio,
         )
-        resultado.registrar_artefato(ARQUIVO_LOG)
-        logger.info("Relatório de auditoria salvo em: %s", ARQUIVO_LOG)
+        resultado.registrar_artefato(caminho_relatorio)
+        logger.info("Relatório de auditoria salvo em: %s", caminho_relatorio)
 
     for chave_m, valor_m in metricas_prisma.items():
         resultado.registrar_metrica(chave_m, valor_m)
@@ -1401,7 +1413,7 @@ def main() -> None:
     parser.add_argument(
         "--diretorio-dados",
         default="dados",
-        help="Diretório relativo onde os CSVs estão armazenados (padrão: dados).",
+        help="Diretório relativo ou absoluto onde os CSVs estão armazenados (padrão: dados).",
     )
     parser.add_argument(
         "--familia",

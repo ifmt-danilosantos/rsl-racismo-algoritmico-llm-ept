@@ -132,17 +132,26 @@ class ParametrosVerificacaoLinks:
         )
 
 
+def _resolver_caminho_opcional(valor: str | Path) -> Path:
+    """Converte string ou Path em caminho absoluto ancorado em ``DIRETORIO_RAIZ``."""
+    p = Path(valor)
+    return p if p.is_absolute() else DIRETORIO_RAIZ / p
+
+
 def resolver_arquivos_alvo(
-    caminho_customizado: str | None = None,
+    caminho_customizado: str | Path | None = None,
+    caminho_triagem_customizado: str | Path | None = None,
 ) -> tuple[Path, Path]:
     """Seleciona o artefato mais atualizado da Família 01 e a tabela de triagem."""
-    arq_triagem = resolver_recurso_datapackage(
-        "02_triagem_decisao", ARQUIVO_TRIAGEM_DECISAO_PADRAO
-    )
+    if caminho_triagem_customizado:
+        arq_triagem = _resolver_caminho_opcional(caminho_triagem_customizado)
+    else:
+        arq_triagem = resolver_recurso_datapackage(
+            "02_triagem_decisao", ARQUIVO_TRIAGEM_DECISAO_PADRAO
+        )
 
     if caminho_customizado:
-        p = Path(caminho_customizado)
-        return (p if p.is_absolute() else DIRETORIO_RAIZ / p), arq_triagem
+        return _resolver_caminho_opcional(caminho_customizado), arq_triagem
 
     candidatos_01 = (
         resolver_recurso_datapackage(
@@ -213,10 +222,11 @@ def testar_url(
     registro: dict[str, Any],
     params: ParametrosVerificacaoLinks = ParametrosVerificacaoLinks(),
     logger: logging.Logger | None = None,
+    http_client: ClienteHTTPResiliente | None = None,
 ) -> dict[str, str]:
     """Avalia a acessibilidade HTTP ou validade via API de um registro."""
     log = logger or obter_logger("verificar_links", familia="01")
-    http = ClienteHTTPResiliente.obter_instancia()
+    http = http_client or ClienteHTTPResiliente.obter_instancia()
     resultado = _criar_item_resultado(registro)
     id_ref = resultado["id_ref"]
     url = resultado["url"]
@@ -233,13 +243,16 @@ def testar_url(
         return resultado
 
     try:
-        resp = http.head(
+        resp_head = http.head(
             url,
             headers=HEADERS_NAVEGADOR,
             allow_redirects=True,
             timeout=params.timeout_verificacao,
         )
-        if resp.status_code in (403, 404, 405, 418, 429, 500):
+        status_code = resp_head.status_code
+        url_final = (resp_head.url or "").rstrip("/")
+
+        if status_code in (403, 404, 405, 418, 429, 500):
             with http.requisitar(
                 "GET",
                 url,
@@ -248,12 +261,12 @@ def testar_url(
                 timeout=params.timeout_verificacao,
                 stream=True,
             ) as resp_get:
-                resp = resp_get
+                status_code = resp_get.status_code
+                url_final = (resp_get.url or "").rstrip("/")
 
-        resultado["codigo_http"] = str(resp.status_code)
+        resultado["codigo_http"] = str(status_code)
 
-        if 200 <= resp.status_code < 400:
-            url_final = (resp.url or "").rstrip("/")
+        if 200 <= status_code < 400:
             if re.search(
                 r"/index\.php/[^/]+(?:/index)?$", url_final, flags=re.IGNORECASE
             ):
@@ -262,19 +275,19 @@ def testar_url(
                 )
             else:
                 resultado["situacao"] = "OK"
-        elif resp.status_code in (403, 418, 429):
+        elif status_code in (403, 418, 429):
             fonte_api = verificar_doi_apis(
                 http, doi_puro, params.timeout_api_doi
             )
             if fonte_api:
                 resultado["situacao"] = (
-                    f"OK (DOI validado via {fonte_api}; portal bloqueia bot {resp.status_code})"
+                    f"OK (DOI validado via {fonte_api}; portal bloqueia bot {status_code})"
                 )
             else:
                 resultado["situacao"] = (
-                    f"BLOQUEIO ANTI-BOT ({resp.status_code} - verificar manualmente)"
+                    f"BLOQUEIO ANTI-BOT ({status_code} - verificar manualmente)"
                 )
-        elif resp.status_code == 404:
+        elif status_code == 404:
             fonte_api = verificar_doi_apis(
                 http, doi_puro, params.timeout_api_doi
             )
@@ -285,7 +298,7 @@ def testar_url(
             else:
                 resultado["situacao"] = "QUEBRADO (404 Not Found)"
         else:
-            resultado["situacao"] = f"ERRO HTTP ({resp.status_code})"
+            resultado["situacao"] = f"ERRO HTTP ({status_code})"
 
     except requests.exceptions.TooManyRedirects:
         resultado["situacao"] = "ERRO DE REDIRECIONAMENTO (loop HTTP)"
@@ -351,6 +364,7 @@ def executar_verificacao_concorrente(
     registros: list[dict[str, Any]],
     params: ParametrosVerificacaoLinks = ParametrosVerificacaoLinks(),
     logger: logging.Logger | None = None,
+    http_client: ClienteHTTPResiliente | None = None,
 ) -> tuple[pd.DataFrame, int]:
     """Executa ``testar_url`` em paralelo respeitando o timeout global."""
     log = logger or obter_logger("verificar_links", familia="01")
@@ -368,7 +382,8 @@ def executar_verificacao_concorrente(
 
     executor = ThreadPoolExecutor(max_workers=params.max_workers)
     futuros = {
-        executor.submit(testar_url, reg, params, log): reg for reg in registros
+        executor.submit(testar_url, reg, params, log, http_client): reg
+        for reg in registros
     }
 
     try:
@@ -407,10 +422,19 @@ def executar_verificacao_concorrente(
     return df_res, timeouts_globais
 
 
+def _formatar_caminho_relatorio(caminho: Path) -> str:
+    """Formata um caminho relativo à raiz do projeto quando possível."""
+    try:
+        return caminho.relative_to(DIRETORIO_RAIZ).as_posix()
+    except ValueError:
+        return caminho.as_posix()
+
+
 def gerar_relatorio_markdown(
     df_res: pd.DataFrame,
     nome_arquivo_auditado: str,
     caminho_log: Path = RELATORIO_LOG_MD,
+    nome_arquivo_triagem: str = "dados/02_triagem_decisao.csv",
 ) -> None:
     """Grava o relatório estruturado de verificação em ``logs/relatorio_links.md``."""
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -434,7 +458,7 @@ def gerar_relatorio_markdown(
         "# Relatório de Auditoria de Links e DOIs",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
-        f"- **Arquivos Auditados:** `dados/{nome_arquivo_auditado}` + `dados/02_triagem_decisao.csv`",
+        f"- **Arquivos Auditados:** `{nome_arquivo_auditado}` + `{nome_arquivo_triagem}`",
         f"- **Status Geral:** **{status_geral}**",
         "",
         "## 1. Resumo Quantitativo",
@@ -485,8 +509,11 @@ def executar(
     config: ConfigGlobal = CONFIG,
     dry_run: bool = False,
     *,
-    arquivo: str | None = None,
+    arquivo: str | Path | None = None,
+    arquivo_triagem: str | Path | None = None,
+    caminho_relatorio: Path = RELATORIO_LOG_MD,
     apenas_aprovados: bool = False,
+    http_client: ClienteHTTPResiliente | None = None,
 ) -> ResultadoEtapa:
     """Executa a auditoria concorrente de links/DOIs seguindo ``EtapaPipeline``."""
     logger = obter_logger("verificar_links", familia="01")
@@ -497,7 +524,7 @@ def executar(
     )
 
     params = ParametrosVerificacaoLinks.a_partir_config(config)
-    arq_01, arq_triagem = resolver_arquivos_alvo(arquivo)
+    arq_01, arq_triagem = resolver_arquivos_alvo(arquivo, arquivo_triagem)
 
     registrar_separador_etapa(
         logger,
@@ -559,13 +586,18 @@ def executar(
         return resultado
 
     df_res, timeouts_globais = executar_verificacao_concorrente(
-        registros, params, logger=logger
+        registros, params, logger=logger, http_client=http_client
     )
 
     if not dry_run:
-        gerar_relatorio_markdown(df_res, arq_01.name, RELATORIO_LOG_MD)
-        resultado.registrar_artefato(RELATORIO_LOG_MD)
-        logger.info("Relatório de links salvo em: %s", RELATORIO_LOG_MD)
+        gerar_relatorio_markdown(
+            df_res,
+            _formatar_caminho_relatorio(arq_01),
+            caminho_relatorio,
+            nome_arquivo_triagem=_formatar_caminho_relatorio(arq_triagem),
+        )
+        resultado.registrar_artefato(caminho_relatorio)
+        logger.info("Relatório de links salvo em: %s", caminho_relatorio)
 
     ok_mask = df_res["situacao"].str.startswith("OK")
     total_ok = int(ok_mask.sum())

@@ -149,7 +149,16 @@ class ParametrosAuditoriaFP:
         )
 
 
-def resolver_caminhos(entrada_cli: str | None = None) -> tuple[Path, Path]:
+def _resolver_caminho_opcional(valor: str | Path) -> Path:
+    """Converte string ou Path em caminho absoluto ancorado em ``DIRETORIO_RAIZ``."""
+    p = Path(valor)
+    return p if p.is_absolute() else DIRETORIO_RAIZ / p
+
+
+def resolver_caminhos(
+    entrada_cli: str | Path | None = None,
+    triagem_cli: str | Path | None = None,
+) -> tuple[Path, Path]:
     """Resolve caminhos dos CSVs de identificação completa e triagem."""
     arq_entrada = resolver_recurso_datapackage(
         "01_identificacao_completa", ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO
@@ -159,20 +168,21 @@ def resolver_caminhos(entrada_cli: str | None = None) -> tuple[Path, Path]:
     )
 
     if entrada_cli:
-        p = Path(entrada_cli)
-        arq_entrada = p if p.is_absolute() else DIRETORIO_RAIZ / p
+        arq_entrada = _resolver_caminho_opcional(entrada_cli)
+    if triagem_cli:
+        arq_triagem = _resolver_caminho_opcional(triagem_cli)
 
     return arq_entrada, arq_triagem
 
 
-def carregar_blacklist() -> dict[str, str]:
+def carregar_blacklist(
+    caminho_blacklist: Path = ARQUIVO_BLACKLIST_ENRIQUECIMENTO,
+) -> dict[str, str]:
     """Carrega os identificadores já bloqueados na blacklist de enriquecimento."""
-    if not ARQUIVO_BLACKLIST_ENRIQUECIMENTO.exists():
+    if not caminho_blacklist.exists():
         return {}
     try:
-        dados = json.loads(
-            ARQUIVO_BLACKLIST_ENRIQUECIMENTO.read_text(encoding="utf-8")
-        )
+        dados = json.loads(caminho_blacklist.read_text(encoding="utf-8"))
         bloqueados = dados.get("ids_bloqueados", {})
         if isinstance(bloqueados, list):
             return {str(i): "Bloqueado manualmente" for i in bloqueados}
@@ -187,7 +197,11 @@ def carregar_mapa_triagem(arq_triagem: Path) -> dict[str, str]:
         return {}
     try:
         df_tri = pd.read_csv(
-            arq_triagem, sep=",", encoding="utf-8", dtype=str
+            arq_triagem,
+            sep=",",
+            encoding="utf-8",
+            dtype=str,
+            keep_default_na=False,
         ).fillna("")
         if "id_ref" in df_tri.columns and "status_triagem" in df_tri.columns:
             return dict(
@@ -381,6 +395,14 @@ def auditar_registros(
     return total_com_resumo, suspeitos, novos_suspeitos
 
 
+def _formatar_caminho_relatorio(caminho: Path) -> str:
+    """Formata um caminho relativo à raiz do projeto quando possível."""
+    try:
+        return caminho.relative_to(DIRETORIO_RAIZ).as_posix()
+    except ValueError:
+        return caminho.as_posix()
+
+
 def renderizar_relatorio_markdown(
     total_obras: int,
     total_com_resumo: int,
@@ -397,7 +419,7 @@ def renderizar_relatorio_markdown(
         "# Relatório de Auditoria de Falsos Positivos (Título × Resumo)",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
-        f"- **Bases Auditadas:** `dados/{arq_entrada.name}` × `dados/{arq_triagem.name}`",
+        f"- **Bases Auditadas:** `{_formatar_caminho_relatorio(arq_entrada)}` × `{_formatar_caminho_relatorio(arq_triagem)}`",
         f"- **Total de obras na base:** `{total_obras}`",
         f"- **Obras com resumo avaliado:** `{total_com_resumo}`",
         f"- **Limiar de compatibilidade aplicado:** `{limiar * 100:.0f}%`",
@@ -480,7 +502,10 @@ def executar(
     config: ConfigGlobal = CONFIG,
     dry_run: bool = False,
     *,
-    entrada: str | None = None,
+    entrada: str | Path | None = None,
+    arquivo_triagem: str | Path | None = None,
+    caminho_blacklist: Path = ARQUIVO_BLACKLIST_ENRIQUECIMENTO,
+    caminho_relatorio: Path = ARQUIVO_RELATORIO,
     limiar: float | None = None,
 ) -> ResultadoEtapa:
     """Executa a auditoria de falsos positivos seguindo ``EtapaPipeline``."""
@@ -492,7 +517,7 @@ def executar(
     )
 
     params = ParametrosAuditoriaFP.a_partir_config(config, limiar)
-    arq_entrada, arq_triagem = resolver_caminhos(entrada)
+    arq_entrada, arq_triagem = resolver_caminhos(entrada, arquivo_triagem)
 
     registrar_separador_etapa(
         logger,
@@ -520,7 +545,11 @@ def executar(
 
     try:
         df = pd.read_csv(
-            arq_entrada, sep=",", encoding="utf-8", dtype=str
+            arq_entrada,
+            sep=",",
+            encoding="utf-8",
+            dtype=str,
+            keep_default_na=False,
         ).fillna("")
     except Exception as exc:
         msg_erro = f"Falha ao ler `{arq_entrada.name}`: {exc}"
@@ -532,7 +561,7 @@ def executar(
         return resultado
 
     mapa_triagem = carregar_mapa_triagem(arq_triagem)
-    blacklist_atual = carregar_blacklist()
+    blacklist_atual = carregar_blacklist(caminho_blacklist)
 
     logger.debug(
         "Base carregada (%d obras); triagem_mapeada=%d; blacklist_atual=%d.",
@@ -568,9 +597,9 @@ def executar(
             arq_triagem=arq_triagem,
             limiar=params.limiar_compatibilidade,
         )
-        salvar_texto_atomico(conteudo_md, ARQUIVO_RELATORIO)
-        resultado.registrar_artefato(ARQUIVO_RELATORIO)
-        logger.info("Relatório de falsos positivos salvo em: %s", ARQUIVO_RELATORIO)
+        salvar_texto_atomico(conteudo_md, caminho_relatorio)
+        resultado.registrar_artefato(caminho_relatorio)
+        logger.info("Relatório de falsos positivos salvo em: %s", caminho_relatorio)
 
     aprovados_suspeitos = sum(
         1 for item in suspeitos if item.get("status") == "Aprovado"
@@ -596,7 +625,7 @@ def executar(
         msg_alerta = (
             f"{len(novos_suspeitos)} novo(s) candidato(s) crítico(s) para blacklist e "
             f"{aprovados_suspeitos} obra(s) aprovada(s) com resumo suspeito "
-            "(veja `logs/relatorio_falsos_positivos.md`)."
+            f"(veja `{_formatar_caminho_relatorio(caminho_relatorio)}`)."
         )
         resultado.registrar_alerta(msg_alerta)
         resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE

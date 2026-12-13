@@ -91,10 +91,10 @@ from base import (
     gerar_assinatura_registro,
     limpar_texto_bibliografico,
     normalizar_doi_ou_url,
+    normalizar_titulo_para_match,
     obter_esquema_datapackage,
     obter_logger,
     registrar_separador_etapa,
-    remover_acentos,
     resolver_recurso_datapackage,
     salvar_csv_atomico,
     salvar_texto_atomico,
@@ -114,6 +114,7 @@ HEADERS_WEB: dict[str, str] = {
 TIMEOUT_API: int = min(8, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS)
 TIMEOUT_WEB: int = min(10, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS)
 MAX_TAMANHO_HTML_BYTES: int = 1_500_000
+CHUNK_LEITURA_HTML_BYTES: int = 65_536
 
 
 @dataclass(frozen=True)
@@ -151,8 +152,16 @@ class ParametrosExtracaoResumos:
         )
 
 
+def _resolver_caminho_opcional(valor: str | Path) -> Path:
+    """Converte string ou Path em caminho absoluto ancorado em ``DIRETORIO_RAIZ``."""
+    p = Path(valor)
+    return p if p.is_absolute() else DIRETORIO_RAIZ / p
+
+
 def carregar_config_execucao(
-    caminho_entrada_cli: str | None = None,
+    caminho_entrada_cli: str | Path | None = None,
+    caminho_saida_cli: str | Path | None = None,
+    caminho_triagem_cli: str | Path | None = None,
 ) -> tuple[Path, Path, Path, list[str]]:
     """Resolve caminhos e esquema de colunas da Família 01 via ``datapackage.json``."""
     candidatos_entrada = (
@@ -183,23 +192,18 @@ def carregar_config_execucao(
     )
 
     if caminho_entrada_cli:
-        p = Path(caminho_entrada_cli)
-        arq_entrada = p if p.is_absolute() else DIRETORIO_RAIZ / p
+        arq_entrada = _resolver_caminho_opcional(caminho_entrada_cli)
+    if caminho_saida_cli:
+        arq_saida = _resolver_caminho_opcional(caminho_saida_cli)
+    if caminho_triagem_cli:
+        arq_triagem = _resolver_caminho_opcional(caminho_triagem_cli)
 
     return arq_entrada, arq_saida, arq_triagem, colunas_saida
 
 
-def _norm_basico(texto: str) -> str:
-    """Normaliza string para caixa baixa ASCII sem pontuação para comparação."""
-    if not texto:
-        return ""
-    sem_acento = remover_acentos(str(texto).lower())
-    return re.sub(r"[^a-z0-9\s]", " ", sem_acento).strip()
-
-
 def extrair_marcadores_seriados(titulo: str) -> set[str]:
     """Detecta indicadores de partes, volumes, edições ou anos no título."""
-    t = _norm_basico(titulo)
+    t = normalizar_titulo_para_match(titulo)
     padroes = (
         r"\b(?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+)\b",
         r"\b([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao)\b",
@@ -256,14 +260,14 @@ def validar_match_bibliografico(
     return sim_titulo >= limiar_efetivo
 
 
-def carregar_blacklist() -> dict[str, str]:
+def carregar_blacklist(
+    caminho_blacklist: Path = ARQUIVO_BLACKLIST_ENRIQUECIMENTO,
+) -> dict[str, str]:
     """Carrega o dicionário de IDs bloqueados para enriquecimento."""
-    if not ARQUIVO_BLACKLIST_ENRIQUECIMENTO.exists():
+    if not caminho_blacklist.exists():
         return {}
     try:
-        dados = json.loads(
-            ARQUIVO_BLACKLIST_ENRIQUECIMENTO.read_text(encoding="utf-8")
-        )
+        dados = json.loads(caminho_blacklist.read_text(encoding="utf-8"))
         bloqueados = dados.get("ids_bloqueados", {})
         if isinstance(bloqueados, list):
             return {str(i): "Bloqueado manualmente" for i in bloqueados}
@@ -458,6 +462,30 @@ def consultar_openalex_por_titulo(
     return "", ""
 
 
+def _ler_html_limitado(resp: Any, max_bytes: int) -> str:
+    """Lê resposta HTTP em chunks até ``max_bytes`` preservando descompressão."""
+    chunks: list[bytes] = []
+    lidos = 0
+    for pedaco in resp.iter_content(chunk_size=CHUNK_LEITURA_HTML_BYTES):
+        if not pedaco:
+            continue
+        restante = max_bytes - lidos
+        if restante <= 0:
+            break
+        chunks.append(pedaco[:restante])
+        lidos += len(chunks[-1])
+        if lidos >= max_bytes:
+            break
+
+    raw_bytes = b"".join(chunks)
+    encoding = (
+        resp.encoding
+        if (resp.encoding and resp.encoding.lower() != "iso-8859-1")
+        else "utf-8"
+    )
+    return raw_bytes.decode(encoding, errors="replace")
+
+
 def fazer_scraping_metadados(
     http: ClienteHTTPResiliente,
     url: str,
@@ -503,15 +531,7 @@ def fazer_scraping_metadados(
                 )
                 return "", ""
 
-            raw_bytes = resp.raw.read(
-                params_cfg.max_html_bytes, decode_content=True
-            )
-            encoding = (
-                resp.encoding
-                if (resp.encoding and resp.encoding.lower() != "iso-8859-1")
-                else "utf-8"
-            )
-            html_texto = raw_bytes.decode(encoding, errors="replace")
+            html_texto = _ler_html_limitado(resp, params_cfg.max_html_bytes)
 
         soup = BeautifulSoup(html_texto, "html.parser")
         resumo = ""
@@ -707,12 +727,21 @@ def carregar_cache_existente(arq_saida: Path) -> dict[str, tuple[str, str]]:
     return cache
 
 
+def _formatar_caminho_relatorio(caminho: Path) -> str:
+    """Formata um caminho relativo à raiz do projeto quando possível."""
+    try:
+        return caminho.relative_to(DIRETORIO_RAIZ).as_posix()
+    except ValueError:
+        return caminho.as_posix()
+
+
 def gerar_relatorio_resumos(
     total: int,
     contagem_fontes: dict[str, int],
     sem_resumo: list[dict[str, str]],
     nome_entrada: str,
     caminho_log: Path = ARQUIVO_LOG,
+    nome_saida: str = "dados/01_identificacao_completa.csv",
 ) -> None:
     """Grava o relatório estruturado de extração em ``logs/relatorio_resumos.md``."""
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -722,8 +751,8 @@ def gerar_relatorio_resumos(
         "# Relatório de Extração de Resumos e Palavras-Chave",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
-        f"- **Base de Entrada:** `dados/{nome_entrada}`",
-        "- **Arquivo Gerado:** `dados/01_identificacao_completa.csv`",
+        f"- **Base de Entrada:** `{nome_entrada}`",
+        f"- **Arquivo Gerado:** `{nome_saida}`",
         f"- **Cobertura de Resumos:** `{com_resumo}/{total}` ({(com_resumo / total * 100) if total else 0:.1f}%)",
         "",
         "## 1. Distribuição por Origem da Recuperação",
@@ -766,9 +795,15 @@ def executar(
     config: ConfigGlobal = CONFIG,
     dry_run: bool = False,
     *,
-    entrada: str | None = None,
+    entrada: str | Path | None = None,
+    saida: str | Path | None = None,
+    arquivo_triagem: str | Path | None = None,
+    caminho_relatorio: Path = ARQUIVO_LOG,
+    caminho_blacklist: Path = ARQUIVO_BLACKLIST_ENRIQUECIMENTO,
     forcar_reconsulta: bool = False,
     criar_backup: bool = True,
+    http_client: ClienteHTTPResiliente | None = None,
+    cache_negativo: CacheNegativo | None = None,
 ) -> ResultadoEtapa:
     """Executa a extração incremental de resumos e palavras-chave seguindo ``EtapaPipeline``."""
     logger = obter_logger("extrair_resumos_palavras_chave", familia="01")
@@ -780,7 +815,7 @@ def executar(
 
     params_cfg = ParametrosExtracaoResumos.a_partir_config(config)
     arq_entrada, arq_saida, arq_triagem, colunas_saida = (
-        carregar_config_execucao(entrada)
+        carregar_config_execucao(entrada, saida, arquivo_triagem)
     )
 
     registrar_separador_etapa(
@@ -832,13 +867,13 @@ def executar(
     if "id_ref" in df.columns:
         df["id_ref"] = df["id_ref"].str.strip()
 
-    cache_neg = CacheNegativo(
+    cache_neg = cache_negativo or CacheNegativo(
         etapa="extrair_resumos", ativo=not forcar_reconsulta
     )
-    http = ClienteHTTPResiliente.obter_instancia()
+    http = http_client or ClienteHTTPResiliente.obter_instancia()
     mapa_triagem = carregar_mapa_triagem(arq_triagem)
     cache = carregar_cache_existente(arq_saida)
-    blacklist = carregar_blacklist()
+    blacklist = carregar_blacklist(caminho_blacklist)
 
     logger.debug(
         "Base carregada (%d registros); cache_positivo=%d; blacklist=%d; triagem=%d.",
@@ -859,6 +894,7 @@ def executar(
         "OpenAlex (Título)": 0,
         "Scraping HTML (OJS/SciELO/DSpace)": 0,
         "Ignorado (Blacklist)": 0,
+        "Ignorado (Cache Negativo)": 0,
         "Não encontrado": 0,
     }
     sem_resumo: list[dict[str, str]] = []
@@ -932,9 +968,7 @@ def executar(
                 resumos.append(resumo)
                 palavras_chave_lista.append(kw)
                 ignorados_cache_neg += 1
-                contagem_fontes["Ignorado (Cache Negativo)"] = (
-                    contagem_fontes.get("Ignorado (Cache Negativo)", 0) + 1
-                )
+                contagem_fontes["Ignorado (Cache Negativo)"] += 1
                 logger.debug("[%s] Pulado via cache negativo.", id_ref)
                 if not resumo:
                     sem_resumo.append(
@@ -1046,13 +1080,14 @@ def executar(
             total=total,
             contagem_fontes=contagem_fontes,
             sem_resumo=sem_resumo,
-            nome_entrada=arq_entrada.name,
-            caminho_log=ARQUIVO_LOG,
+            nome_entrada=_formatar_caminho_relatorio(arq_entrada),
+            caminho_log=caminho_relatorio,
+            nome_saida=_formatar_caminho_relatorio(arq_saida),
         )
         resultado.registrar_artefato(arq_saida)
-        resultado.registrar_artefato(ARQUIVO_LOG)
+        resultado.registrar_artefato(caminho_relatorio)
         logger.info(
-            "Artefatos salvos: '%s' e '%s'.", arq_saida, ARQUIVO_LOG
+            "Artefatos salvos: '%s' e '%s'.", arq_saida, caminho_relatorio
         )
 
     encontrados_resumo = sum(1 for r in resumos if r.strip())
@@ -1074,7 +1109,7 @@ def executar(
     if sem_resumo:
         msg_alerta = (
             f"{len(sem_resumo)} registro(s) permanecem sem resumo recuperado "
-            f"({aprovados_sem_resumo} aprovado(s) na triagem; veja `logs/relatorio_resumos.md`)."
+            f"({aprovados_sem_resumo} aprovado(s) na triagem; veja `{_formatar_caminho_relatorio(caminho_relatorio)}`)."
         )
         resultado.registrar_alerta(msg_alerta)
         resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
@@ -1108,7 +1143,7 @@ def main() -> None:
     parser.add_argument(
         "--sem-backup",
         action="store_true",
-        help="Não gera cópias de segurança (.bak) antes de sobrescrever o CSV.",
+        help="Não gera snapshots pré-escrita em dados/.historico/ antes de sobrescrever o CSV.",
     )
     parser.add_argument(
         "--dry-run",

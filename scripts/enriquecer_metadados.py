@@ -76,6 +76,8 @@ from base import (
     CONFIG,
     DIRETORIO_RAIZ,
     PASTA_LOGS,
+    SENTINELAS_NULAS,
+    VEICULOS_GENERICOS,
     CacheNegativo,
     ClienteHTTPResiliente,
     CodigoRetorno,
@@ -100,6 +102,10 @@ from base import (
 ARQUIVO_LOG: Path = PASTA_LOGS / "relatorio_enriquecimento.md"
 
 LIMIAR_SIMILARIDADE: float = 0.80
+
+VEICULOS_INSUFICIENTES: frozenset[str] = (
+    VEICULOS_GENERICOS | SENTINELAS_NULAS | frozenset({"não informado", "nao informado"})
+)
 
 
 @dataclass(frozen=True)
@@ -137,7 +143,13 @@ class ParametrosEnriquecimento:
 def _eh_valor_valido(val: str | None) -> bool:
     """Verifica se uma célula contém dado bibliográfico útil."""
     v = str(val or "").strip().lower()
-    return v not in {"", "n/a", "nan", "none", "null", "xxxx"}
+    return v not in SENTINELAS_NULAS
+
+
+def _eh_veiculo_valido(val: str | None) -> bool:
+    """Verifica se o veículo de publicação é específico e não apenas o nome da base."""
+    v = str(val or "").strip().lower()
+    return v not in VEICULOS_INSUFICIENTES
 
 
 def carregar_config_execucao(
@@ -161,9 +173,9 @@ def carregar_config_execucao(
     )
     esquema_dp = obter_esquema_datapackage("01_identificacao_bruta_enriquecido")
     colunas_saida = (
-	    list(esquema_dp)
-	    if esquema_dp
-	    else list(COLUNAS_IDENTIFICACAO_ENRIQUECIDA)
+        list(esquema_dp)
+        if esquema_dp
+        else list(COLUNAS_IDENTIFICACAO_ENRIQUECIDA)
     )
 
     if caminho_entrada_cli:
@@ -229,20 +241,20 @@ def limpar_celula_md(texto: str | None) -> str:
     if (
         not texto
         or pd.isna(texto)
-        or str(texto).strip() in {"", "nan", "None"}
+        or str(texto).strip().lower() in {"", "nan", "none"}
     ):
         return "Vazio"
     return re.sub(r"\s+", " ", str(texto).replace("|", "\\|")).strip()
 
 
-def carregar_blacklist() -> dict[str, str]:
+def carregar_blacklist(
+    arquivo_blacklist: Path = ARQUIVO_BLACKLIST_ENRIQUECIMENTO,
+) -> dict[str, str]:
     """Carrega os identificadores bloqueados na blacklist de enriquecimento."""
-    if not ARQUIVO_BLACKLIST_ENRIQUECIMENTO.exists():
+    if not arquivo_blacklist.exists():
         return {}
     try:
-        dados = json.loads(
-            ARQUIVO_BLACKLIST_ENRIQUECIMENTO.read_text(encoding="utf-8")
-        )
+        dados = json.loads(arquivo_blacklist.read_text(encoding="utf-8"))
         bloqueados = dados.get("ids_bloqueados", {})
         if isinstance(bloqueados, list):
             return {str(i): "Bloqueado manualmente" for i in bloqueados}
@@ -257,7 +269,11 @@ def carregar_mapa_triagem(arq_triagem: Path) -> dict[str, str]:
         return {}
     try:
         df_tri = pd.read_csv(
-            arq_triagem, sep=",", encoding="utf-8", dtype=str
+            arq_triagem,
+            sep=",",
+            encoding="utf-8",
+            dtype=str,
+            keep_default_na=False,
         ).fillna("")
         if {"id_ref", "status_triagem"}.issubset(df_tri.columns):
             return dict(
@@ -876,7 +892,11 @@ def carregar_base_enriquecimento(
 ) -> pd.DataFrame:
     """Carrega a base de entrada e preserva enriquecimentos anteriores."""
     df_bruto = pd.read_csv(
-        arq_entrada, sep=",", encoding="utf-8", dtype=str
+        arq_entrada,
+        sep=",",
+        encoding="utf-8",
+        dtype=str,
+        keep_default_na=False,
     ).fillna("")
     df_bruto["id_ref"] = df_bruto["id_ref"].str.strip()
 
@@ -890,7 +910,11 @@ def carregar_base_enriquecimento(
         return df_base
 
     df_enr = pd.read_csv(
-        arq_saida, sep=",", encoding="utf-8", dtype=str
+        arq_saida,
+        sep=",",
+        encoding="utf-8",
+        dtype=str,
+        keep_default_na=False,
     ).fillna("")
     if "id_ref" not in df_enr.columns:
         return df_base
@@ -924,7 +948,10 @@ def carregar_base_enriquecimento(
             mask_valido = valores_enr.apply(_eh_valor_valido)
             ids_para_herdar = valores_enr[mask_valido].index
             for id_h in ids_para_herdar:
-                if not _eh_valor_valido(df_base_idx.at[id_h, col]):
+                if col == "veiculo_publicacao":
+                    if not _eh_veiculo_valido(df_base_idx.at[id_h, col]):
+                        df_base_idx.at[id_h, col] = valores_enr.at[id_h].strip()
+                elif not _eh_valor_valido(df_base_idx.at[id_h, col]):
                     df_base_idx.at[id_h, col] = valores_enr.at[id_h].strip()
 
     return df_base_idx.reset_index()[colunas_saida]
@@ -1007,6 +1034,11 @@ def executar(
     entrada: str | None = None,
     forcar_reconsulta: bool = False,
     criar_backup: bool = True,
+    http_client: ClienteHTTPResiliente | None = None,
+    cache_negativo: CacheNegativo | None = None,
+    arquivo_saida_override: Path | None = None,
+    arquivo_log_override: Path | None = None,
+    arquivo_blacklist_override: Path | None = None,
 ) -> ResultadoEtapa:
     """Executa o enriquecimento de metadados via APIs seguindo ``EtapaPipeline``."""
     logger = obter_logger("enriquecer_metadados", familia="01")
@@ -1017,9 +1049,12 @@ def executar(
     )
 
     params_cfg = ParametrosEnriquecimento.a_partir_config(config)
-    arq_entrada, arq_saida, arq_triagem, colunas_saida = (
+    arq_entrada, arq_saida_padrao, arq_triagem, colunas_saida = (
         carregar_config_execucao(entrada)
     )
+    arq_saida = arquivo_saida_override or arq_saida_padrao
+    arq_log = arquivo_log_override or ARQUIVO_LOG
+    arq_blacklist = arquivo_blacklist_override or ARQUIVO_BLACKLIST_ENRIQUECIMENTO
 
     registrar_separador_etapa(
         logger,
@@ -1062,12 +1097,12 @@ def executar(
         logger.error("%s", msg_erro)
         return resultado
 
-    cache_neg = CacheNegativo(
+    cache_neg = cache_negativo or CacheNegativo(
         etapa="enriquecer_metadados", ativo=not forcar_reconsulta
     )
     mapa_triagem = carregar_mapa_triagem(arq_triagem)
-    http = ClienteHTTPResiliente.obter_instancia()
-    blacklist = carregar_blacklist()
+    http = http_client or ClienteHTTPResiliente.obter_instancia()
+    blacklist = carregar_blacklist(arq_blacklist)
 
     logger.debug(
         "Base carregada (%d registros); blacklist=%d item(ns); triagem_mapeada=%d.",
@@ -1114,23 +1149,9 @@ def executar(
             link_atual = str(row.get("doi_ou_url", "")).strip()
             ano_atual = str(row.get("ano", "")).strip()
 
-            precisa_veiculo = veiculo_atual.lower() in {
-                "",
-                "google scholar",
-                "scielo",
-                "capes",
-                "não informado",
-                "nan",
-                "n/a",
-            }
-            precisa_link = link_atual.lower() in {"", "nan", "none", "n/a"}
-            precisa_ano = ano_atual.lower() in {
-                "",
-                "xxxx",
-                "nan",
-                "none",
-                "n/a",
-            }
+            precisa_veiculo = not _eh_veiculo_valido(veiculo_atual)
+            precisa_link = not _eh_valor_valido(link_atual)
+            precisa_ano = not _eh_valor_valido(ano_atual)
 
             if not (precisa_veiculo or precisa_link or precisa_ano):
                 continue
@@ -1194,7 +1215,11 @@ def executar(
                     veiculo_limpo = limpar_texto_bibliografico(
                         str(match["veiculo"])
                     )
-                    if veiculo_limpo:
+                    if (
+                        veiculo_limpo
+                        and _eh_veiculo_valido(veiculo_limpo)
+                        and veiculo_limpo.lower() != veiculo_atual.lower()
+                    ):
                         df_out.at[idx, "veiculo_publicacao"] = veiculo_limpo
                         campos_atualizados.append(
                             f"Veículo: {veiculo_atual or 'Vazio'} → {veiculo_limpo}"
@@ -1203,12 +1228,16 @@ def executar(
                     link_limpo = normalizar_doi_ou_url(
                         str(match["doi_ou_url"])
                     )
-                    if link_limpo:
+                    if link_limpo and link_limpo != link_atual:
                         df_out.at[idx, "doi_ou_url"] = link_limpo
                         campos_atualizados.append(f"Link: {link_limpo}")
                 if precisa_ano and match.get("ano"):
                     ano_limpo = normalizar_ano(str(match["ano"]))
-                    if ano_limpo and ano_limpo != "XXXX":
+                    if (
+                        ano_limpo
+                        and ano_limpo != "XXXX"
+                        and ano_limpo != ano_atual
+                    ):
                         df_out.at[idx, "ano"] = ano_limpo
                         campos_atualizados.append(f"Ano: {ano_limpo}")
 
@@ -1275,12 +1304,12 @@ def executar(
             alteracoes=alteracoes,
             nao_encontrados=nao_encontrados,
             limiar_similaridade=params_cfg.limiar_similaridade,
-            caminho_log=ARQUIVO_LOG,
+            caminho_log=arq_log,
         )
         resultado.registrar_artefato(arq_saida)
-        resultado.registrar_artefato(ARQUIVO_LOG)
+        resultado.registrar_artefato(arq_log)
         logger.info(
-            "Artefatos salvos: '%s' e '%s'.", arq_saida, ARQUIVO_LOG
+            "Artefatos salvos: '%s' e '%s'.", arq_saida, arq_log
         )
 
     resultado.registrar_metrica("registros_totais", len(df_out))
