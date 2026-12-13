@@ -11,3 +11,4 @@ wordcloud>=1.9.3
 urllib3
 frictionless>=5.16.0
 unittest
+pytest
