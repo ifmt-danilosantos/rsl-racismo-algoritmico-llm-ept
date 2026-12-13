@@ -1,17 +1,5 @@
 #!/usr/bin/env python3
-"""Extrai resumos e palavras-chave faltantes para consolidar a Família 01 da RSL.
-
-Este módulo executa a recuperação incremental e multi-fonte de resumos
-(*abstracts*) e palavras-chave (*keywords*) para os registros bibliográficos
-da Revisão Sistemática da Literatura (protocolo PRISMA), produzindo a tabela
-consolidada ``01_identificacao_completa.csv`` a partir da base enriquecida.
-
-Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
-ResultadoEtapa``) e o sistema unificado de logging (``obter_logger``),
-emitindo métricas estruturadas, alertas não-bloqueantes (código 2), erros
-bloqueantes (código 1) e suporte completo a execução simulada (``--dry-run``)
-e saída JSON (``--json``).
-"""
+"""Extrai resumos e palavras-chave faltantes para consolidar a Família 01 da RSL."""
 
 from __future__ import annotations
 
@@ -43,6 +31,7 @@ from base import (
     COLUNAS_IDENTIFICACAO_COMPLETA,
     CONFIG,
     DIRETORIO_RAIZ,
+    PADROES_MARCADORES_SERIADOS,
     PASTA_LOGS,
     TIMEOUT_REQUISICAO_HTTP_SEGUNDOS,
     CacheNegativo,
@@ -53,6 +42,7 @@ from base import (
     calcular_similaridade_titulos,
     executar_cli_etapa,
     extrair_doi_puro,
+    extrair_marcadores_seriados as _extrair_marcadores_base,
     extrair_sobrenomes,
     gerar_assinatura_registro,
     limpar_texto_bibliografico,
@@ -81,12 +71,6 @@ TIMEOUT_API: int = min(8, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS)
 TIMEOUT_WEB: int = min(10, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS)
 MAX_TAMANHO_HTML_BYTES: int = 1_500_000
 CHUNK_LEITURA_HTML_BYTES: int = 65_536
-
-_PADROES_SERIADOS: tuple[str, ...] = (
-    r"\b(?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+)\b",
-    r"\b([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao)\b",
-    r"\b(20\d{2})\b",
-)
 
 _META_TAGS_RESUMO: tuple[dict[str, str], ...] = (
     {"name": "citation_abstract"},
@@ -134,12 +118,8 @@ class ParametrosExtracaoResumos:
         """Carrega parâmetros de ``ConfigGlobal`` e variáveis de ambiente."""
         email_env = os.getenv("EMAIL_CONTATO", "").strip()
         return cls(
-            limiar_similaridade=config.get_float(
-                "RESUMOS_LIMIAR_SIMILARIDADE", 0.80
-            ),
-            limiar_sem_autor=config.get_float(
-                "RESUMOS_LIMIAR_SEM_AUTOR", 0.92
-            ),
+            limiar_similaridade=config.get_float("RESUMOS_LIMIAR_SIMILARIDADE", 0.80),
+            limiar_sem_autor=config.get_float("RESUMOS_LIMIAR_SEM_AUTOR", 0.92),
             tolerancia_anos=config.get_int("RESUMOS_TOLERANCIA_ANOS", 1),
             timeout_api=config.get_int("RESUMOS_TIMEOUT_API", TIMEOUT_API),
             timeout_web=config.get_int("RESUMOS_TIMEOUT_WEB", TIMEOUT_WEB),
@@ -201,12 +181,13 @@ def carregar_config_execucao(
 
 
 def extrair_marcadores_seriados(titulo: str) -> set[str]:
-    """Detecta indicadores de partes, volumes, edições ou anos no título."""
+    """Extrai marcadores seriados e anos delegando à camada ``base``."""
+    marcadores = set(_extrair_marcadores_base(titulo))
     titulo_norm = normalizar_titulo_para_match(titulo)
-    marcadores: set[str] = set()
-    for padrao in _PADROES_SERIADOS:
-        for match in re.finditer(padrao, titulo_norm):
-            marcadores.add(match.group(0).strip())
+    for padrao in PADROES_MARCADORES_SERIADOS:
+        if "20\\d" in padrao:
+            for match in re.finditer(padrao, titulo_norm):
+                marcadores.add(match.group(0).strip())
     return marcadores
 
 
@@ -222,13 +203,12 @@ def validar_match_bibliografico(
     limiar_sem_autor: float = 0.92,
     tolerancia_anos: int = 1,
 ) -> bool:
-    """Valida correspondência bibliográfica bloqueando falsos positivos de busca."""
+    """Valida correspondência bibliográfica bloqueando falsos positivos."""
     if not titulo_api:
         return False
-
-    if extrair_marcadores_seriados(
-        titulo_local
-    ) != extrair_marcadores_seriados(titulo_api):
+    if extrair_marcadores_seriados(titulo_local) != extrair_marcadores_seriados(
+        titulo_api
+    ):
         return False
 
     ano_loc_digits = re.sub(r"\D", "", str(ano_local or ""))
@@ -255,9 +235,7 @@ def validar_match_bibliografico(
     return sim_titulo >= limiar_efetivo
 
 
-def carregar_blacklist(
-    caminho_blacklist: Path | None = None,
-) -> dict[str, str]:
+def carregar_blacklist(caminho_blacklist: Path | None = None) -> dict[str, str]:
     """Carrega o dicionário de IDs bloqueados para enriquecimento."""
     caminho = caminho_blacklist or ARQUIVO_BLACKLIST_ENRIQUECIMENTO
     if not caminho.exists():
@@ -344,9 +322,7 @@ def consultar_openalex_por_doi(
     log = logger or obter_logger("extrair_resumos_palavras_chave", familia="01")
     doi_codificado = urllib.parse.quote(doi, safe="/")
     url = f"https://api.openalex.org/works/https://doi.org/{doi_codificado}"
-    params = (
-        {"mailto": params_cfg.email_contato} if params_cfg.email_contato else {}
-    )
+    params = {"mailto": params_cfg.email_contato} if params_cfg.email_contato else {}
     try:
         data = http.get_json(url, params=params, timeout=params_cfg.timeout_api)
     except (requests.RequestException, ValueError, TypeError) as exc:
@@ -376,26 +352,18 @@ def consultar_crossref_por_doi(
     log = logger or obter_logger("extrair_resumos_palavras_chave", familia="01")
     doi_codificado = urllib.parse.quote(doi, safe="")
     url = f"https://api.crossref.org/works/{doi_codificado}"
-    params = (
-        {"mailto": params_cfg.email_contato} if params_cfg.email_contato else {}
-    )
+    params = {"mailto": params_cfg.email_contato} if params_cfg.email_contato else {}
     try:
         data = http.get_json(url, params=params, timeout=params_cfg.timeout_api)
     except (requests.RequestException, ValueError, TypeError) as exc:
         log.debug("Falha na consulta CrossRef por DOI '%s': %s", doi, exc)
         return "", ""
 
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or not isinstance(data.get("message"), dict):
         return "", ""
-    msg = data.get("message", {})
-    if not isinstance(msg, dict):
-        return "", ""
+    msg = data["message"]
 
-    resumo = (
-        limpar_texto_bibliografico(msg.get("abstract", ""))
-        if precisa_resumo
-        else ""
-    )
+    resumo = limpar_texto_bibliografico(msg.get("abstract", "")) if precisa_resumo else ""
     kw = ""
     if precisa_kw:
         assuntos = [
@@ -417,18 +385,21 @@ def consultar_openalex_por_titulo(
     params_cfg: ParametrosExtracaoResumos = ParametrosExtracaoResumos(),
     logger: logging.Logger | None = None,
 ) -> tuple[str, str]:
-    """Busca metadados na OpenAlex pelo título com validação cruzada rigorosa."""
+    """Busca metadados na OpenAlex pelo título com validação cruzada."""
     if not isinstance(titulo, str) or len(titulo.strip()) < 10:
         return "", ""
     log = logger or obter_logger("extrair_resumos_palavras_chave", familia="01")
     titulo_limpo = re.sub(r"[^\w\s]", " ", titulo).strip()
-    url = "https://api.openalex.org/works"
     params: dict[str, Any] = {"search": titulo_limpo, "per-page": 5}
     if params_cfg.email_contato:
         params["mailto"] = params_cfg.email_contato
 
     try:
-        data = http.get_json(url, params=params, timeout=params_cfg.timeout_api)
+        data = http.get_json(
+            "https://api.openalex.org/works",
+            params=params,
+            timeout=params_cfg.timeout_api,
+        )
     except (requests.RequestException, ValueError, TypeError) as exc:
         log.debug("Falha na consulta OpenAlex por título: %s", exc)
         return "", ""
@@ -536,22 +507,20 @@ def _extrair_palavras_chave_html(soup: BeautifulSoup) -> str:
     )
     for tag in tags_kw:
         conteudo = str(tag.get("content", ""))
-        partes = [
+        keywords.extend(
             limpar_texto_bibliografico(p)
             for p in re.split(r"[;,]", conteudo)
             if limpar_texto_bibliografico(p)
-        ]
-        keywords.extend(partes)
+        )
 
     if not keywords:
         bloco_kw = soup.select_one("section.item.keywords span.value")
         if bloco_kw:
-            partes = [
+            keywords.extend(
                 limpar_texto_bibliografico(p)
                 for p in re.split(r"[;,]", bloco_kw.get_text(" "))
                 if limpar_texto_bibliografico(p)
-            ]
-            keywords.extend(partes)
+            )
 
     return "; ".join(dict.fromkeys(keywords))
 
@@ -571,7 +540,7 @@ def fazer_scraping_metadados(
     params_cfg: ParametrosExtracaoResumos = ParametrosExtracaoResumos(),
     logger: logging.Logger | None = None,
 ) -> tuple[str, str]:
-    """Extrai resumo e palavras-chave de páginas HTML acadêmicas (OJS/SciELO/DSpace)."""
+    """Extrai resumo e palavras-chave de páginas HTML acadêmicas."""
     if not isinstance(url, str) or not url.startswith("http"):
         return "", ""
     if url.lower().endswith(".pdf") or "/download/" in url.lower():
@@ -626,6 +595,23 @@ def fazer_scraping_metadados(
             _fechar_resposta_segura(resp)
 
 
+def _aplicar_candidato(
+    resumo: str,
+    kw: str,
+    fonte: str,
+    novo_resumo: str,
+    novo_kw: str,
+    rotulo_fonte: str,
+) -> tuple[str, str, str]:
+    """Atualiza resumo, palavras-chave e origem apenas para campos vazios."""
+    if not resumo and novo_resumo:
+        resumo = novo_resumo
+        fonte = rotulo_fonte
+    if not kw and novo_kw:
+        kw = novo_kw
+    return resumo, kw, fonte
+
+
 def recuperar_metadados_cascata(
     http: ClienteHTTPResiliente,
     doi: str,
@@ -640,71 +626,51 @@ def recuperar_metadados_cascata(
     logger: logging.Logger | None = None,
 ) -> tuple[str, str, str]:
     """Executa consulta em cascata (DOI -> Título -> Scraping) para campos vazios."""
-    resumo = resumo_inicial
-    kw = kw_inicial
-    fonte = fonte_inicial
+    resumo, kw, fonte = resumo_inicial, kw_inicial, fonte_inicial
 
     if doi and (not resumo or not kw):
-        resumo_oa, kw_oa = consultar_openalex_por_doi(
-            http,
-            doi,
-            precisa_resumo=(not resumo),
-            precisa_kw=(not kw),
-            params_cfg=params_cfg,
-            logger=logger,
+        r_oa, k_oa = consultar_openalex_por_doi(
+            http, doi, not resumo, not kw, params_cfg=params_cfg, logger=logger
         )
-        if not resumo and resumo_oa:
-            resumo = resumo_oa
-            fonte = "OpenAlex (DOI)"
-        if not kw and kw_oa:
-            kw = kw_oa
+        resumo, kw, fonte = _aplicar_candidato(
+            resumo, kw, fonte, r_oa, k_oa, "OpenAlex (DOI)"
+        )
 
-        if not resumo or not kw:
-            resumo_cr, kw_cr = consultar_crossref_por_doi(
-                http,
-                doi,
-                precisa_resumo=(not resumo),
-                precisa_kw=(not kw),
-                params_cfg=params_cfg,
-                logger=logger,
-            )
-            if not resumo and resumo_cr:
-                resumo = resumo_cr
-                fonte = "CrossRef (DOI)"
-            if not kw and kw_cr:
-                kw = kw_cr
+    if doi and (not resumo or not kw):
+        r_cr, k_cr = consultar_crossref_por_doi(
+            http, doi, not resumo, not kw, params_cfg=params_cfg, logger=logger
+        )
+        resumo, kw, fonte = _aplicar_candidato(
+            resumo, kw, fonte, r_cr, k_cr, "CrossRef (DOI)"
+        )
 
     if (not resumo or not kw) and "corrompida" not in titulo.lower():
-        resumo_t, kw_t = consultar_openalex_por_titulo(
+        r_t, k_t = consultar_openalex_por_titulo(
             http,
             titulo,
-            precisa_resumo=(not resumo),
-            precisa_kw=(not kw),
+            not resumo,
+            not kw,
             ano_local=ano_local,
             autores_local=autores_local,
             params_cfg=params_cfg,
             logger=logger,
         )
-        if not resumo and resumo_t:
-            resumo = resumo_t
-            fonte = "OpenAlex (Título)"
-        if not kw and kw_t:
-            kw = kw_t
+        resumo, kw, fonte = _aplicar_candidato(
+            resumo, kw, fonte, r_t, k_t, "OpenAlex (Título)"
+        )
 
     if (not resumo or not kw) and url_original.startswith("http"):
-        resumo_web, kw_web = fazer_scraping_metadados(
+        r_web, k_web = fazer_scraping_metadados(
             http,
             url_original,
-            precisa_resumo=(not resumo),
-            precisa_kw=(not kw),
+            not resumo,
+            not kw,
             params_cfg=params_cfg,
             logger=logger,
         )
-        if not resumo and resumo_web:
-            resumo = resumo_web
-            fonte = "Scraping HTML (OJS/SciELO/DSpace)"
-        if not kw and kw_web:
-            kw = kw_web
+        resumo, kw, fonte = _aplicar_candidato(
+            resumo, kw, fonte, r_web, k_web, "Scraping HTML (OJS/SciELO/DSpace)"
+        )
 
     return (
         limpar_texto_bibliografico(resumo),
@@ -769,12 +735,10 @@ def gerar_relatorio_resumos(
         "| Origem / Método | Registros |",
         "| :--- | :---: |",
     ]
-
     for origem, qtd in contagem_fontes.items():
         linhas.append(f"| {origem} | {qtd} |")
 
     linhas.extend(["", "## 2. Registros Sem Resumo Recuperado", ""])
-
     if sem_resumo:
         linhas.extend(
             [
@@ -865,9 +829,7 @@ def _processar_registro(
             else "Não encontrado"
         )
     )
-    resumo_antes = resumo
-    kw_antes = kw
-
+    resumo_antes, kw_antes = resumo, kw
     assinatura = gerar_assinatura_registro(
         {
             "titulo": titulo,
@@ -919,15 +881,10 @@ def _processar_registro(
 
     if novos_campos:
         logger.info(
-            "[%s] Recuperado via %s: %s",
-            id_ref,
-            fonte,
-            ", ".join(novos_campos),
+            "[%s] Recuperado via %s: %s", id_ref, fonte, ", ".join(novos_campos)
         )
     else:
-        logger.debug(
-            "[%s] Nenhum novo resumo ou palavra-chave recuperado.", id_ref
-        )
+        logger.debug("[%s] Nenhum novo resumo ou palavra-chave recuperado.", id_ref)
 
     if not dry_run:
         if novos_campos:
@@ -962,11 +919,9 @@ def executar(
     http_client: ClienteHTTPResiliente | None = None,
     cache_negativo: CacheNegativo | None = None,
 ) -> ResultadoEtapa:
-    """Executa a extração incremental de resumos e palavras-chave seguindo ``EtapaPipeline``."""
+    """Executa a extração incremental de resumos e palavras-chave."""
     cfg_efetiva = config or CONFIG
-    destino_relatorio = caminho_relatorio or (
-        PASTA_LOGS / "relatorio_resumos.md"
-    )
+    destino_relatorio = caminho_relatorio or (PASTA_LOGS / "relatorio_resumos.md")
     destino_blacklist = caminho_blacklist or ARQUIVO_BLACKLIST_ENRIQUECIMENTO
 
     logger = obter_logger("extrair_resumos_palavras_chave", familia="01")
@@ -977,8 +932,8 @@ def executar(
     )
 
     params_cfg = ParametrosExtracaoResumos.a_partir_config(cfg_efetiva)
-    arq_entrada, arq_saida, arq_triagem, colunas_saida = (
-        carregar_config_execucao(entrada, saida, arquivo_triagem)
+    arq_entrada, arq_saida, arq_triagem, colunas_saida = carregar_config_execucao(
+        entrada, saida, arquivo_triagem
     )
 
     registrar_separador_etapa(
@@ -986,27 +941,13 @@ def executar(
         "Extração Incremental de Resumos e Palavras-Chave",
         dry_run=dry_run,
     )
-    logger.debug(
-        "Parâmetros ativos: entrada='%s', saida='%s', limiar_sim=%.2f, "
-        "timeout_api=%ds, timeout_web=%ds, max_html=%dB, min_chars=%d, forcar_reconsulta=%s",
-        arq_entrada.name,
-        arq_saida.name,
-        params_cfg.limiar_similaridade,
-        params_cfg.timeout_api,
-        params_cfg.timeout_web,
-        params_cfg.max_html_bytes,
-        params_cfg.min_chars_resumo,
-        forcar_reconsulta,
-    )
 
     if not arq_entrada.exists():
         msg_erro = (
             f"Base de entrada para extração de resumos não encontrada: `{arq_entrada}`."
         )
         resultado.registrar_erro(msg_erro)
-        resultado.mensagem = (
-            "Extração de resumos abortada: arquivo de origem ausente."
-        )
+        resultado.mensagem = "Extração de resumos abortada: arquivo de origem ausente."
         logger.error("%s", msg_erro)
         return resultado
 
@@ -1021,9 +962,7 @@ def executar(
     except (OSError, pd.errors.EmptyDataError, pd.errors.ParserError) as exc:
         msg_erro = f"Falha ao ler `{arq_entrada.name}`: {exc}"
         resultado.registrar_erro(msg_erro)
-        resultado.mensagem = (
-            "Extração de resumos abortada por erro de leitura na base."
-        )
+        resultado.mensagem = "Extração de resumos abortada por erro de leitura na base."
         logger.error("%s", msg_erro)
         return resultado
 
@@ -1085,9 +1024,7 @@ def executar(
             df[col] = ""
 
     if not dry_run:
-        salvar_csv_atomico(
-            df[colunas_saida], arq_saida, criar_backup=criar_backup
-        )
+        salvar_csv_atomico(df[colunas_saida], arq_saida, criar_backup=criar_backup)
         gerar_relatorio_resumos(
             total=total,
             contagem_fontes=contagem_fontes,
@@ -1109,9 +1046,7 @@ def executar(
     resultado.registrar_metrica("registros_com_resumo", encontrados_resumo)
     resultado.registrar_metrica("registros_com_palavras_chave", encontrados_kw)
     resultado.registrar_metrica("registros_sem_resumo", len(sem_resumo))
-    resultado.registrar_metrica(
-        "aprovados_sem_resumo", aprovados_sem_resumo
-    )
+    resultado.registrar_metrica("aprovados_sem_resumo", aprovados_sem_resumo)
     resultado.registrar_metrica("consultas_rede", consultas_realizadas)
     resultado.registrar_metrica("ignorados_cache_negativo", ignorados_cache_neg)
 
@@ -1143,7 +1078,7 @@ def main() -> None:
         "--entrada",
         type=str,
         default=None,
-        help="Caminho alternativo para o CSV de entrada (padrão: 01_identificacao_bruta_enriquecido.csv).",
+        help="Caminho alternativo para o CSV de entrada.",
     )
     parser.add_argument(
         "--forcar-reconsulta",
@@ -1153,7 +1088,7 @@ def main() -> None:
     parser.add_argument(
         "--sem-backup",
         action="store_true",
-        help="Não gera snapshots pré-escrita em dados/.historico/ antes de sobrescrever o CSV.",
+        help="Não gera snapshots pré-escrita em dados/.historico/.",
     )
     parser.add_argument(
         "--dry-run",
