@@ -18,6 +18,8 @@ Recursos operacionais incluídos:
       anteriores (``01_identificacao_bruta_enriquecido.csv``).
     - Cache negativo persistente (``CacheNegativo``) por assinatura de registro
       para evitar reconsultas redundantes à rede.
+    - Cliente HTTP resiliente (``ClienteHTTPResiliente``) com rate limiting
+      adaptativo por domínio e backoff exponencial.
     - Respeito à lista de exclusão (``protocolo/blacklist_enriquecimento.json``).
     - Salvamento atômico periódico a cada 20 registros consultados.
 
@@ -48,13 +50,10 @@ import os
 from pathlib import Path
 import re
 import sys
-import time
 from urllib.parse import quote_plus
 
 import pandas as pd
 import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from base import (
@@ -63,10 +62,12 @@ from base import (
     ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
     ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
     ARQUIVO_TRIAGEM_DECISAO_PADRAO,
+    BATCH_SALVAMENTO_ENRIQUECIMENTO,
     COLUNAS_IDENTIFICACAO_ENRIQUECIDA,
     DIRETORIO_RAIZ,
     PASTA_LOGS,
     CacheNegativo,
+    ClienteHTTPResiliente,
     extrair_doi_puro,
     extrair_sobrenomes,
     gerar_assinatura_registro,
@@ -84,14 +85,6 @@ ARQUIVO_LOG: Path = PASTA_LOGS / "relatorio_enriquecimento.md"
 
 EMAIL_CONTATO: str = os.getenv("EMAIL_CONTATO", "").strip()
 CORE_API_KEY: str = os.getenv("CORE_API_KEY", "").strip()
-
-CONTATO_UA: str = f"mailto:{EMAIL_CONTATO}; " if EMAIL_CONTATO else ""
-HEADERS: dict[str, str] = {
-    "User-Agent": (
-        f"RSL-PRISMA-Enricher/2.0 ({CONTATO_UA}"
-        "https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept)"
-    )
-}
 
 LIMIAR_SIMILARIDADE: float = 0.80
 
@@ -131,23 +124,6 @@ def carregar_config_execucao(
         arq_entrada = p if p.is_absolute() else DIRETORIO_RAIZ / p
 
     return arq_entrada, arq_saida, arq_triagem, colunas_saida
-
-
-def criar_sessao_http() -> requests.Session:
-    """Cria sessão HTTP resiliente sem bloqueios longos por ``Retry-After``."""
-    sessao = requests.Session()
-    retry = Retry(
-        total=1,
-        backoff_factor=0.5,
-        status_forcelist=[500, 502, 503, 504],
-        allowed_methods=["GET"],
-        respect_retry_after_header=False,
-    )
-    adapter = HTTPAdapter(max_retries=retry)
-    sessao.mount("http://", adapter)
-    sessao.mount("https://", adapter)
-    sessao.headers.update(HEADERS)
-    return sessao
 
 
 def normalizar(texto: str | None) -> str:
@@ -311,15 +287,15 @@ def validar_match_bibliografico(
 
 
 def consultar_por_doi(
-    sessao: requests.Session, doi: str
+    http: ClienteHTTPResiliente, doi: str
 ) -> dict[str, object] | None:
     """Recupera metadados oficiais diretamente pelo DOI na API Crossref."""
     url = f"https://api.crossref.org/works/{doi}"
     try:
-        resp = sessao.get(url, timeout=(4, 8))
-        if resp.status_code != 200:
+        dados = http.get_json(url, timeout=8)
+        if not dados:
             return None
-        item = resp.json().get("message", {})
+        item = dados.get("message", {})
         containers = item.get("container-title") or []
         veiculo = containers[0] if containers else ""
 
@@ -340,7 +316,7 @@ def consultar_por_doi(
 
 
 def consultar_openalex(
-    sessao: requests.Session,
+    http: ClienteHTTPResiliente,
     titulo: str,
     sobrenome_autor: str = "",
     ano_local: str = "",
@@ -363,10 +339,10 @@ def consultar_openalex(
             params["mailto"] = EMAIL_CONTATO
 
         try:
-            resp = sessao.get(url, params=params, timeout=(4, 8))
-            if resp.status_code != 200:
+            dados = http.get_json(url, params=params, timeout=8)
+            if not dados:
                 continue
-            resultados = resp.json().get("results", [])
+            resultados = dados.get("results", [])
             melhor_match: dict[str, object] | None = None
             maior_sim = 0.0
 
@@ -416,7 +392,7 @@ def consultar_openalex(
 
 
 def consultar_crossref(
-    sessao: requests.Session,
+    http: ClienteHTTPResiliente,
     titulo: str,
     sobrenome_autor: str = "",
     ano_local: str = "",
@@ -441,10 +417,10 @@ def consultar_crossref(
             params["query.author"] = q_autor
 
         try:
-            resp = sessao.get(url, params=params, timeout=(4, 8))
-            if resp.status_code != 200:
+            dados = http.get_json(url, params=params, timeout=8)
+            if not dados:
                 continue
-            itens = resp.json().get("message", {}).get("items", [])
+            itens = dados.get("message", {}).get("items", [])
             melhor_match: dict[str, object] | None = None
             maior_sim = 0.0
 
@@ -500,7 +476,7 @@ def consultar_crossref(
 
 
 def consultar_semantic_scholar(
-    sessao: requests.Session,
+    http: ClienteHTTPResiliente,
     titulo: str,
     ano_local: str = "",
     autores_local: str = "",
@@ -513,12 +489,11 @@ def consultar_semantic_scholar(
         "fields": "title,year,venue,authors,externalIds,url,openAccessPdf",
     }
     try:
-        time.sleep(1.1)
-        resp = sessao.get(url, params=params, timeout=(4, 8))
-        if resp.status_code != 200:
+        dados = http.get_json(url, params=params, timeout=8)
+        if not dados:
             return None
 
-        resultados = resp.json().get("data", [])
+        resultados = dados.get("data", [])
         melhor_match: dict[str, object] | None = None
         maior_sim = 0.0
 
@@ -570,7 +545,7 @@ def consultar_semantic_scholar(
 
 
 def consultar_core(
-    sessao: requests.Session,
+    http: ClienteHTTPResiliente,
     titulo: str,
     sobrenome_autor: str = "",
     ano_local: str = "",
@@ -593,14 +568,13 @@ def consultar_core(
     for q_str, label_fonte in queries:
         params: dict[str, str | int] = {"q": q_str, "limit": 5}
         try:
-            time.sleep(0.6)
-            resp = sessao.get(
-                url, params=params, headers=headers_core, timeout=(4, 8)
+            dados = http.get_json(
+                url, params=params, headers=headers_core, timeout=8
             )
-            if resp.status_code != 200:
+            if not dados:
                 continue
 
-            resultados = resp.json().get("results", [])
+            resultados = dados.get("results", [])
             melhor_match: dict[str, object] | None = None
             maior_sim = 0.0
 
@@ -700,7 +674,7 @@ def mesclar_match(
 
 
 def consultar_apis_cascata(
-    sessao: requests.Session,
+    http: ClienteHTTPResiliente,
     titulo: str,
     autores: str,
     sobrenome: str,
@@ -726,14 +700,14 @@ def consultar_apis_cascata(
     doi_existente = extrair_doi_puro(link_atual)
     if doi_existente:
         apis_consultadas.append("Crossref (DOI)")
-        match = mesclar_match(match, consultar_por_doi(sessao, doi_existente))
+        match = mesclar_match(match, consultar_por_doi(http, doi_existente))
 
     if falta_algo(match):
         apis_consultadas.append("OpenAlex")
         match = mesclar_match(
             match,
             consultar_openalex(
-                sessao,
+                http,
                 titulo,
                 sobrenome,
                 ano_local=ano_atual,
@@ -746,7 +720,7 @@ def consultar_apis_cascata(
         match = mesclar_match(
             match,
             consultar_crossref(
-                sessao,
+                http,
                 titulo,
                 sobrenome,
                 ano_local=ano_atual,
@@ -759,7 +733,7 @@ def consultar_apis_cascata(
         match = mesclar_match(
             match,
             consultar_semantic_scholar(
-                sessao,
+                http,
                 titulo,
                 ano_local=ano_atual,
                 autores_local=autores,
@@ -771,7 +745,7 @@ def consultar_apis_cascata(
         match = mesclar_match(
             match,
             consultar_core(
-                sessao,
+                http,
                 titulo,
                 sobrenome,
                 ano_local=ano_atual,
@@ -943,7 +917,7 @@ def main() -> None:
     print(f"Base de entrada selecionada: {arq_entrada.name}")
     df_out = carregar_base_enriquecimento(arq_entrada, arq_saida, colunas_saida)
     mapa_triagem = carregar_mapa_triagem(arq_triagem)
-    sessao = criar_sessao_http()
+    http = ClienteHTTPResiliente.obter_instancia()
     alteracoes: list[dict[str, str]] = []
     nao_encontrados: list[dict[str, str]] = []
     total_consultados = 0
@@ -956,8 +930,13 @@ def main() -> None:
             "Semantic Scholar e CORE..."
         )
         for idx, row in df_out.iterrows():
-            if total_consultados % 20 == 0:
-                salvar_csv_atomico(df_out[colunas_saida], arq_saida)
+            if (
+                total_consultados > 0
+                and total_consultados % BATCH_SALVAMENTO_ENRIQUECIMENTO == 0
+            ):
+                salvar_csv_atomico(
+                    df_out[colunas_saida], arq_saida, criar_backup=False
+                )
                 cache_neg.salvar()
 
             id_ref = row["id_ref"]
@@ -1014,7 +993,7 @@ def main() -> None:
             print(f"[{id_ref}] Buscando: {titulo[:65]}...")
 
             match, apis_consultadas = consultar_apis_cascata(
-                sessao=sessao,
+                http=http,
                 titulo=titulo,
                 autores=autores,
                 sobrenome=sobrenome,
@@ -1086,11 +1065,10 @@ def main() -> None:
                         "link_busca": f"[Buscar no Scholar]({url_scholar})",
                     }
                 )
-            time.sleep(0.2)
     finally:
         cache_neg.salvar()
 
-    salvar_csv_atomico(df_out[colunas_saida], arq_saida)
+    salvar_csv_atomico(df_out[colunas_saida], arq_saida, criar_backup=True)
     print(f"Base enriquecida sincronizada em: {arq_saida}")
 
     gerar_relatorio_enriquecimento(

@@ -10,3 +10,8 @@ CFG008,COLUNAS_IDENTIFICACAO_BRUTA,id_ref|data_coleta|base_busca|string_busca|ti
 CFG009,BACKUP_PRE_ESCRITA_ATIVO,Sim
 CFG010,BACKUP_PRE_ESCRITA_MAX_VERSOES,5
 CFG011,BACKUP_PRE_ESCRITA_ARQUIVOS,01_identificacao_bruta.csv|01_identificacao_unica.csv|01_identificacao_bruta_enriquecido.csv|01_identificacao_completa.csv|02_triagem_decisao.csv|03_elegibilidade_eixos_tematicos.csv|04_corpus_final_extracao.csv
+CFG012,HTTP_MAX_TENTATIVAS,4
+CFG013,HTTP_BACKOFF_BASE_SEGUNDOS,1.5
+CFG014,HTTP_INTERVALO_MIN_PADRAO_S,0.20
+CFG015,HTTP_INTERVALO_SEMANTIC_SCHOLAR_S,1.05
+CFG016,HTTP_INTERVALO_CORE_S,0.50

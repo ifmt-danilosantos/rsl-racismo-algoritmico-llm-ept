@@ -70,6 +70,7 @@ from .manifesto_execucao import (
     coletar_ambiente_execucao,
     coletar_inventario_arquivos,
 )
+from .http_client import ClienteHTTPResiliente
 
 __all__: list[str] = [
     "ARQUIVO_BLACKLIST_ENRIQUECIMENTO",
@@ -116,4 +117,5 @@ __all__: list[str] = [
     "calcular_sha256_arquivo",
     "coletar_ambiente_execucao",
     "coletar_inventario_arquivos",
+    "ClienteHTTPResiliente",
 ]

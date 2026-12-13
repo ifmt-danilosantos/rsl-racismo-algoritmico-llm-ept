@@ -10,9 +10,9 @@ As verificações executadas incluem:
     - Seleção automática do artefato mais atualizado e deduplicado da
       Família 01 (ou arquivo customizado via ``--arquivo``) e junção com
       ``02_triagem_decisao.csv``.
-    - Execução paralela via ``ThreadPoolExecutor`` com sessões HTTP isoladas
-      por *thread*, *retry* leve e limite global de tempo para evitar
-      travamentos em servidores lentos.
+    - Execução paralela via ``ThreadPoolExecutor`` utilizando o cliente HTTP
+      resiliente compartilhado (``ClienteHTTPResiliente``), com rate limiting
+      adaptativo por domínio, backoff exponencial e limite global de tempo.
     - Detecção de redirecionamentos *soft-404* (páginas iniciais de
       periódicos OJS), bloqueios anti-bot (HTTP 403/418/429), erros SSL,
       timeouts e falhas de DNS/conexão.
@@ -46,14 +46,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 import re
 import sys
-import threading
 from typing import Any
 from urllib.parse import quote
 
 import pandas as pd
 import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from base import (
@@ -63,7 +60,10 @@ from base import (
     ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
     ARQUIVO_TRIAGEM_DECISAO_PADRAO,
     DIRETORIO_RAIZ,
+    MAX_WORKERS_VERIFICACAO_LINKS,
     PASTA_LOGS,
+    TIMEOUT_REQUISICAO_HTTP_SEGUNDOS,
+    ClienteHTTPResiliente,
     extrair_doi_puro,
     resolver_recurso_datapackage,
     salvar_texto_atomico,
@@ -71,7 +71,7 @@ from base import (
 
 RELATORIO_LOG_MD: Path = PASTA_LOGS / "relatorio_links.md"
 
-HEADERS: dict[str, str] = {
+HEADERS_NAVEGADOR: dict[str, str] = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
         "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -81,10 +81,10 @@ HEADERS: dict[str, str] = {
     "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
-TIMEOUT_CONEXAO_LEITURA: tuple[int, int] = (4, 6)
+TIMEOUT_VERIFICACAO: int = min(8, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS)
+TIMEOUT_API_DOI: int = min(6, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS)
 TIMEOUT_GLOBAL_EXECUCAO: int = 180
-MAX_WORKERS: int = 12
-_THREAD_LOCAL: threading.local = threading.local()
+MAX_WORKERS: int = MAX_WORKERS_VERIFICACAO_LINKS
 
 
 def resolver_arquivos_alvo(
@@ -126,42 +126,13 @@ def resolver_arquivos_alvo(
     return arq_01, arq_triagem
 
 
-def obter_sessao_thread() -> requests.Session:
-    """Cria ou recupera uma ``requests.Session`` isolada para a *thread* atual.
-
-    Configura limite de redirecionamentos, cabeçalhos padrão de navegador e
-    política de *retry* rápida ignorando ``Retry-After`` para evitar bloqueios
-    prolongados durante a verificação em lote.
-
-    Returns:
-        Instância configurada de ``requests.Session`` vinculada à *thread*.
-    """
-    sessao: requests.Session | None = getattr(_THREAD_LOCAL, "sessao", None)
-    if sessao is None:
-        sessao = requests.Session()
-        sessao.max_redirects = 5
-        retry = Retry(
-            total=1,
-            backoff_factor=0.3,
-            status_forcelist=[502, 503, 504],
-            allowed_methods=["HEAD", "GET"],
-            respect_retry_after_header=False,
-        )
-        adapter = HTTPAdapter(
-            max_retries=retry, pool_connections=4, pool_maxsize=4
-        )
-        sessao.mount("http://", adapter)
-        sessao.mount("https://", adapter)
-        sessao.headers.update(HEADERS)
-        _THREAD_LOCAL.sessao = sessao
-    return sessao
-
-
-def verificar_doi_apis(sessao: requests.Session, doi_puro: str) -> str | None:
+def verificar_doi_apis(
+    http: ClienteHTTPResiliente, doi_puro: str
+) -> str | None:
     """Confirma via Crossref ou OpenAlex se um DOI está registrado e ativo.
 
     Args:
-        sessao: Sessão HTTP da *thread* utilizada para consultar as APIs.
+        http: Cliente HTTP resiliente compartilhado.
         doi_puro: Identificador DOI canônico sem prefixo URL.
 
     Returns:
@@ -173,7 +144,7 @@ def verificar_doi_apis(sessao: requests.Session, doi_puro: str) -> str | None:
 
     try:
         api_crossref = f"https://api.crossref.org/works/{quote(doi_puro, safe='')}"
-        resp = sessao.head(api_crossref, timeout=(3, 5))
+        resp = http.head(api_crossref, timeout=TIMEOUT_API_DOI)
         if resp.status_code == 200:
             return "Crossref"
     except Exception:
@@ -181,7 +152,7 @@ def verificar_doi_apis(sessao: requests.Session, doi_puro: str) -> str | None:
 
     try:
         api_openalex = f"https://api.openalex.org/works/https://doi.org/{quote(doi_puro, safe='')}"
-        resp = sessao.head(api_openalex, timeout=(3, 5))
+        resp = http.head(api_openalex, timeout=TIMEOUT_API_DOI)
         if resp.status_code == 200:
             return "OpenAlex"
     except Exception:
@@ -194,9 +165,9 @@ def testar_url(registro: dict[str, Any]) -> dict[str, str]:
     """Avalia a acessibilidade HTTP ou validade via API de um registro.
 
     Executa requisição ``HEAD`` (com *fallback* para ``GET`` em códigos
-    restritivos), detecta redirecionamentos *soft-404* e consulta as APIs da
-    Crossref e OpenAlex sempre que houver bloqueio anti-bot, erro 404 ou
-    timeout em registros com DOI válido.
+    restritivos) via ``ClienteHTTPResiliente``, detecta redirecionamentos
+    *soft-404* e consulta as APIs da Crossref e OpenAlex sempre que houver
+    bloqueio anti-bot, erro 404 ou timeout em registros com DOI válido.
 
     Args:
         registro: Dicionário contendo os campos do registro bibliográfico
@@ -207,7 +178,7 @@ def testar_url(registro: dict[str, Any]) -> dict[str, str]:
         Dicionário padronizado com metadados resumidos, ``situacao``
         diagnóstica e ``codigo_http`` obtido.
     """
-    sessao = obter_sessao_thread()
+    http = ClienteHTTPResiliente.obter_instancia()
     id_ref = str(registro.get("id_ref", ""))
     titulo = str(registro.get("titulo", ""))
     status_triagem = str(registro.get("status_triagem", "N/A")) or "N/A"
@@ -234,14 +205,19 @@ def testar_url(registro: dict[str, Any]) -> dict[str, str]:
         return resultado
 
     try:
-        resp = sessao.head(
-            url, allow_redirects=True, timeout=TIMEOUT_CONEXAO_LEITURA
+        resp = http.head(
+            url,
+            headers=HEADERS_NAVEGADOR,
+            allow_redirects=True,
+            timeout=TIMEOUT_VERIFICACAO,
         )
         if resp.status_code in (403, 404, 405, 418, 429, 500):
-            with sessao.get(
+            with http.requisitar(
+                "GET",
                 url,
+                headers=HEADERS_NAVEGADOR,
                 allow_redirects=True,
-                timeout=TIMEOUT_CONEXAO_LEITURA,
+                timeout=TIMEOUT_VERIFICACAO,
                 stream=True,
             ) as resp_get:
                 resp = resp_get
@@ -259,7 +235,7 @@ def testar_url(registro: dict[str, Any]) -> dict[str, str]:
             else:
                 resultado["situacao"] = "OK"
         elif resp.status_code in (403, 418, 429):
-            fonte_api = verificar_doi_apis(sessao, doi_puro)
+            fonte_api = verificar_doi_apis(http, doi_puro)
             if fonte_api:
                 resultado["situacao"] = (
                     f"OK (DOI validado via {fonte_api}; portal bloqueia bot {resp.status_code})"
@@ -269,7 +245,7 @@ def testar_url(registro: dict[str, Any]) -> dict[str, str]:
                     f"BLOQUEIO ANTI-BOT ({resp.status_code} - verificar manualmente)"
                 )
         elif resp.status_code == 404:
-            fonte_api = verificar_doi_apis(sessao, doi_puro)
+            fonte_api = verificar_doi_apis(http, doi_puro)
             if fonte_api:
                 resultado["situacao"] = (
                     f"OK (DOI ativo na {fonte_api}; landing page retornou 404)"
@@ -282,7 +258,7 @@ def testar_url(registro: dict[str, Any]) -> dict[str, str]:
     except requests.exceptions.TooManyRedirects:
         resultado["situacao"] = "ERRO DE REDIRECIONAMENTO (loop HTTP)"
     except requests.exceptions.Timeout:
-        fonte_api = verificar_doi_apis(sessao, doi_puro)
+        fonte_api = verificar_doi_apis(http, doi_puro)
         if fonte_api:
             resultado["situacao"] = (
                 f"OK (DOI validado via {fonte_api}; portal lento)"

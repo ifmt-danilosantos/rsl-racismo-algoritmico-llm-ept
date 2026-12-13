@@ -14,7 +14,8 @@ As etapas executadas pelo fluxo incluem:
     2. Filtragem de identificadores bloqueados em
        ``protocolo/blacklist_enriquecimento.json`` e consulta ao cache negativo
        persistente (``CacheNegativo``) para evitar requisições redundantes.
-    3. Consulta em cascata apenas para os campos ainda ausentes:
+    3. Consulta em cascata apenas para os campos ainda ausentes via
+       ``ClienteHTTPResiliente`` (com rate limiting adaptativo e backoff):
        - Busca direta por DOI nas APIs REST da OpenAlex e CrossRef.
        - Busca de contingência pelo título na OpenAlex com validação cruzada
          de marcadores seriados (Parte/Vol./Ed.), ano de publicação e autoria.
@@ -49,15 +50,11 @@ import os
 from pathlib import Path
 import re
 import sys
-import time
 from typing import Any
 import urllib.parse
 
 from bs4 import BeautifulSoup
 import pandas as pd
-import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from base import (
@@ -67,10 +64,13 @@ from base import (
     ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
     ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
     ARQUIVO_TRIAGEM_DECISAO_PADRAO,
+    BATCH_SALVAMENTO_ENRIQUECIMENTO,
     COLUNAS_IDENTIFICACAO_COMPLETA,
     DIRETORIO_RAIZ,
     PASTA_LOGS,
+    TIMEOUT_REQUISICAO_HTTP_SEGUNDOS,
     CacheNegativo,
+    ClienteHTTPResiliente,
     calcular_similaridade_titulos,
     extrair_doi_puro,
     extrair_sobrenomes,
@@ -87,14 +87,6 @@ from base import (
 ARQUIVO_LOG: Path = PASTA_LOGS / "relatorio_resumos.md"
 
 EMAIL_CONTATO: str = os.getenv("EMAIL_CONTATO", "").strip()
-CONTATO_UA: str = f"mailto:{EMAIL_CONTATO}; " if EMAIL_CONTATO else ""
-
-HEADERS: dict[str, str] = {
-    "User-Agent": (
-        f"RSL-PRISMA-Abstracts/2.1 ({CONTATO_UA}"
-        "https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept)"
-    )
-}
 
 HEADERS_WEB: dict[str, str] = {
     "User-Agent": (
@@ -105,8 +97,8 @@ HEADERS_WEB: dict[str, str] = {
     "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
-TIMEOUT_API: tuple[int, int] = (4, 8)
-TIMEOUT_WEB: tuple[int, int] = (4, 8)
+TIMEOUT_API: int = min(8, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS)
+TIMEOUT_WEB: int = min(10, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS)
 MAX_TAMANHO_HTML_BYTES: int = 1_500_000
 
 
@@ -154,28 +146,6 @@ def carregar_config_execucao(
         arq_entrada = p if p.is_absolute() else DIRETORIO_RAIZ / p
 
     return arq_entrada, arq_saida, arq_triagem, colunas_saida
-
-
-def criar_sessao_http() -> requests.Session:
-    """Cria sessão HTTP resiliente e protegida contra bloqueios de ``Retry-After``.
-
-    Returns:
-        Instância configurada de ``requests.Session`` com *retry* rápido em
-        erros transitórios de *gateway* (HTTP 502, 503 e 504).
-    """
-    sessao = requests.Session()
-    sessao.max_redirects = 5
-    retry = Retry(
-        total=1,
-        backoff_factor=0.3,
-        status_forcelist=[502, 503, 504],
-        allowed_methods=["GET"],
-        respect_retry_after_header=False,
-    )
-    adapter = HTTPAdapter(max_retries=retry)
-    sessao.mount("http://", adapter)
-    sessao.mount("https://", adapter)
-    return sessao
 
 
 def _norm_basico(texto: str) -> str:
@@ -372,17 +342,17 @@ def extrair_keywords_openalex(obra: dict[str, Any]) -> str:
 
 
 def consultar_openalex_por_doi(
-    sessao: requests.Session, doi: str, precisa_resumo: bool, precisa_kw: bool
+    http: ClienteHTTPResiliente,
+    doi: str,
+    precisa_resumo: bool,
+    precisa_kw: bool,
 ) -> tuple[str, str]:
     """Consulta resumo e/ou palavras-chave faltantes na API OpenAlex via DOI."""
     url = f"https://api.openalex.org/works/https://doi.org/{urllib.parse.quote(doi, safe='/')}"
     params = {"mailto": EMAIL_CONTATO} if EMAIL_CONTATO else {}
     try:
-        resp = sessao.get(
-            url, params=params, headers=HEADERS, timeout=TIMEOUT_API
-        )
-        if resp.status_code == 200:
-            data = resp.json()
+        data = http.get_json(url, params=params, timeout=TIMEOUT_API)
+        if data:
             resumo = (
                 reconstruir_abstract_openalex(
                     data.get("abstract_inverted_index")
@@ -398,17 +368,18 @@ def consultar_openalex_por_doi(
 
 
 def consultar_crossref_por_doi(
-    sessao: requests.Session, doi: str, precisa_resumo: bool, precisa_kw: bool
+    http: ClienteHTTPResiliente,
+    doi: str,
+    precisa_resumo: bool,
+    precisa_kw: bool,
 ) -> tuple[str, str]:
     """Consulta resumo e/ou assuntos faltantes na API CrossRef via DOI."""
     url = f"https://api.crossref.org/works/{urllib.parse.quote(doi, safe='')}"
     params = {"mailto": EMAIL_CONTATO} if EMAIL_CONTATO else {}
     try:
-        resp = sessao.get(
-            url, params=params, headers=HEADERS, timeout=TIMEOUT_API
-        )
-        if resp.status_code == 200:
-            msg = resp.json().get("message", {})
+        data = http.get_json(url, params=params, timeout=TIMEOUT_API)
+        if data:
+            msg = data.get("message", {})
             resumo = (
                 limpar_texto_bibliografico(msg.get("abstract", ""))
                 if precisa_resumo
@@ -429,7 +400,7 @@ def consultar_crossref_por_doi(
 
 
 def consultar_openalex_por_titulo(
-    sessao: requests.Session,
+    http: ClienteHTTPResiliente,
     titulo: str,
     precisa_resumo: bool,
     precisa_kw: bool,
@@ -445,11 +416,9 @@ def consultar_openalex_por_titulo(
     if EMAIL_CONTATO:
         params["mailto"] = EMAIL_CONTATO
     try:
-        resp = sessao.get(
-            url, params=params, headers=HEADERS, timeout=TIMEOUT_API
-        )
-        if resp.status_code == 200:
-            for obra in resp.json().get("results", []):
+        data = http.get_json(url, params=params, timeout=TIMEOUT_API)
+        if data:
+            for obra in data.get("results", []):
                 titulo_api = obra.get("title") or ""
                 sim = calcular_similaridade_titulos(titulo, titulo_api)
                 ano_api = obra.get("publication_year")
@@ -483,7 +452,10 @@ def consultar_openalex_por_titulo(
 
 
 def fazer_scraping_metadados(
-    sessao: requests.Session, url: str, precisa_resumo: bool, precisa_kw: bool
+    http: ClienteHTTPResiliente,
+    url: str,
+    precisa_resumo: bool,
+    precisa_kw: bool,
 ) -> tuple[str, str]:
     """Extrai resumo e palavras-chave de páginas HTML acadêmicas (OJS/SciELO/DSpace)."""
     if not isinstance(url, str) or not url.startswith("http"):
@@ -493,7 +465,8 @@ def fazer_scraping_metadados(
         return "", ""
 
     try:
-        with sessao.get(
+        with http.requisitar(
+            "GET",
             url,
             headers=HEADERS_WEB,
             timeout=TIMEOUT_WEB,
@@ -606,7 +579,7 @@ def fazer_scraping_metadados(
 
 
 def recuperar_metadados_cascata(
-    sessao: requests.Session,
+    http: ClienteHTTPResiliente,
     doi: str,
     titulo: str,
     url_original: str,
@@ -624,7 +597,7 @@ def recuperar_metadados_cascata(
     # 1. Consulta direta via DOI (OpenAlex e CrossRef)
     if doi and (not resumo or not kw):
         resumo_oa, kw_oa = consultar_openalex_por_doi(
-            sessao, doi, precisa_resumo=(not resumo), precisa_kw=(not kw)
+            http, doi, precisa_resumo=(not resumo), precisa_kw=(not kw)
         )
         if not resumo and resumo_oa:
             resumo = resumo_oa
@@ -634,7 +607,7 @@ def recuperar_metadados_cascata(
 
         if not resumo or not kw:
             resumo_cr, kw_cr = consultar_crossref_por_doi(
-                sessao, doi, precisa_resumo=(not resumo), precisa_kw=(not kw)
+                http, doi, precisa_resumo=(not resumo), precisa_kw=(not kw)
             )
             if not resumo and resumo_cr:
                 resumo = resumo_cr
@@ -645,7 +618,7 @@ def recuperar_metadados_cascata(
     # 2. Fallback por título na OpenAlex com validação cruzada
     if (not resumo or not kw) and "corrompida" not in titulo.lower():
         resumo_t, kw_t = consultar_openalex_por_titulo(
-            sessao,
+            http,
             titulo,
             precisa_resumo=(not resumo),
             precisa_kw=(not kw),
@@ -661,7 +634,7 @@ def recuperar_metadados_cascata(
     # 3. Fallback via raspagem HTML leve
     if (not resumo or not kw) and url_original.startswith("http"):
         resumo_web, kw_web = fazer_scraping_metadados(
-            sessao,
+            http,
             url_original,
             precisa_resumo=(not resumo),
             precisa_kw=(not kw),
@@ -788,7 +761,7 @@ def main() -> None:
     ).fillna("")
     df["id_ref"] = df["id_ref"].str.strip()
 
-    sessao = criar_sessao_http()
+    http = ClienteHTTPResiliente.obter_instancia()
     mapa_triagem = carregar_mapa_triagem(arq_triagem)
     cache = carregar_cache_existente(arq_saida)
     blacklist = carregar_blacklist()
@@ -893,7 +866,7 @@ def main() -> None:
 
             consultas_realizadas += 1
             resumo_limpo, kw_limpo, fonte = recuperar_metadados_cascata(
-                sessao=sessao,
+                http=http,
                 doi=doi,
                 titulo=titulo,
                 url_original=url_original,
@@ -931,10 +904,8 @@ def main() -> None:
                 )
                 print(f"[{int(idx) + 1}/{total}] {id_ref} -> Não encontrado")
 
-            if consultas_realizadas % 25 == 0:
+            if consultas_realizadas % BATCH_SALVAMENTO_ENRIQUECIMENTO == 0:
                 cache_neg.salvar()
-
-            time.sleep(0.25)
     finally:
         cache_neg.salvar()
 

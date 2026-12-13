@@ -42,6 +42,7 @@ for file in \
     scripts/base/normalizacao_campos.py \
     scripts/base/cache_negativo.py \
     scripts/base/config_global.py \
-    scripts/base/manifesto_execucao.py; do
+    scripts/base/manifesto_execucao.py \
+    scripts/base/http_client.py; do
     python -m py_compile "$file"
 done
