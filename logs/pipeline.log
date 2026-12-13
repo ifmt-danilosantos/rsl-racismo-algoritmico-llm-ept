@@ -119,3 +119,66 @@
 2026-12-13 05:48:22 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [REF_001] Consultando metadados (veículo,DOI/link): Deep Learning for Automated Systematic Literature Reviews
 2026-12-13 05:48:22 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [REF_001] Enriquecido via OpenAlex (sim=100.0%): Veículo: Vazio → Expert Systems with Applications ; Link: https://doi.org/10.1016/j.eswa.2023.120001
 2026-12-13 05:48:22 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Simulação (dry-run) concluído: 1/1 registros enriquecidos (0 pulados via cache negativo; 0 pendentes).
+2026-12-13 06:13:32 UTC | ERROR    | rsl.01.01.rede                     | MainThread | Exceção não tratada na etapa '01.rede' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 197, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 112, in etapa_falha_rede
+    raise requests.ConnectionError("Timeout simulado na API externa")
+requests.exceptions.ConnectionError: Timeout simulado na API externa
+2026-12-13 06:17:24 UTC | ERROR    | rsl.01.01.rede                     | MainThread | Exceção não tratada na etapa '01.rede' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 197, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 114, in etapa_falha_rede
+    raise requests.ConnectionError("Timeout simulado na API externa")
+requests.exceptions.ConnectionError: Timeout simulado na API externa
+2026-12-13 06:17:24 UTC | ERROR    | rsl.01.01.dados                    | MainThread | Exceção não tratada na etapa '01.dados' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 197, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 126, in etapa_falha_generica
+    raise ValueError("Coluna obrigatória inexistente")
+ValueError: Coluna obrigatória inexistente
+2026-12-13 06:19:47 UTC | ERROR    | rsl.01.01.rede                     | MainThread | Exceção não tratada na etapa '01.rede' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 197, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 114, in etapa_falha_rede
+    raise requests.ConnectionError("Timeout simulado na API externa")
+requests.exceptions.ConnectionError: Timeout simulado na API externa
+2026-12-13 06:19:47 UTC | ERROR    | rsl.01.01.dados                    | MainThread | Exceção não tratada na etapa '01.dados' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 197, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 126, in etapa_falha_generica
+    raise ValueError("Coluna obrigatória inexistente")
+ValueError: Coluna obrigatória inexistente
+2026-12-13 06:24:07 UTC | ERROR    | rsl.01.01.rede                     | MainThread | Exceção não tratada na etapa '01.rede' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 197, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 114, in etapa_falha_rede
+    raise requests.ConnectionError("Timeout simulado na API externa")
+requests.exceptions.ConnectionError: Timeout simulado na API externa
+2026-12-13 06:24:07 UTC | ERROR    | rsl.01.01.dados                    | MainThread | Exceção não tratada na etapa '01.dados' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 197, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 126, in etapa_falha_generica
+    raise ValueError("Coluna obrigatória inexistente")
+ValueError: Coluna obrigatória inexistente
+2026-12-13 06:25:47 UTC | ERROR    | rsl.01.01.rede                     | MainThread | Exceção não tratada na etapa '01.rede' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 197, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 114, in etapa_falha_rede
+    raise requests.ConnectionError("Timeout simulado na API externa")
+requests.exceptions.ConnectionError: Timeout simulado na API externa
+2026-12-13 06:25:47 UTC | ERROR    | rsl.01.01.dados                    | MainThread | Exceção não tratada na etapa '01.dados' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 197, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 126, in etapa_falha_generica
+    raise ValueError("Coluna obrigatória inexistente")
+ValueError: Coluna obrigatória inexistente

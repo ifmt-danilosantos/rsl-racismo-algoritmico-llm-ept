@@ -231,9 +231,9 @@ class ClienteHTTPResiliente:
                 time.sleep(atraso)
 
             except (
-                requests.Timeout,
-                requests.ConnectionError,
-                requests.ChunkedEncodingError,
+                requests.exceptions.Timeout,
+                requests.exceptions.ConnectionError,
+                requests.exceptions.ChunkedEncodingError,
             ) as exc:
                 ultima_excecao = exc
                 if tentativa >= self.max_tentativas:
