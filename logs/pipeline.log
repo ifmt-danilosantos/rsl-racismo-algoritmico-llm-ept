@@ -224,3 +224,5 @@ Traceback (most recent call last):
   File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 126, in etapa_falha_generica
     raise ValueError("Coluna obrigatória inexistente")
 ValueError: Coluna obrigatória inexistente
+2026-12-13 20:52:45 UTC | DEBUG    | rsl.normalizar_csv                 | MainThread | Processado '01_identificacao_bruta.csv': encoding=utf-8, registros=1, vazias_removidas=0, dois_corrigidos=0, colunas_adicionadas=nenhuma
+2026-12-13 21:02:11 UTC | DEBUG    | rsl.normalizar_csv                 | MainThread | Processado '01_identificacao_bruta.csv': encoding=utf-8, registros=1, vazias_removidas=0, dois_corrigidos=0, colunas_adicionadas=nenhuma

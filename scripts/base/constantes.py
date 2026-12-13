@@ -272,16 +272,16 @@ _VEICULOS_GENERICOS: frozenset[str] = frozenset(
     }
 )
 
-SENTINELAS_NULAS: list[str, ...] = CONFIG.get_list(
-    "SENTINELAS_NULAS", _SENTINELAS_NULAS
+SENTINELAS_NULAS: list[str] = CONFIG.get_list(
+    "SENTINELAS_NULAS", list(_SENTINELAS_NULAS)
 )
 
-VEICULOS_GENERICOS: list[str, ...] = CONFIG.get_list(
-    "VEICULOS_GENERICOS", _VEICULOS_GENERICOS
+VEICULOS_GENERICOS: list[str] = CONFIG.get_list(
+    "VEICULOS_GENERICOS", list(_VEICULOS_GENERICOS)
 )
 
 VEICULOS_INSUFICIENTES: frozenset[str] = (
-    VEICULOS_GENERICOS
-    | SENTINELAS_NULAS
+    frozenset(item.strip().lower() for item in VEICULOS_GENERICOS)
+    | frozenset(item.strip().lower() for item in SENTINELAS_NULAS)
     | frozenset({"não informado", "nao informado"})
 )
