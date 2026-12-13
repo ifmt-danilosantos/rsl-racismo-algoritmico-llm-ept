@@ -6,19 +6,36 @@ similaridade de títulos e detecção heurística de idioma para deduplicação,
 enriquecimento e auditoria de falsos positivos.
 """
 
+from __future__ import annotations
+
 from difflib import SequenceMatcher
 import re
 import unicodedata
 
 import pandas as pd
 
-from base.constantes import (
+from .constantes import (
     PADROES_MARCADORES_SERIADOS,
     STOPWORDS_EN,
     STOPWORDS_PT_ES,
     STOPWORDS_TRILINGUES,
 )
-from base.normalizacao_campos import limpar_texto_bibliografico
+from .normalizacao_campos import limpar_texto_bibliografico
+
+
+def remover_acentos(texto: str) -> str:
+    """Remove marcas diacríticas (acentos) de uma string Unicode via NFKD.
+
+    Args:
+        texto: String de entrada possivelmente contendo caracteres acentuados.
+
+    Returns:
+        Cadeia equivalente apenas com caracteres base sem marcas combinantes.
+    """
+    if not texto:
+        return ""
+    nfkd = unicodedata.normalize("NFKD", str(texto))
+    return "".join(c for c in nfkd if not unicodedata.combining(c))
 
 
 def normalizar_texto_comparacao(texto: str | None) -> str:
@@ -32,8 +49,7 @@ def normalizar_texto_comparacao(texto: str | None) -> str:
     """
     if not texto or pd.isna(texto):
         return ""
-    nfkd = unicodedata.normalize("NFKD", str(texto).lower())
-    sem_acento = "".join(c for c in nfkd if not unicodedata.combining(c))
+    sem_acento = remover_acentos(str(texto).lower())
     return re.sub(r"[^a-z0-9\s]", " ", sem_acento).strip()
 
 

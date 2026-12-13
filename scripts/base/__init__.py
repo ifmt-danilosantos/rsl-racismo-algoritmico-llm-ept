@@ -50,6 +50,8 @@ from .io_datapackage import (
     resolver_recurso_datapackage,
     salvar_csv_atomico,
     salvar_texto_atomico,
+    obter_restricoes_recurso,
+    normalizar_valor_por_enum,
 )
 from .matching_bibliografico import (
     calcular_similaridade_titulos,
@@ -144,5 +146,7 @@ __all__: list[str] = [
     "inicializar_logging",
     "obter_logger",
     "registrar_separador_etapa",
+    "obter_restricoes_recurso",
+    "normalizar_valor_por_enum",
     
 ]

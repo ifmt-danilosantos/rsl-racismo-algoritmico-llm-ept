@@ -4,42 +4,15 @@
 Este módulo atua como auditor de qualidade e portão de validação incremental
 (*quality gate*) do pipeline da Revisão Sistemática da Literatura (protocolo
 PRISMA), verificando a conformidade das famílias de tabelas ``00`` a ``04``
-tanto antes quanto após as etapas de enriquecimento e sincronização.
+tanto antes quanto após as etapas de enriquecimento e sincronização, dirigidas
+pelos esquemas e ``constraints`` (``enum``, ``pattern``, ``required``)
+declarados em ``datapackage.json``.
 
 Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
 ResultadoEtapa``) e o sistema unificado de logging (``obter_logger``),
 emitindo métricas estruturadas, alertas não-bloqueantes (código 2), erros
 bloqueantes (código 1) e suporte completo a execução simulada (``--dry-run``)
 e saída JSON (``--json``).
-
-As verificações executadas abrangem:
-    - Conformidade com o contrato FAIR declarado em ``datapackage.json``
-      (existência dos recursos e correspondência exata de colunas).
-    - Unicidade e preenchimento de chaves primárias e estrangeiras nas
-      famílias ``00`` (configurações globais, critérios, bases e strings de
-      busca), ``01`` (identificação bruta, deduplicação e derivados), ``02``
-      (triagem), ``03`` (elegibilidade temática) e ``04`` (corpus final).
-    - Consistência da partição de deduplicação (``01_identificacao_unica`` +
-      ``01_deduplicacao_log`` == ``01_identificacao_bruta``) e bloqueio de
-      vazamento de duplicatas para a triagem.
-    - Qualidade textual e padronização de formatos (ausência de *mojibake*,
-      tags HTML/JATS residuais, anos decimais ou fora da janela configurada e
-      DOIs fora do formato ``https://doi.org/10.xxxx/...``).
-    - Completude dos campos de elegibilidade temática (``03``) e extração
-      final (``04``).
-
-Entradas:
-    - ``datapackage.json`` (opcional): Contrato de esquemas Frictionless Data.
-    - ``dados/00_*.csv`` até ``dados/04_*.csv``: Tabelas CSV do escopo
-      cumulativo selecionado via ``--familia``.
-
-Saídas:
-    - ``logs/relatorio_validacao.md``: Relatório técnico de auditoria
-      gravado atomicamente em Markdown (omitido em ``--dry-run``).
-    - ``logs/pipeline.log``: Registro contínuo da execução via logger padrão.
-    - Código de saída do processo: ``0`` (aprovado sem alertas), ``2``
-      (aprovado com alertas não-bloqueantes) ou ``1`` (reprovado por erros
-      críticos bloqueantes).
 """
 
 from __future__ import annotations
@@ -65,6 +38,7 @@ from base import (
     executar_cli_etapa,
     obter_esquema_datapackage,
     obter_logger,
+    obter_restricoes_recurso,
     registrar_separador_etapa,
     resolver_recurso_datapackage,
     salvar_texto_atomico,
@@ -83,6 +57,21 @@ PADRAO_TAG_HTML: re.Pattern[str] = re.compile(
 ORDEM_FAMILIAS: tuple[str, ...] = ("00", "01", "02", "03", "04")
 ANO_MINIMO_PADRAO: int = 2000
 ANO_MAXIMO_PADRAO: int = 2026
+
+MAPA_DATASET_RECURSO: dict[str, str] = {
+    "config_global": "00_config_global",
+    "criterios": "00_criterios_inclusao_exclusao",
+    "bases": "00_base_busca",
+    "strings": "00_string_busca",
+    "identificacao": "01_identificacao_bruta",
+    "unica": "01_identificacao_unica",
+    "dedup_log": "01_deduplicacao_log",
+    "enriquecido": "01_identificacao_bruta_enriquecido",
+    "completa": "01_identificacao_completa",
+    "triagem": "02_triagem_decisao",
+    "elegibilidade": "03_elegibilidade_eixos_tematicos",
+    "corpus": "04_corpus_final_extracao",
+}
 
 
 def familias_ativas(familia_alvo: str) -> set[str]:
@@ -231,6 +220,89 @@ def _validar_chave_primaria_id_ref(
     return True
 
 
+def validar_constraints_recurso(
+    df: pd.DataFrame,
+    nome_recurso: str,
+    pos_enriquecimento: bool,
+    erros: list[str],
+    avisos: list[str],
+) -> None:
+    """Valida ``required``, ``enum`` e ``pattern`` declarados em ``datapackage.json``."""
+    restricoes = obter_restricoes_recurso(nome_recurso)
+    if not restricoes:
+        return
+
+    nome_arq = f"{nome_recurso}.csv"
+    for coluna, regras in restricoes.items():
+        if coluna not in df.columns:
+            if regras.get("required"):
+                erros.append(
+                    f"Coluna obrigatória `{coluna}` ausente em `{nome_arq}`."
+                )
+            continue
+
+        serie = df[coluna].fillna("").astype(str).str.strip()
+
+        # 1. Restrição required: true
+        if regras.get("required"):
+            vazios = serie.eq("")
+            if vazios.any():
+                linhas_err = (df.index[vazios] + 2).tolist()[:10]
+                erros.append(
+                    f"Campo obrigatório `{coluna}` vazio em `{nome_arq}` "
+                    f"({int(vazios.sum())} ocorrência(s), ex. linhas: {linhas_err})."
+                )
+
+        nao_vazios = serie[serie.ne("")]
+        if nao_vazios.empty:
+            continue
+
+        # 2. Restrição constraints.enum
+        enum_vals = regras.get("enum")
+        if isinstance(enum_vals, list) and enum_vals:
+            invalidos_enum = ~nao_vazios.isin(enum_vals)
+            if invalidos_enum.any():
+                exemplos = sorted(nao_vazios[invalidos_enum].unique().tolist())[
+                    :10
+                ]
+                erros.append(
+                    f"Valor(es) fora do domínio `enum` declarado em `datapackage.json` "
+                    f"para `{nome_arq}.{coluna}` (permitidos={enum_vals}): {exemplos}"
+                )
+
+        # 3. Restrição constraints.pattern
+        pattern = regras.get("pattern")
+        if isinstance(pattern, str) and pattern:
+            try:
+                regex = re.compile(pattern)
+            except re.error as exc:
+                avisos.append(
+                    f"Regex inválida em `datapackage.json` para `{nome_arq}.{coluna}` (`{pattern}`): {exc}"
+                )
+                continue
+
+            invalidos_pat = ~nao_vazios.apply(lambda v: bool(regex.match(v)))
+            if invalidos_pat.any():
+                valores_inv = nao_vazios[invalidos_pat]
+                # Trata ano decimal pré-enriquecimento (ex.: 2024.0) como aviso antes de normalizar
+                if (
+                    coluna == "ano"
+                    and not pos_enriquecimento
+                    and valores_inv.apply(
+                        lambda v: bool(re.match(r"^[0-9]{4}\.0+$", v))
+                    ).all()
+                ):
+                    avisos.append(
+                        f"{len(valores_inv)} registro(s) com `ano` em formato decimal em `{nome_arq}` "
+                        "serão convertidos para inteiro na normalização."
+                    )
+                else:
+                    exemplos = sorted(valores_inv.unique().tolist())[:10]
+                    erros.append(
+                        f"Valor(es) violam `pattern` (`{pattern}`) em `{nome_arq}.{coluna}`: {exemplos}"
+                    )
+
+
 def validar_datapackage(
     base_dir: Path,
     diretorio_dados: str,
@@ -292,7 +364,7 @@ def validar_datapackage(
             continue
 
         nome_recurso = res.get("name", "") or arq_csv.stem
-        campos_dp = obter_esquema_datapackage(nome_recurso) or [
+        campos_dp = list(obter_esquema_datapackage(nome_recurso)) or [
             f.get("name", "").strip()
             for f in res.get("schema", {}).get("fields", [])
         ]
@@ -331,7 +403,7 @@ def validar_config_global(
     df_00_config: pd.DataFrame,
     erros: list[str],
 ) -> None:
-    """Valida estrutura, chaves primárias e valores de ``00_config_global.csv``."""
+    """Valida unicidade e preenchimento de ``00_config_global.csv``."""
     colunas_req = {"id_cfg", "cfg_key", "cfg_value"}
     faltantes = colunas_req - set(df_00_config.columns)
     if faltantes:
@@ -340,17 +412,21 @@ def validar_config_global(
         )
         return
 
+    restricoes = obter_restricoes_recurso("00_config_global")
+    tem_pattern_id = bool(restricoes.get("id_cfg", {}).get("pattern"))
+    tem_pattern_key = bool(restricoes.get("cfg_key", {}).get("pattern"))
+
     for idx, row in df_00_config.iterrows():
         linha_num = int(idx) + 2
         id_cfg = row["id_cfg"].strip()
         cfg_key = row["cfg_key"].strip()
         cfg_val = row["cfg_value"].strip()
 
-        if not re.match(r"^CFG[0-9]{3,}$", id_cfg):
+        if not tem_pattern_id and not re.match(r"^CFG[0-9]{3,}$", id_cfg):
             erros.append(
                 f"Linha {linha_num} de `00_config_global.csv`: `id_cfg` inválido (`{id_cfg}`)."
             )
-        if not re.match(r"^[A-Z0-9_]+$", cfg_key):
+        if not tem_pattern_key and not re.match(r"^[A-Z0-9_]+$", cfg_key):
             erros.append(
                 f"Linha {linha_num} de `00_config_global.csv`: `cfg_key` inválida (`{cfg_key}`)."
             )
@@ -382,7 +458,7 @@ def validar_familia_00(
     df_00_strings: pd.DataFrame,
     erros: list[str],
 ) -> tuple[set[str], set[str], set[str]]:
-    """Valida chaves primárias e domínios das tabelas de domínio da Família 00."""
+    """Valida chaves primárias e integridade das tabelas de domínio da Família 00."""
     # 00a: Critérios
     if "codigo_criterio" not in df_00_criterios.columns:
         erros.append(
@@ -425,16 +501,6 @@ def validar_familia_00(
             )
         bases_validas = set(df_00_bases["base_busca"]) - {""}
 
-        for col_bool in ("acesso_restrito", "ativa"):
-            if col_bool in df_00_bases.columns:
-                invalidos = df_00_bases[
-                    ~df_00_bases[col_bool].isin(["Sim", "Não"])
-                ]["base_busca"].tolist()
-                if invalidos:
-                    erros.append(
-                        f"Valor inválido em `{col_bool}` (esperado 'Sim' ou 'Não') em `00_base_busca.csv`: {invalidos}"
-                    )
-
     # 00c: Strings de Busca
     if "string_busca" not in df_00_strings.columns:
         erros.append(
@@ -464,25 +530,6 @@ def validar_familia_00(
                     f"`expressao_booleana` vazia em `00_string_busca.csv` para: {vazias}"
                 )
 
-        if "idioma" in df_00_strings.columns:
-            idiomas_ok = {"Português", "Inglês", "Espanhol", "Multilíngue"}
-            invalidos_id = df_00_strings[
-                ~df_00_strings["idioma"].isin(idiomas_ok)
-            ]["string_busca"].tolist()
-            if invalidos_id:
-                erros.append(
-                    f"Valor inválido em `idioma` em `00_string_busca.csv`: {invalidos_id}"
-                )
-
-        if "ativa" in df_00_strings.columns:
-            invalidos_at = df_00_strings[
-                ~df_00_strings["ativa"].isin(["Sim", "Não"])
-            ]["string_busca"].tolist()
-            if invalidos_at:
-                erros.append(
-                    f"Valor inválido em `ativa` em `00_string_busca.csv`: {invalidos_at}"
-                )
-
     return codigos_validos, bases_validas, strings_validas
 
 
@@ -496,14 +543,18 @@ def validar_regras_identificacao_bruta(
     erros: list[str],
     avisos: list[str],
 ) -> dict[str, int]:
-    """Valida regras de domínio, chaves estrangeiras e encoding de ``01_identificacao_bruta.csv``."""
-    contagem_origens: dict[str, int] = {
-        "Manual": 0,
-        "Online": 0,
-        "Arquivo Fonte": 0,
-    }
+    """Valida chaves estrangeiras, janela temporal e qualidade de ``01_identificacao_bruta.csv``."""
+    restricoes_01 = obter_restricoes_recurso("01_identificacao_bruta")
+    enum_origens = restricoes_01.get("origem_dados", {}).get("enum") or [
+        "Manual",
+        "Online",
+        "Arquivo Fonte",
+    ]
+    tem_pattern_id_ref = bool(restricoes_01.get("id_ref", {}).get("pattern"))
+    tem_pattern_ano = bool(restricoes_01.get("ano", {}).get("pattern"))
+
+    contagem_origens: dict[str, int] = {op: 0 for op in enum_origens}
     ids_mojibake: list[str] = []
-    ids_ano_float: list[str] = []
     ids_ano_fora_janela: list[str] = []
     bases_orfas: set[str] = set()
     strings_orfas: set[str] = set()
@@ -512,7 +563,7 @@ def validar_regras_identificacao_bruta(
         linha_num = int(idx) + 2
         id_ref = row.get("id_ref", "").strip()
 
-        if not re.match(r"^REF[0-9]{3,}$", id_ref):
+        if not tem_pattern_id_ref and not re.match(r"^REF[0-9]{3,}$", id_ref):
             erros.append(
                 f"Linha {linha_num} de `01_identificacao_bruta.csv`: `id_ref` inválido (`{id_ref}`)."
             )
@@ -547,37 +598,29 @@ def validar_regras_identificacao_bruta(
 
         ano = row.get("ano", "").strip()
         if ano:
-            if re.match(r"^[0-9]{4}\.0+$", ano):
-                if pos_enriquecimento:
+            if not tem_pattern_ano and not re.match(
+                r"^([0-9]{4}|XXXX)$", ano
+            ):
+                if not pos_enriquecimento and re.match(
+                    r"^[0-9]{4}\.0+$", ano
+                ):
+                    pass
+                else:
                     erros.append(
                         f"Registro `{id_ref}` (linha {linha_num}): formato de `ano` inválido (`{ano}`)."
                     )
-                else:
-                    ids_ano_float.append(id_ref)
-            elif not re.match(r"^([0-9]{4}|XXXX)$", ano):
-                erros.append(
-                    f"Registro `{id_ref}` (linha {linha_num}): formato de `ano` inválido (`{ano}`)."
-                )
-            elif ano != "XXXX" and not (ano_minimo <= int(ano) <= ano_maximo):
+            if (
+                ano.isdigit()
+                and len(ano) == 4
+                and not (ano_minimo <= int(ano) <= ano_maximo)
+            ):
                 ids_ano_fora_janela.append(f"{id_ref}({ano})")
 
         origem = row.get("origem_dados", "").strip()
-        if origem.lower() == "manual":
-            contagem_origens["Manual"] += 1
-        elif origem.lower() == "online":
-            contagem_origens["Online"] += 1
-        elif origem.lower() == "arquivo fonte":
-            contagem_origens["Arquivo Fonte"] += 1
-        else:
-            erros.append(
-                f"Registro `{id_ref}` (linha {linha_num}): `origem_dados` inválido (`{origem}`). "
-                "Valores aceitos: Manual, Online ou Arquivo Fonte."
-            )
-
-    if ids_ano_float:
-        avisos.append(
-            f"{len(ids_ano_float)} registro(s) com `ano` em formato decimal (ex: `2026.0`) serão convertidos para inteiro na etapa de normalização."
-        )
+        if origem in contagem_origens:
+            contagem_origens[origem] += 1
+        elif origem:
+            contagem_origens[origem] = contagem_origens.get(origem, 0) + 1
 
     if ids_ano_fora_janela:
         avisos.append(
@@ -623,7 +666,6 @@ def auditar_qualidade_textual_derivados(
         ids_html: list[str] = []
         ids_moji: list[str] = []
         ids_doi_nao_canonico: list[str] = []
-        ids_ano_invalido: list[str] = []
         ids_ano_fora_janela: list[str] = []
 
         for _, row in df.iterrows():
@@ -643,13 +685,12 @@ def auditar_qualidade_textual_derivados(
                 ids_moji.append(id_ref)
 
             ano = str(row.get("ano", "")).strip()
-            if ano:
-                if not re.match(r"^([0-9]{4}|XXXX)$", ano):
-                    ids_ano_invalido.append(f"{id_ref}({ano})")
-                elif ano != "XXXX" and not (
-                    ano_minimo <= int(ano) <= ano_maximo
-                ):
-                    ids_ano_fora_janela.append(f"{id_ref}({ano})")
+            if (
+                ano.isdigit()
+                and len(ano) == 4
+                and not (ano_minimo <= int(ano) <= ano_maximo)
+            ):
+                ids_ano_fora_janela.append(f"{id_ref}({ano})")
 
             doi_val = str(row.get("doi_ou_url", row.get("doi", ""))).strip()
             if (
@@ -659,10 +700,6 @@ def auditar_qualidade_textual_derivados(
             ):
                 ids_doi_nao_canonico.append(id_ref)
 
-        if ids_ano_invalido and pos_enriquecimento:
-            erros.append(
-                f"Formato de `ano` inválido em `{nome_arq}` após normalização: {ids_ano_invalido[:15]}"
-            )
         if ids_ano_fora_janela:
             avisos.append(
                 f"Registros com `ano` fora da janela {ano_minimo}–{ano_maximo} em `{nome_arq}`: {ids_ano_fora_janela[:15]}"
@@ -1214,6 +1251,18 @@ def executar(
         )
         logger.error("%s", resultado.mensagem)
         return resultado
+
+    # 3b. Validar constraints.enum, pattern e required do datapackage.json em todos os datasets carregados
+    for nome_ds, df_ds in dfs.items():
+        nome_recurso = MAPA_DATASET_RECURSO.get(nome_ds)
+        if nome_recurso:
+            validar_constraints_recurso(
+                df=df_ds,
+                nome_recurso=nome_recurso,
+                pos_enriquecimento=pos_enriquecimento,
+                erros=erros,
+                avisos=avisos,
+            )
 
     # 4. Validar Família 00 (sempre presente no escopo)
     validar_config_global(dfs["config_global"], erros)

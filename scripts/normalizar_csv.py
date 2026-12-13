@@ -3,7 +3,8 @@
 
 Este módulo executa a normalização estrutural, sintática e semântica de
 todas as tabelas CSV do pipeline da Revisão Sistemática da Literatura
-(protocolo PRISMA), alinhando cada arquivo aos esquemas declarados em
+(protocolo PRISMA), alinhando cada arquivo aos esquemas e restrições
+(``constraints.enum`` e ``constraints.pattern``) declarados em
 ``datapackage.json`` (padrão Frictionless Data).
 
 Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
@@ -11,34 +12,6 @@ ResultadoEtapa``) e o sistema unificado de logging (``obter_logger``),
 emitindo métricas estruturadas, alertas não-bloqueantes (código 2), erros
 bloqueantes (código 1) e suporte completo a execução simulada (``--dry-run``)
 e saída JSON (``--json``).
-
-As operações aplicadas sobre cada tabela incluem:
-    1. Leitura resiliente com detecção automática de separador e tentativa
-       sequencial de codificações (``UTF-8``, ``UTF-8-SIG``, ``Latin-1`` e
-       ``CP1252``).
-    2. Higienização textual via ``base`` (reparo de *mojibake*, remoção de
-       tags HTML/JATS, decodificação de entidades e colapso de espaços) e
-       eliminação de linhas inteiramente vazias.
-    3. Alinhamento da ordem e presença de colunas conforme o esquema de
-       cada recurso definido em ``datapackage.json``.
-    4. Padronização de chaves primárias/estrangeiras (``REFXXX``, ``CFGXXX``,
-       ``CIXX``, ``CEXX``), anos (``YYYY`` ou ``XXXX``), DOIs/URLs, origem de
-       dados, status de triagem e indicadores binários (``Sim``/``Não``).
-    5. Gravação atômica em disco em ``UTF-8`` com separador vírgula e
-       geração de relatório de auditoria em ``logs/relatorio_normalizacao.md``.
-
-Entradas:
-    - ``datapackage.json`` (opcional): Definição de esquemas e ordem de
-      colunas esperada para os recursos CSV.
-    - ``dados/00_config_global.csv`` até ``dados/04_corpus_final_extracao.csv``:
-      Tabelas CSV do pipeline.
-
-Saídas:
-    - Arquivos CSV normalizados sobrescritos atomicamente em ``dados/``
-      (omitido em ``--dry-run``).
-    - ``logs/relatorio_normalizacao.md``: Resumo técnico da execução
-      (omitido em ``--dry-run``).
-    - ``logs/pipeline.log``: Registro contínuo da execução via logger padrão.
 """
 
 from __future__ import annotations
@@ -65,8 +38,10 @@ from base import (
     limpar_texto_bibliografico,
     normalizar_ano,
     normalizar_doi_ou_url,
+    normalizar_valor_por_enum,
     obter_esquema_datapackage,
     obter_logger,
+    obter_restricoes_recurso,
     registrar_separador_etapa,
     resolver_recurso_datapackage,
     salvar_csv_atomico,
@@ -129,6 +104,51 @@ ARQUIVOS_FAMILIA_01: frozenset[str] = frozenset(
     }
 )
 
+# Sinônimos legados mapeados para os valores canônicos declarados nos enums do datapackage.json
+_ALIASES_BINARIOS: dict[str, str] = {
+    "s": "Sim",
+    "yes": "Sim",
+    "y": "Sim",
+    "true": "Sim",
+    "1": "Sim",
+    "n": "Não",
+    "no": "Não",
+    "false": "Não",
+    "0": "Não",
+}
+
+ALIASES_LEGADOS: dict[str, dict[str, str]] = {
+    "tipo": {
+        "incluir": "Inclusão",
+        "ci": "Inclusão",
+        "excluir": "Exclusão",
+        "ce": "Exclusão",
+    },
+    "origem_dados": {
+        "online": "Online",
+        "api": "API",
+        "arquivo_fonte": "Arquivo Fonte",
+        "arquivofonte": "Arquivo Fonte",
+        "bib": "Arquivo Fonte",
+        "ris": "Arquivo Fonte",
+        "manual": "Manual",
+    },
+    "status_triagem": {
+        "aprovada": "Aprovado",
+        "sim": "Aprovado",
+        "incluido": "Aprovado",
+        "excluida": "Excluído",
+        "nao": "Excluído",
+        "duplicada": "Duplicado",
+        "aguardando": "Pendente",
+        "em analise": "Pendente",
+    },
+    "ativa": _ALIASES_BINARIOS,
+    "acesso_restrito": _ALIASES_BINARIOS,
+    "aprovado_interseccional": _ALIASES_BINARIOS,
+    "aprovado_resolutividade": _ALIASES_BINARIOS,
+}
+
 
 def carregar_schemas_datapackage(
     arquivos: tuple[str, ...] = ARQUIVOS_CSV,
@@ -137,10 +157,53 @@ def carregar_schemas_datapackage(
     schemas: dict[str, list[str]] = {}
     for nome_arq in arquivos:
         nome_recurso = Path(nome_arq).stem
-        campos = obter_esquema_datapackage(nome_recurso)
+        campos = list(obter_esquema_datapackage(nome_recurso))
         if campos:
             schemas[nome_arq] = campos
     return schemas
+
+
+def aplicar_regras_schema_df(
+    df: pd.DataFrame,
+    nome_recurso: str,
+    logger: logging.Logger,
+) -> pd.DataFrame:
+    """Normaliza colunas automaticamente conforme ``constraints.enum`` e ``pattern``."""
+    restricoes = obter_restricoes_recurso(nome_recurso)
+    if not restricoes:
+        return df
+
+    df_norm = df.copy()
+    for coluna, regras in restricoes.items():
+        if coluna not in df_norm.columns:
+            continue
+
+        # 1. Padronização automática pelo constraints.enum do datapackage.json
+        enum_vals = regras.get("enum")
+        if isinstance(enum_vals, list) and enum_vals:
+            aliases_col = ALIASES_LEGADOS.get(coluna)
+            antes = df_norm[coluna].copy()
+            df_norm[coluna] = df_norm[coluna].apply(
+                lambda v: normalizar_valor_por_enum(v, enum_vals, aliases_col)
+            )
+            alterados = int((antes != df_norm[coluna]).sum())
+            if alterados > 0:
+                logger.debug(
+                    "[%s.%s] %d valor(es) ajustado(s) para o enum do datapackage.json.",
+                    nome_recurso,
+                    coluna,
+                    alterados,
+                )
+
+        # 2. Padronização de caixa quando constraints.pattern exige maiúsculas
+        pattern = regras.get("pattern")
+        if isinstance(pattern, str) and pattern.startswith("^"):
+            if "[a-z]" not in pattern and "[A-Z]" in pattern:
+                df_norm[coluna] = df_norm[coluna].apply(
+                    lambda v: str(v).strip().upper() if str(v).strip() else ""
+                )
+
+    return df_norm
 
 
 def normalizar_ausente(valor: object) -> str:
@@ -199,18 +262,6 @@ def padronizar_codigo_criterio(cod: str) -> str:
     return cod.strip().upper()
 
 
-def padronizar_tipo_criterio(valor: str) -> str:
-    """Padroniza o tipo de critério na tabela 00 para ``Inclusão``/``Exclusão``."""
-    if not valor:
-        return ""
-    v = valor.strip().lower()
-    if v in {"inclusao", "inclusão", "incluir", "ci"}:
-        return "Inclusão"
-    if v in {"exclusao", "exclusão", "excluir", "ce"}:
-        return "Exclusão"
-    return valor.strip()
-
-
 def padronizar_ano_coluna(valor: str) -> str:
     """Garante conformidade estrita do campo ``ano`` com ``^([0-9]{4}|XXXX)$``."""
     if not valor:
@@ -222,57 +273,13 @@ def padronizar_ano_coluna(valor: str) -> str:
     return normalizar_ano(v_sem_float)
 
 
-def padronizar_origem_dados(valor: str) -> str:
-    """Padroniza variações de ``origem_dados`` para os domínios do protocolo."""
-    if not valor:
-        return ""
-    v = valor.strip().lower()
-    if v == "manual":
-        return "Manual"
-    if v == "online":
-        return "Online"
-    if v in {"arquivo fonte", "arquivofonte", "arquivo_fonte", "bib", "ris"}:
-        return "Arquivo Fonte"
-    return valor.strip()
-
-
-def padronizar_status_triagem(valor: str) -> str:
-    """Padroniza variações de escrita da coluna ``status_triagem``."""
-    if not valor:
-        return "Pendente"
-    v = valor.strip().lower()
-    if v in {"aprovado", "aprovada", "sim", "incluido", "incluído"}:
-        return "Aprovado"
-    if v in {"excluido", "excluído", "excluida", "excluída", "nao", "não"}:
-        return "Excluído"
-    if v in {"duplicado", "duplicada"}:
-        return "Duplicado"
-    if v in {"pendente", "aguardando", "em analise", "em análise"}:
-        return "Pendente"
-    return valor.strip()
-
-
-def padronizar_sim_nao(valor: str) -> str:
-    """Padroniza respostas binárias para ``"Sim"`` ou ``"Não"``."""
-    if not valor:
-        return ""
-    v = valor.strip().lower()
-    if v in {"sim", "s", "yes", "y", "true", "1"}:
-        return "Sim"
-    if v in {"nao", "não", "n", "no", "false", "0"}:
-        return "Não"
-    return valor.strip()
-
-
 def _aplicar_regras_familia(
     nome_arquivo: str, df: pd.DataFrame
 ) -> tuple[pd.DataFrame, int]:
-    """Aplica transformações e domínios específicos de cada família (00 a 04)."""
+    """Aplica transformações estruturais e ordenação específicas de cada família (00 a 04)."""
     dois_corrigidos = 0
 
     if nome_arquivo == "00_criterios_inclusao_exclusao.csv":
-        if "tipo" in df.columns:
-            df["tipo"] = df["tipo"].apply(padronizar_tipo_criterio)
         if "codigo_criterio" in df.columns:
             df = df.sort_values(
                 by="codigo_criterio", kind="mergesort"
@@ -289,17 +296,12 @@ def _aplicar_regras_familia(
             )
 
     elif nome_arquivo == "00_base_busca.csv":
-        for col_bin in ("acesso_restrito", "ativa"):
-            if col_bin in df.columns:
-                df[col_bin] = df[col_bin].apply(padronizar_sim_nao)
         if "base_busca" in df.columns:
             df = df.sort_values(by="base_busca", kind="mergesort").reset_index(
                 drop=True
             )
 
     elif nome_arquivo == "00_string_busca.csv":
-        if "ativa" in df.columns:
-            df["ativa"] = df["ativa"].apply(padronizar_sim_nao)
         if "string_busca" in df.columns:
             df = df.sort_values(
                 by="string_busca", kind="mergesort"
@@ -311,20 +313,9 @@ def _aplicar_regras_familia(
             df["doi_ou_url"] = df["doi_ou_url"].apply(normalizar_doi_ou_url)
             dois_corrigidos = int((dois_antes != df["doi_ou_url"]).sum())
 
-        if (
-            nome_arquivo
-            in {"01_identificacao_bruta.csv", "01_identificacao_unica.csv"}
-            and "origem_dados" in df.columns
-        ):
-            df["origem_dados"] = df["origem_dados"].apply(
-                padronizar_origem_dados
-            )
-
     elif nome_arquivo == "02_triagem_decisao.csv":
         if "status_triagem" in df.columns:
-            df["status_triagem"] = df["status_triagem"].apply(
-                padronizar_status_triagem
-            )
+            df["status_triagem"] = df["status_triagem"].replace("", "Pendente")
         if "motivo_triagem" in df.columns and "status_triagem" in df.columns:
             mask_aprovado_sem_motivo = (
                 df["status_triagem"] == "Aprovado"
@@ -336,9 +327,6 @@ def _aplicar_regras_familia(
             df["motivo_exclusao_qualitativa"] = df[
                 "motivo_exclusao_qualitativa"
             ].replace("", "N/A")
-        for col_bin in ("aprovado_interseccional", "aprovado_resolutividade"):
-            if col_bin in df.columns:
-                df[col_bin] = df[col_bin].apply(padronizar_sim_nao)
 
     return df, dois_corrigidos
 
@@ -372,8 +360,9 @@ def normalizar_arquivo(
 ) -> dict[str, Any]:
     """Executa o pipeline completo de normalização sobre um arquivo CSV."""
     log = logger or obter_logger("normalizar_csv")
+    nome_recurso = Path(nome_arquivo).stem
     caminho = resolver_recurso_datapackage(
-        Path(nome_arquivo).stem, PASTA_DADOS / nome_arquivo
+        nome_recurso, PASTA_DADOS / nome_arquivo
     )
     if not caminho.exists():
         log.debug("Dataset não localizado em '%s'; pulando.", caminho)
@@ -444,10 +433,13 @@ def normalizar_arquivo(
         if col in df.columns:
             df[col] = df[col].apply(normalizar_ausente)
 
-    # 7. Regras específicas por família (00 a 04)
+    # 7. Aplica regras de domínio e enums dirigidas pelo datapackage.json
+    df = aplicar_regras_schema_df(df, nome_recurso, log)
+
+    # 8. Regras estruturais específicas por família (00 a 04)
     df, dois_corrigidos = _aplicar_regras_familia(nome_arquivo, df)
 
-    # 8. Ordena pelo id_ref mantendo estabilidade
+    # 9. Ordena pelo id_ref mantendo estabilidade
     if "id_ref" in df.columns:
         df = df.sort_values(by="id_ref", kind="mergesort").reset_index(
             drop=True
@@ -466,7 +458,7 @@ def normalizar_arquivo(
         colunas_adicionadas or "nenhuma",
     )
 
-    # 9. Salva estritamente em UTF-8 com separador vírgula e escrita atômica
+    # 10. Salva estritamente em UTF-8 com separador vírgula e escrita atômica
     if not dry_run:
         salvar_csv_atomico(df, caminho, criar_backup=criar_backup)
 

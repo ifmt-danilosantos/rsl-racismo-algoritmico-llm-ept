@@ -1,22 +1,22 @@
-"""Funções compartilhadas de normalização lexical e matching bibliográfico.
+"""Funções compartilhadas de I/O do datapackage.json, restrições de domínio e escrita atômica.
 
-Fornece primitivas determinísticas para remoção de diacríticos, extração de
-sobrenomes normalizados de cadeias de autoria e cálculo de similaridade entre
-títulos de obras científicas, usadas nas etapas de deduplicação,
-enriquecimento de metadados e auditoria de falsos positivos.
+Fornece primitivas determinísticas para leitura do esquema Frictionless
+(``datapackage.json``), resolução de caminhos e esquemas de recursos,
+extração de restrições (``enum``, ``pattern``, ``required``) e persistência
+atômica de CSV e texto com snapshots pré-escrita.
 """
 
 from __future__ import annotations
 
-from difflib import SequenceMatcher
-import re
-import unicodedata
 from datetime import datetime, timezone
 import hashlib
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import tempfile
+from typing import Any
 
 import pandas as pd
 
@@ -24,92 +24,18 @@ from .constantes import (
     BACKUP_PRE_ESCRITA_ARQUIVOS,
     BACKUP_PRE_ESCRITA_ATIVO,
     BACKUP_PRE_ESCRITA_MAX_VERSOES,
+    DATAPACKAGE_PATH,
+    DIRETORIO_RAIZ,
     PASTA_DADOS,
     PASTA_HISTORICO_DADOS,
 )
-
-def remover_acentos(texto: str) -> str:
-    """Remove marcas diacríticas (acentos) de uma string Unicode via NFKD.
-
-    Args:
-        texto: String de entrada possivelmente contendo caracteres acentuados.
-
-    Returns:
-        Cadeia equivalente apenas com caracteres base sem marcas combinantes.
-    """
-    if not texto:
-        return ""
-    nfkd = unicodedata.normalize("NFKD", str(texto))
-    return "".join(c for c in nfkd if not unicodedata.combining(c))
+from .matching_bibliografico import remover_acentos
 
 
-def _normalizar_para_comparacao(texto: str) -> str:
-    """Normaliza string para ASCII em minúsculas sem pontuação.
+# ==============================================================================
+# 1. SNAPSHOTS PRÉ-ESCRITA E PERSISTÊNCIA ATÔMICA
+# ==============================================================================
 
-    Args:
-        texto: Texto bruto de entrada.
-
-    Returns:
-        Texto em caixa baixa, sem diacríticos e com caracteres não
-        alfanuméricos substituídos por espaços simples.
-    """
-    if not texto:
-        return ""
-    sem_acento = remover_acentos(str(texto).lower())
-    return re.sub(r"[^a-z0-9\s]", " ", sem_acento).strip()
-
-
-def extrair_sobrenomes(autores_str: str | None) -> set[str]:
-    """Extrai o conjunto de sobrenomes normalizados de uma lista de autores.
-
-    Suporta registros separados por ponto e vírgula (``;``) ou conjunção
-    ``and`` (case-insensitive), tanto no formato invertido
-    (``Sobrenome, Nome``) quanto no formato direto (``Nome Sobrenome``).
-
-    Args:
-        autores_str: Cadeia textual contendo os autores da publicação.
-
-    Returns:
-        Conjunto de sobrenomes normalizados em minúsculas sem acentos com
-        comprimento mínimo de 3 caracteres.
-    """
-    if not autores_str:
-        return set()
-    sobrenomes: set[str] = set()
-    for autor in re.split(r";| and ", str(autores_str), flags=re.IGNORECASE):
-        autor_limpo = autor.strip()
-        if not autor_limpo:
-            continue
-        if "," in autor_limpo:
-            sobrenome = autor_limpo.split(",", maxsplit=1)[0].strip()
-        else:
-            partes = autor_limpo.split()
-            sobrenome = partes[-1] if partes else ""
-        norm = _normalizar_para_comparacao(sobrenome)
-        if len(norm) >= 3:
-            sobrenomes.add(norm)
-    return sobrenomes
-
-
-def calcular_similaridade_titulos(titulo_a: str, titulo_b: str) -> float:
-    """Calcula a razão de similaridade lexical entre dois títulos normalizados.
-
-    Args:
-        titulo_a: Primeiro título para comparação.
-        titulo_b: Segundo título para comparação.
-
-    Returns:
-        Pontuação de similaridade no intervalo ``[0.0, 1.0]`` obtida via
-        ``difflib.SequenceMatcher`` após normalização lexical e colapso de
-        espaços.
-    """
-    s1 = re.sub(r"\s+", " ", _normalizar_para_comparacao(titulo_a))
-    s2 = re.sub(r"\s+", " ", _normalizar_para_comparacao(titulo_b))
-    if not s1 or not s2:
-        return 0.0
-    if s1 == s2:
-        return 1.0
-    return SequenceMatcher(None, s1, s2).ratio()
 
 def _hash_rapido(caminho: Path) -> str:
     """Calcula SHA-256 de um arquivo existente para evitar snapshots duplicados."""
@@ -137,7 +63,6 @@ def criar_snapshot_pre_escrita(
     if not destino.exists() or not destino.is_file():
         return None
 
-    # Restringe aos arquivos críticos configurados e localizados em PASTA_DADOS
     try:
         esta_em_dados = destino.resolve().parent == PASTA_DADOS.resolve()
     except OSError:
@@ -155,7 +80,6 @@ def criar_snapshot_pre_escrita(
         key=lambda p: p.stat().st_mtime,
     )
 
-    # Evita duplicar snapshot se o arquivo atual não mudou desde o último backup
     if snapshots_existentes:
         ultimo_snap = snapshots_existentes[-1]
         if (
@@ -168,7 +92,6 @@ def criar_snapshot_pre_escrita(
     caminho_snapshot = pasta_historico / f"{prefixo}_{timestamp}{sufixo}"
     shutil.copy2(destino, caminho_snapshot)
 
-    # Aplica política de retenção (mantém apenas as últimas `max_versoes` cópias)
     todos_snapshots = sorted(
         pasta_historico.glob(f"{prefixo}_*{sufixo}"),
         key=lambda p: p.stat().st_mtime,
@@ -209,7 +132,32 @@ def salvar_csv_atomico(
         if temp_path.exists():
             temp_path.unlink(missing_ok=True)
         raise
-        
+
+
+def salvar_texto_atomico(
+    conteudo: str,
+    destino: Path,
+    encoding: str = "utf-8",
+) -> None:
+    """Persiste conteúdo textual (Markdown, JSON, logs) de forma atômica."""
+    destino.parent.mkdir(parents=True, exist_ok=True)
+
+    fd, temp_path_str = tempfile.mkstemp(
+        dir=str(destino.parent),
+        prefix=f".{destino.stem}_",
+        suffix=".tmp",
+    )
+    temp_path = Path(temp_path_str)
+    try:
+        os.close(fd)
+        temp_path.write_text(conteudo, encoding=encoding)
+        os.replace(temp_path, destino)
+    except Exception:
+        if temp_path.exists():
+            temp_path.unlink(missing_ok=True)
+        raise
+
+
 def listar_snapshots(
     nome_arquivo: str,
     pasta_historico: Path = PASTA_HISTORICO_DADOS,
@@ -239,3 +187,123 @@ def restaurar_ultimo_snapshot(
     destino = pasta_dados / nome_arquivo
     shutil.copy2(mais_recente, destino)
     return mais_recente
+
+
+# ==============================================================================
+# 2. LEITURA DO DATAPACKAGE.JSON E RESOLUÇÃO DE RECURSOS / ESQUEMAS
+# ==============================================================================
+
+
+def carregar_datapackage(datapackage_path: Path | None = None) -> dict[str, Any]:
+    """Carrega e interpreta o arquivo ``datapackage.json`` do projeto."""
+    caminho = datapackage_path or DATAPACKAGE_PATH
+    if not caminho.exists():
+        raise FileNotFoundError(f"Arquivo datapackage.json não encontrado: {caminho}")
+    with caminho.open("r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def obter_recurso_datapackage(
+    nome_recurso: str,
+    datapackage_path: Path | None = None,
+) -> dict[str, Any] | None:
+    """Retorna o bloco de definição de um recurso específico em ``datapackage.json``."""
+    dp = carregar_datapackage(datapackage_path)
+    return next(
+        (r for r in dp.get("resources", []) if r.get("name") == nome_recurso),
+        None,
+    )
+
+
+def resolver_recurso_datapackage(
+    nome_recurso: str,
+    datapackage_path: Path | None = None,
+    diretorio_raiz: Path | None = None,
+) -> Path:
+    """Resolve o caminho absoluto no sistema de arquivos para um recurso do ``datapackage.json``."""
+    recurso = obter_recurso_datapackage(nome_recurso, datapackage_path)
+    raiz = diretorio_raiz or DIRETORIO_RAIZ
+    if recurso and recurso.get("path"):
+        return (raiz / recurso["path"]).resolve()
+    return (raiz / "dados" / f"{nome_recurso}.csv").resolve()
+
+
+def obter_esquema_datapackage(
+    nome_recurso: str,
+    datapackage_path: Path | None = None,
+) -> tuple[str, ...]:
+    """Retorna a tupla ordenada de nomes de colunas declarada no schema do recurso."""
+    recurso = obter_recurso_datapackage(nome_recurso, datapackage_path)
+    if not recurso:
+        return ()
+    fields = recurso.get("schema", {}).get("fields", [])
+    return tuple(f["name"] for f in fields if isinstance(f, dict) and f.get("name"))
+
+
+# ==============================================================================
+# 3. REGRAS DE DOMÍNIO E CONSTRAINTS DIRIGIDAS PELO DATAPACKAGE.JSON
+# ==============================================================================
+
+
+def _chave_canonica(texto: str) -> str:
+    """Gera chave normalizada (sem acentos, minúscula e com espaços colapsados)."""
+    limpo = re.sub(r"\s+", " ", str(texto).strip())
+    return remover_acentos(limpo).lower()
+
+
+def obter_restricoes_recurso(
+    nome_recurso: str,
+    datapackage_path: Path | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Extrai ``constraints`` e metadados de schema de cada campo do recurso.
+
+    Retorna um dicionário ``{nome_campo: {"enum": [...], "pattern": "...", ...}}``.
+    """
+    recurso = obter_recurso_datapackage(nome_recurso, datapackage_path)
+    if not recurso:
+        return {}
+
+    resultado: dict[str, dict[str, Any]] = {}
+    for field in recurso.get("schema", {}).get("fields", []):
+        nome = field.get("name")
+        if not nome:
+            continue
+        constraints = dict(field.get("constraints", {}))
+        if "type" in field:
+            constraints["_type"] = field["type"]
+        if "format" in field:
+            constraints["_format"] = field["format"]
+        resultado[nome] = constraints
+
+    return resultado
+
+
+def normalizar_valor_por_enum(
+    valor: str,
+    valores_permitidos: list[str] | tuple[str, ...],
+    aliases: dict[str, str] | None = None,
+) -> str:
+    """Converte um valor bruto para o item canônico de ``constraints.enum``.
+
+    Aplica correspondência exata, depois insensível a caixa/acentos, e por fim
+    consulta ``aliases`` opcionais (ex.: ``{"online": "API"}``). Se não houver
+    correspondência, devolve o valor limpo para que ``validar_dados.py`` o sinalize.
+    """
+    texto = re.sub(r"\s+", " ", str(valor).strip())
+    if not texto or not valores_permitidos:
+        return texto
+
+    if texto in valores_permitidos:
+        return texto
+
+    mapa_canonico = {_chave_canonica(v): v for v in valores_permitidos}
+    chave = _chave_canonica(texto)
+
+    if aliases:
+        aliases_norm = {_chave_canonica(k): v for k, v in aliases.items()}
+        if chave in aliases_norm:
+            alvo = aliases_norm[chave]
+            if alvo in valores_permitidos:
+                return alvo
+
+    return mapa_canonico.get(chave, texto)
