@@ -22,6 +22,8 @@ Saídas:
     - Artefatos gerados por cada etapa em ``dados/`` e ``logs/``.
     - ``logs/relatorio_pipeline_01.md``: Resumo executivo dos tempos, códigos
       de retorno e status de cada etapa.
+    - ``logs/manifesto_execucao.json``: Manifesto de linhagem com hashes
+      SHA-256 de entrada/saída, ambiente Python e snapshot de configuração.
 """
 
 from __future__ import annotations
@@ -35,7 +37,19 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from base import DIRETORIO_RAIZ, PASTA_LOGS, salvar_texto_atomico
+from base import (
+    ARQUIVO_CONFIG_GLOBAL,
+    ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO,
+    ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO,
+    ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
+    ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
+    ARQUIVO_MANIFESTO_PADRAO,
+    DIRETORIO_RAIZ,
+    ManifestoExecucao,
+    PASTA_DADOS,
+    PASTA_LOGS,
+    salvar_texto_atomico,
+)
 
 SCRIPTS_DIR: Path = Path(__file__).resolve().parent
 RELATORIO_ORQUESTRADOR: Path = PASTA_LOGS / "relatorio_pipeline_01.md"
@@ -126,6 +140,7 @@ def gerar_relatorio_orquestracao(
     resultados: list[dict[str, str]],
     tempo_total_s: float,
     status_geral: str,
+    execucao_id: str | None = None,
 ) -> None:
     """Grava relatório consolidado da execução em ``logs/relatorio_pipeline_01.md``."""
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -133,12 +148,18 @@ def gerar_relatorio_orquestracao(
         "# Relatório de Execução da Pipeline — Família 01 (RSL PRISMA)",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
-        f"- **Status Geral:** **{status_geral}**",
-        f"- **Tempo Total:** `{tempo_total_s:.2f}s`",
-        "",
-        "| Etapa | Script | Status | Duração | Comando |",
-        "| :--- | :--- | :---: | :---: | :--- |",
     ]
+    if execucao_id:
+        linhas.append(f"- **ID da Execução (Manifesto):** `{execucao_id}`")
+    linhas.extend(
+        [
+            f"- **Status Geral:** **{status_geral}**",
+            f"- **Tempo Total:** `{tempo_total_s:.2f}s`",
+            "",
+            "| Etapa | Script | Status | Duração | Comando |",
+            "| :--- | :--- | :---: | :---: | :--- |",
+        ]
+    )
 
     for r in resultados:
         linhas.append(
@@ -154,7 +175,7 @@ def executar_etapa(
     etapa: EtapaPipeline,
     forcar_reconsulta: bool = False,
     dry_run: bool = False,
-) -> tuple[bool, float, str]:
+) -> tuple[bool, int, float, str]:
     """Executa uma etapa via subprocesso isolado usando o mesmo interpretador Python."""
     caminho_script = SCRIPTS_DIR / etapa.script
     cmd = [sys.executable, str(caminho_script), *etapa.args]
@@ -168,11 +189,11 @@ def executar_etapa(
 
     if dry_run:
         print(f"[DRY-RUN] {etapa.nome}: {cmd_str}")
-        return True, 0.0, cmd_str
+        return True, 0, 0.0, cmd_str
 
     if not caminho_script.exists():
         print(f"[ERRO] Script não encontrado: {caminho_script}")
-        return False, 0.0, cmd_str
+        return False, 127, 0.0, cmd_str
 
     print(f"\n{'=' * 72}")
     print(f"EXECUTANDO: {etapa.nome}")
@@ -184,7 +205,7 @@ def executar_etapa(
     duracao = time.perf_counter() - inicio
 
     sucesso = proc.returncode == 0
-    return sucesso, duracao, cmd_str
+    return sucesso, proc.returncode, duracao, cmd_str
 
 
 def main() -> None:
@@ -228,67 +249,148 @@ def main() -> None:
     etapas_selecionadas = ETAPAS_FAMILIA_01[idx_inicio:]
     etapas_puladas = set(args.pular)
 
+    manifesto: ManifestoExecucao | None = None
+    if not args.dry_run:
+        manifesto = ManifestoExecucao(
+            familia="01",
+            orquestrador="scripts/executar_pipeline_01.py",
+            argumentos_cli=vars(args),
+        )
+        manifesto.registrar_entradas(
+            [
+                ARQUIVO_CONFIG_GLOBAL,
+                PASTA_DADOS / "00_base_busca.csv",
+                PASTA_DADOS / "00_string_busca.csv",
+                PASTA_DADOS / "00_criterios_inclusao_exclusao.csv",
+                ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO,
+            ]
+        )
+
     resultados: list[dict[str, str]] = []
     inicio_global = time.perf_counter()
     falha_critica = False
+    erro_interno = False
 
-    for etapa in etapas_selecionadas:
-        if etapa.chave in etapas_puladas or (args.offline and etapa.requer_rede):
-            motivo = "Pulado (--offline)" if (args.offline and etapa.requer_rede) else "Pulado (--pular)"
-            print(f"[SKIP] {etapa.nome} -> {motivo}")
+    try:
+        for etapa in etapas_selecionadas:
+            if etapa.chave in etapas_puladas or (
+                args.offline and etapa.requer_rede
+            ):
+                motivo = (
+                    "Pulado (--offline)"
+                    if (args.offline and etapa.requer_rede)
+                    else "Pulado (--pular)"
+                )
+                print(f"[SKIP] {etapa.nome} -> {motivo}")
+                resultados.append(
+                    {
+                        "nome": etapa.nome,
+                        "script": etapa.script,
+                        "status": f"⏭️ {motivo}",
+                        "duracao": "0.00s",
+                        "comando": "—",
+                    }
+                )
+                if manifesto is not None:
+                    manifesto.registrar_etapa(
+                        chave=etapa.chave,
+                        nome=etapa.nome,
+                        status="PULADA",
+                        codigo_retorno=0,
+                        duracao_segundos=0.0,
+                    )
+                continue
+
+            sucesso, codigo_ret, duracao, cmd_str = executar_etapa(
+                etapa=etapa,
+                forcar_reconsulta=args.forcar_reconsulta,
+                dry_run=args.dry_run,
+            )
+
+            if args.dry_run:
+                status_item = "🔍 Dry-Run"
+                status_manifesto = "DRY_RUN"
+            elif sucesso:
+                status_item = "✅ OK"
+                status_manifesto = "CONCLUIDA"
+            elif etapa.critica:
+                status_item = "❌ Falha Crítica"
+                status_manifesto = "FALHA_CRITICA"
+            else:
+                status_item = "⚠️ Falha Não-Crítica"
+                status_manifesto = "FALHA_NAO_CRITICA"
+
             resultados.append(
                 {
                     "nome": etapa.nome,
                     "script": etapa.script,
-                    "status": f"⏭️ {motivo}",
-                    "duracao": "0.00s",
-                    "comando": "—",
+                    "status": status_item,
+                    "duracao": f"{duracao:.2f}s",
+                    "comando": cmd_str,
                 }
             )
-            continue
 
-        sucesso, duracao, cmd_str = executar_etapa(
-            etapa=etapa,
-            forcar_reconsulta=args.forcar_reconsulta,
-            dry_run=args.dry_run,
-        )
+            if manifesto is not None:
+                manifesto.registrar_etapa(
+                    chave=etapa.chave,
+                    nome=etapa.nome,
+                    status=status_manifesto,
+                    codigo_retorno=codigo_ret,
+                    duracao_segundos=duracao,
+                )
 
-        if args.dry_run:
-            status_item = "🔍 Dry-Run"
-        elif sucesso:
-            status_item = "✅ OK"
-        elif etapa.critica:
-            status_item = "❌ Falha Crítica"
-        else:
-            status_item = "⚠️ Falha Não-Crítica"
-
-        resultados.append(
-            {
-                "nome": etapa.nome,
-                "script": etapa.script,
-                "status": status_item,
-                "duracao": f"{duracao:.2f}s",
-                "comando": cmd_str,
-            }
-        )
-
-        if not sucesso and etapa.critica:
-            falha_critica = True
-            print(
-                f"\n[ABORTADO] Etapa crítica '{etapa.nome}' falhou. "
-                "Pipeline interrompida para preservar integridade."
+            if not sucesso and etapa.critica:
+                falha_critica = True
+                print(
+                    f"\n[ABORTADO] Etapa crítica '{etapa.nome}' falhou. "
+                    "Pipeline interrompida para preservar integridade."
+                )
+                break
+    except Exception:
+        erro_interno = True
+        raise
+    finally:
+        tempo_total = time.perf_counter() - inicio_global
+        status_geral = (
+            "SIMULAÇÃO (DRY-RUN)"
+            if args.dry_run
+            else (
+                "ERRO INTERNO"
+                if erro_interno
+                else ("REPROVADO" if falha_critica else "CONCLUÍDO COM SUCESSO")
             )
-            break
+        )
 
-    tempo_total = time.perf_counter() - inicio_global
-    status_geral = (
-        "SIMULAÇÃO (DRY-RUN)"
-        if args.dry_run
-        else ("REPROVADO" if falha_critica else "CONCLUÍDO COM SUCESSO")
-    )
+        if not args.dry_run:
+            execucao_id = (
+                manifesto.execucao_id if manifesto is not None else None
+            )
+            gerar_relatorio_orquestracao(
+                resultados, tempo_total, status_geral, execucao_id=execucao_id
+            )
 
-    if not args.dry_run:
-        gerar_relatorio_orquestracao(resultados, tempo_total, status_geral)
+            if manifesto is not None:
+                manifesto.registrar_saidas(
+                    [
+                        ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
+                        PASTA_DADOS / "01_deduplicacao_log.csv",
+                        ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
+                        ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO,
+                        RELATORIO_ORQUESTRADOR,
+                    ]
+                )
+                status_manifesto_geral = (
+                    "ERRO_INTERNO"
+                    if erro_interno
+                    else ("REPROVADO" if falha_critica else "SUCESSO")
+                )
+                registro = manifesto.finalizar_e_salvar(
+                    status_geral=status_manifesto_geral
+                )
+                print(
+                    f"[AUDITORIA] Manifesto salvo em '{ARQUIVO_MANIFESTO_PADRAO}' "
+                    f"(ID: {registro['execucao_id']})."
+                )
 
     if falha_critica:
         sys.exit(1)

@@ -121,3 +121,23 @@ COLUNAS_IDENTIFICACAO_COMPLETA: tuple[str, ...] = (
     *COLUNAS_IDENTIFICACAO_BRUTA,
     "palavras_chave",
 )
+PASTA_HISTORICO_DADOS: Path = PASTA_DADOS / ".historico"
+
+BACKUP_PRE_ESCRITA_ATIVO: bool = CONFIG.get_bool(
+    "BACKUP_PRE_ESCRITA_ATIVO", True
+)
+BACKUP_PRE_ESCRITA_MAX_VERSOES: int = CONFIG.get_int(
+    "BACKUP_PRE_ESCRITA_MAX_VERSOES", 5
+)
+_ARQUIVOS_BACKUP_DEFAULT: tuple[str, ...] = (
+    "01_identificacao_bruta.csv",
+    "01_identificacao_unica.csv",
+    "01_identificacao_bruta_enriquecido.csv",
+    "01_identificacao_completa.csv",
+    "02_triagem_decisao.csv",
+    "03_elegibilidade_eixos_tematicos.csv",
+    "04_corpus_final_extracao.csv",
+)
+BACKUP_PRE_ESCRITA_ARQUIVOS: tuple[str, ...] = CONFIG.get_tuple(
+    "BACKUP_PRE_ESCRITA_ARQUIVOS", _ARQUIVOS_BACKUP_DEFAULT
+)

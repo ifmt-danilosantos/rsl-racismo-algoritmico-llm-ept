@@ -7,3 +7,6 @@ CFG005,TIMEOUT_REQUISICAO_HTTP_SEGUNDOS,15
 CFG006,MAX_WORKERS_VERIFICACAO_LINKS,8
 CFG007,CACHE_NEGATIVO_ATIVO,Sim
 CFG008,COLUNAS_IDENTIFICACAO_BRUTA,id_ref|data_coleta|base_busca|string_busca|titulo|autores|ano|veiculo_publicacao|doi_ou_url|resumo|origem_dados
+CFG009,BACKUP_PRE_ESCRITA_ATIVO,Sim
+CFG010,BACKUP_PRE_ESCRITA_MAX_VERSOES,5
+CFG011,BACKUP_PRE_ESCRITA_ARQUIVOS,01_identificacao_bruta.csv|01_identificacao_unica.csv|01_identificacao_bruta_enriquecido.csv|01_identificacao_completa.csv|02_triagem_decisao.csv|03_elegibilidade_eixos_tematicos.csv|04_corpus_final_extracao.csv

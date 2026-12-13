@@ -33,12 +33,15 @@ for file in \
     scripts/utilitarios/gerar_relatorio_busca.py \
     scripts/utilitarios/importar_bibliografia.py \
     scripts/utilitarios/mesclar_planilhas_busca.py \
+    scripts/exec/executar_pipeline_01.py \
+    scripts/tests/test_pipeline_familia_01.py \
     scripts/base/__init__.py \
     scripts/base/matching_bibliografico.py \
     scripts/base/io_datapackage.py \
     scripts/base/constantes.py \
     scripts/base/normalizacao_campos.py \
     scripts/base/cache_negativo.py \
-    scripts/base/config_global.py; do
+    scripts/base/config_global.py \
+    scripts/base/manifesto_execucao.py; do
     python -m py_compile "$file"
 done

@@ -63,6 +63,13 @@ from .normalizacao_campos import (
     normalizar_ano,
     normalizar_doi_ou_url,
 )
+from .manifesto_execucao import (
+    ARQUIVO_MANIFESTO_PADRAO,
+    ManifestoExecucao,
+    calcular_sha256_arquivo,
+    coletar_ambiente_execucao,
+    coletar_inventario_arquivos,
+)
 
 __all__: list[str] = [
     "ARQUIVO_BLACKLIST_ENRIQUECIMENTO",
@@ -104,4 +111,9 @@ __all__: list[str] = [
     "resolver_recurso_datapackage",
     "salvar_csv_atomico",
     "salvar_texto_atomico",
+    "ARQUIVO_MANIFESTO_PADRAO",
+    "ManifestoExecucao",
+    "calcular_sha256_arquivo",
+    "coletar_ambiente_execucao",
+    "coletar_inventario_arquivos",
 ]
