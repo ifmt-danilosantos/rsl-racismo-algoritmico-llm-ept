@@ -217,6 +217,7 @@ def obter_recurso_datapackage(
 
 def resolver_recurso_datapackage(
     nome_recurso: str,
+    fallback: Path | None = None,
     datapackage_path: Path | None = None,
     diretorio_raiz: Path | None = None,
 ) -> Path:
@@ -225,19 +226,21 @@ def resolver_recurso_datapackage(
     raiz = diretorio_raiz or DIRETORIO_RAIZ
     if recurso and recurso.get("path"):
         return (raiz / recurso["path"]).resolve()
+    if fallback is not None:
+        return fallback.resolve()
     return (raiz / "dados" / f"{nome_recurso}.csv").resolve()
 
 
 def obter_esquema_datapackage(
     nome_recurso: str,
     datapackage_path: Path | None = None,
-) -> tuple[str, ...]:
-    """Retorna a tupla ordenada de nomes de colunas declarada no schema do recurso."""
+) -> list[str]:
+    """Retorna a lista ordenada de nomes de colunas declarada no schema do recurso."""
     recurso = obter_recurso_datapackage(nome_recurso, datapackage_path)
     if not recurso:
-        return ()
+        return []
     fields = recurso.get("schema", {}).get("fields", [])
-    return tuple(f["name"] for f in fields if isinstance(f, dict) and f.get("name"))
+    return [f["name"] for f in fields if isinstance(f, dict) and f.get("name")]
 
 
 # ==============================================================================

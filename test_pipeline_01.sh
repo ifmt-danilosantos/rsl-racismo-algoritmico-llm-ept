@@ -34,6 +34,8 @@ for file in \
     scripts/utilitarios/importar_bibliografia.py \
     scripts/utilitarios/mesclar_planilhas_busca.py \
     scripts/exec/executar_pipeline_01.py \
+    scripts/tests/__init__.py \
+    scripts/tests/test_enriquecer_metadados.py \
     scripts/tests/test_pipeline_familia_01.py \
     scripts/base/__init__.py \
     scripts/base/matching_bibliografico.py \

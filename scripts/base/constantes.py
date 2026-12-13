@@ -144,3 +144,30 @@ BACKUP_PRE_ESCRITA_ARQUIVOS: tuple[str, ...] = CONFIG.get_tuple(
 CACHE_NEGATIVO_TTL_DIAS: int = CONFIG.get_int(
     "CACHE_NEGATIVO_TTL_DIAS", 30
 )
+# Padrões regex e stopwords trilíngues para matching bibliográfico e detecção de idioma
+PADROES_MARCADORES_SERIADOS: tuple[str, ...] = (
+    r"\b(?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+)\b",
+    r"\b([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao)\b",
+    r"\b(20\d{2})\b",
+)
+
+STOPWORDS_EN: frozenset[str] = frozenset(
+    {
+        "the", "and", "of", "to", "in", "for", "with", "on", "as", "by",
+        "at", "from", "an", "be", "is", "are", "was", "were", "that", "this",
+        "which", "or", "not", "can", "into", "between", "through", "using",
+        "based", "study", "analysis", "approach", "system", "systems",
+    }
+)
+
+STOPWORDS_PT_ES: frozenset[str] = frozenset(
+    {
+        "de", "da", "do", "das", "dos", "em", "na", "no", "nas", "nos",
+        "para", "por", "com", "sem", "sob", "sobre", "entre", "ate", "como",
+        "que", "uma", "uns", "umas", "aos", "pelos", "pelas", "los", "las",
+        "del", "con", "sin", "sobre", "entre", "hacia", "desde", "para",
+        "analise", "estudo", "sistema", "sistemas", "abordagem", "educacao",
+    }
+)
+
+STOPWORDS_TRILINGUES: frozenset[str] = STOPWORDS_EN | STOPWORDS_PT_ES

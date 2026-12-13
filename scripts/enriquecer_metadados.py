@@ -129,8 +129,8 @@ class ParametrosEnriquecimento:
             tolerancia_anos=config.get_int("ENRIQUECER_TOLERANCIA_ANOS", 1),
             timeout_http=config.get_int("ENRIQUECER_TIMEOUT_HTTP", 8),
             max_resultados_api=config.get_int("ENRIQUECER_MAX_RESULTADOS", 5),
-            email_contato=config.get("EMAIL_CONTATO", email_env).strip(),
-            core_api_key=config.get("CORE_API_KEY", core_env).strip(),
+            email_contato=config.get_str("EMAIL_CONTATO", email_env).strip(),
+            core_api_key=config.get_str("CORE_API_KEY", core_env).strip(),
         )
 
 
@@ -159,9 +159,11 @@ def carregar_config_execucao(
     arq_triagem = resolver_recurso_datapackage(
         "02_triagem_decisao", ARQUIVO_TRIAGEM_DECISAO_PADRAO
     )
+    esquema_dp = obter_esquema_datapackage("01_identificacao_bruta_enriquecido")
     colunas_saida = (
-        obter_esquema_datapackage("01_identificacao_bruta_enriquecido")
-        or list(COLUNAS_IDENTIFICACAO_ENRIQUECIDA)
+	    list(esquema_dp)
+	    if esquema_dp
+	    else list(COLUNAS_IDENTIFICACAO_ENRIQUECIDA)
     )
 
     if caminho_entrada_cli:

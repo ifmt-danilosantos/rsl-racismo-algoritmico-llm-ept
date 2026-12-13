@@ -133,6 +133,10 @@ class ConfigGlobal:
             item.strip() for item in bruto.split(separador) if item.strip()
         )
         return itens if itens else padrao
+        
+    def get(self, chave: str, padrao: str = "") -> str:
+        """Alias de ``get_str`` para compatibilidade com dicionários."""
+        return self.get_str(chave, padrao)
 
     def todas(self) -> dict[str, str]:
         """Retorna uma cópia rasa do dicionário de configurações em cache."""

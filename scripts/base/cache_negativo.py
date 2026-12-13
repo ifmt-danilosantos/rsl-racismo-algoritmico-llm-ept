@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import tempfile
 from typing import Any
+import hashlib  # adicionar aos imports no topo
 
 from .constantes import (
     CACHE_NEGATIVO_TTL_DIAS,
@@ -21,6 +22,16 @@ from .constantes import (
 )
 
 
+def gerar_assinatura_registro(campos: dict[str, Any]) -> str:
+    """Gera hash SHA-256 determinístico a partir dos metadados do registro."""
+    normalizado = {
+        str(k): str(v or "").strip().lower()
+        for k, v in sorted(campos.items())
+    }
+    bruto = json.dumps(normalizado, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(bruto.encode("utf-8")).hexdigest()
+    
+    
 def _agora_utc() -> datetime:
     """Retorna o instante atual em UTC com timezone explícito."""
     return datetime.now(timezone.utc)

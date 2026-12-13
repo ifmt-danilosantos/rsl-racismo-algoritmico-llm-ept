@@ -64,7 +64,7 @@
 		],
 		"primaryKey": "id_cfg"
 	  }
-	}
+	},
     {
       "name": "00_criterios_inclusao_exclusao",
       "path": "dados/00_criterios_inclusao_exclusao.csv",
