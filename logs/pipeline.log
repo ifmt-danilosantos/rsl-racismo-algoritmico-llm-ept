@@ -226,3 +226,114 @@ Traceback (most recent call last):
 ValueError: Coluna obrigatória inexistente
 2026-12-13 20:52:45 UTC | DEBUG    | rsl.normalizar_csv                 | MainThread | Processado '01_identificacao_bruta.csv': encoding=utf-8, registros=1, vazias_removidas=0, dois_corrigidos=0, colunas_adicionadas=nenhuma
 2026-12-13 21:02:11 UTC | DEBUG    | rsl.normalizar_csv                 | MainThread | Processado '01_identificacao_bruta.csv': encoding=utf-8, registros=1, vazias_removidas=0, dois_corrigidos=0, colunas_adicionadas=nenhuma
+2026-12-13 21:19:20 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 1 blocos DOI, 1 blocos prefixo, 3 pares candidatos.
+2026-12-13 21:19:20 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Duplicata consolidada: REF003 -> REF002 (INTER_BASES | regra=TITULO_ANO_AUTOR | sim=1.0000)
+2026-12-13 21:19:20 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Duplicata consolidada: REF001 -> REF002 (INTER_BASES | regra=TITULO_ANO_AUTOR | sim=1.0000)
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:19:21 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 2 blocos DOI, 2 blocos prefixo, 1 pares candidatos.
+2026-12-13 21:19:21 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Duplicata consolidada: REF002 -> REF001 (INTER_BASES | regra=DOI_EXATO | sim=1.0000)
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Deduplicação concluída: 3 brutos -> 2 únicos (1 duplicatas removidas: 1 inter-bases, 0 intra-base).
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:19:21 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 1 blocos DOI, 1 blocos prefixo, 0 pares candidatos.
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Simulação (dry-run) concluída: 1 brutos -> 1 únicos (0 duplicatas removidas: 0 inter-bases, 0 intra-base).
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:19:21 UTC | ERROR    | rsl.01.deduplicar_identificacao    | MainThread | Arquivo bruto de identificação não encontrado: `/tmp/pytest-of-danilo/pytest-4/test_executar_arquivo_inexiste0/nao_existe.csv`.
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:19:21 UTC | WARNING  | rsl.01.deduplicar_identificacao    | MainThread | A base `vazia.csv` está vazia (0 registros identificados).
+2026-12-13 21:19:21 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 0 blocos DOI, 0 blocos prefixo, 0 pares candidatos.
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Simulação (dry-run) concluída: 0 brutos -> 0 únicos (0 duplicatas removidas: 0 inter-bases, 0 intra-base).
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:19:21 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:19:21 UTC | ERROR    | rsl.01.deduplicar_identificacao    | MainThread | Falha ao ler `invalido.csv` (verifique UTF-8 e delimitadores): 'utf-8' codec can't decode bytes in position 0-0: erro
+2026-12-13 21:20:58 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 2 blocos DOI, 1 blocos prefixo, 3 pares candidatos.
+2026-12-13 21:20:58 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Duplicata consolidada: REF001 -> REF003 (INTRA_BASE | regra=DOI_EXATO | sim=1.0000)
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:20:58 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 2 blocos DOI, 2 blocos prefixo, 1 pares candidatos.
+2026-12-13 21:20:58 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Duplicata consolidada: REF002 -> REF001 (INTER_BASES | regra=DOI_EXATO | sim=1.0000)
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Deduplicação concluída: 3 brutos -> 2 únicos (1 duplicatas removidas: 1 inter-bases, 0 intra-base).
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:20:58 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 1 blocos DOI, 1 blocos prefixo, 0 pares candidatos.
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Simulação (dry-run) concluída: 1 brutos -> 1 únicos (0 duplicatas removidas: 0 inter-bases, 0 intra-base).
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:20:58 UTC | ERROR    | rsl.01.deduplicar_identificacao    | MainThread | Arquivo bruto de identificação não encontrado: `/tmp/pytest-of-danilo/pytest-5/test_executar_arquivo_inexiste0/nao_existe.csv`.
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:20:58 UTC | WARNING  | rsl.01.deduplicar_identificacao    | MainThread | A base `vazia.csv` está vazia (0 registros identificados).
+2026-12-13 21:20:58 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 0 blocos DOI, 0 blocos prefixo, 0 pares candidatos.
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Simulação (dry-run) concluída: 0 brutos -> 0 únicos (0 duplicatas removidas: 0 inter-bases, 0 intra-base).
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:20:58 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:20:58 UTC | ERROR    | rsl.01.deduplicar_identificacao    | MainThread | Falha ao ler `invalido.csv` (verifique UTF-8 e delimitadores): 'utf-8' codec can't decode bytes in position 0-0: erro
+2026-12-13 21:22:59 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 1 blocos DOI, 1 blocos prefixo, 3 pares candidatos.
+2026-12-13 21:22:59 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Duplicata consolidada: REF003 -> REF002 (INTER_BASES | regra=DOI_EXATO | sim=1.0000)
+2026-12-13 21:22:59 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Duplicata consolidada: REF001 -> REF002 (INTER_BASES | regra=DOI_EXATO | sim=1.0000)
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:22:59 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 2 blocos DOI, 2 blocos prefixo, 1 pares candidatos.
+2026-12-13 21:22:59 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Duplicata consolidada: REF002 -> REF001 (INTER_BASES | regra=DOI_EXATO | sim=1.0000)
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Deduplicação concluída: 3 brutos -> 2 únicos (1 duplicatas removidas: 1 inter-bases, 0 intra-base).
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:22:59 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 1 blocos DOI, 1 blocos prefixo, 0 pares candidatos.
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Simulação (dry-run) concluída: 1 brutos -> 1 únicos (0 duplicatas removidas: 0 inter-bases, 0 intra-base).
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:22:59 UTC | ERROR    | rsl.01.deduplicar_identificacao    | MainThread | Arquivo bruto de identificação não encontrado: `/tmp/pytest-of-danilo/pytest-6/test_executar_arquivo_inexiste0/nao_existe.csv`.
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:22:59 UTC | WARNING  | rsl.01.deduplicar_identificacao    | MainThread | A base `vazia.csv` está vazia (0 registros identificados).
+2026-12-13 21:22:59 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 0 blocos DOI, 0 blocos prefixo, 0 pares candidatos.
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Simulação (dry-run) concluída: 0 brutos -> 0 únicos (0 duplicatas removidas: 0 inter-bases, 0 intra-base).
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:22:59 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:22:59 UTC | ERROR    | rsl.01.deduplicar_identificacao    | MainThread | Falha ao ler `invalido.csv` (verifique UTF-8 e delimitadores): 'utf-8' codec can't decode bytes in position 0-0: erro
+2026-12-13 21:24:28 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 1 blocos DOI, 1 blocos prefixo, 3 pares candidatos.
+2026-12-13 21:24:28 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Duplicata consolidada: REF003 -> REF002 (INTER_BASES | regra=DOI_EXATO | sim=1.0000)
+2026-12-13 21:24:28 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Duplicata consolidada: REF001 -> REF002 (INTRA_BASE | regra=DOI_EXATO | sim=1.0000)
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:24:28 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 2 blocos DOI, 2 blocos prefixo, 1 pares candidatos.
+2026-12-13 21:24:28 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Duplicata consolidada: REF002 -> REF001 (INTER_BASES | regra=DOI_EXATO | sim=1.0000)
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Deduplicação concluída: 3 brutos -> 2 únicos (1 duplicatas removidas: 1 inter-bases, 0 intra-base).
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:24:28 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 1 blocos DOI, 1 blocos prefixo, 0 pares candidatos.
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Simulação (dry-run) concluída: 1 brutos -> 1 únicos (0 duplicatas removidas: 0 inter-bases, 0 intra-base).
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:24:28 UTC | ERROR    | rsl.01.deduplicar_identificacao    | MainThread | Arquivo bruto de identificação não encontrado: `/tmp/pytest-of-danilo/pytest-7/test_executar_arquivo_inexiste0/nao_existe.csv`.
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:24:28 UTC | WARNING  | rsl.01.deduplicar_identificacao    | MainThread | A base `vazia.csv` está vazia (0 registros identificados).
+2026-12-13 21:24:28 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 0 blocos DOI, 0 blocos prefixo, 0 pares candidatos.
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Simulação (dry-run) concluída: 0 brutos -> 0 únicos (0 duplicatas removidas: 0 inter-bases, 0 intra-base).
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-13 21:24:28 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-13 21:24:28 UTC | ERROR    | rsl.01.deduplicar_identificacao    | MainThread | Falha ao ler `invalido.csv` (verifique UTF-8 e delimitadores): 'utf-8' codec can't decode bytes in position 0-0: erro

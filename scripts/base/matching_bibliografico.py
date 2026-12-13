@@ -240,3 +240,32 @@ def extrair_radicais_lexicais(texto: str) -> set[str]:
         else:
             radicais.add(token[:5])
     return radicais
+
+def normalizar_titulo_para_match(texto: Any) -> str:
+    """Normaliza um título bibliográfico para comparação e blocagem.
+
+    Args:
+        texto: Título bruto ou parcialmente higienizado.
+
+    Returns:
+        Título normalizado para comparação lexical.
+    """
+    return normalizar_texto_comparacao(texto)
+
+
+def similaridade_titulos(
+    t1: str,
+    t2: str,
+    tamanho_minimo: int = 1,
+) -> float:
+    """Calcula a similaridade lexical normalizada entre dois títulos.
+
+    Args:
+        t1: Primeiro título a comparar.
+        t2: Segundo título a comparar.
+        tamanho_minimo: Tamanho mínimo de token considerado na comparação.
+
+    Returns:
+        Escore de similaridade no intervalo de ``0.0`` a ``1.0``.
+    """
+    return calcular_similaridade_titulos(t1, t2, tamanho_minimo=tamanho_minimo)

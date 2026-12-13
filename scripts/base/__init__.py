@@ -68,6 +68,8 @@ from .matching_bibliografico import (
     calcular_similaridade_titulos,
     extrair_sobrenomes,
     remover_acentos,
+    normalizar_titulo_para_match,
+    similaridade_titulos,
 )
 from .normalizacao_campos import (
     PADRAO_DOI_CRU,
@@ -170,5 +172,7 @@ __all__: list[str] = [
     "LIMIAR_COMPATIBILIDADE_RESUMO",
     "EXTENSAO_MINIMA_RESUMO_VALIDO",
     "EXTENSAO_MINIMA_RESUMO_AUDITORIA",
+    "normalizar_titulo_para_match",
+    "similaridade_titulos",
     
 ]
