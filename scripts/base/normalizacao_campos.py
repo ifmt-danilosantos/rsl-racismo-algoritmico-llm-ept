@@ -21,15 +21,16 @@ SENTINELAS_NULAS: frozenset[str] = frozenset(
 
 
 def reparar_mojibake(texto: str) -> str:
-    """Reverte *mojibake* comum (UTF-8 lido como Latin-1/CP1252) com segurança."""
-    if not texto or not PADRAO_MOJIBAKE.search(texto):
+    """Reverte dupla codificação UTF-8 interpretada como Latin-1/CP1252."""
+    if not texto or not any(ch in texto for ch in ("Ã", "Â", "â")):
         return texto
-    try:
-        reparado = texto.encode("latin-1").decode("utf-8")
-        if "" not in reparado:
-            return reparado
-    except (UnicodeEncodeError, UnicodeDecodeError):
-        pass
+    for codificacao in ("cp1252", "latin-1"):
+        try:
+            reparado = texto.encode(codificacao).decode("utf-8")
+            if reparado != texto:
+                return reparado
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            continue
     return texto
 
 

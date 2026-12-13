@@ -19,3 +19,13 @@
 2026-12-13 05:07:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [REF_001] Consultando metadados (veículo,DOI/link): Deep Learning for Automated Systematic Literature Reviews
 2026-12-13 05:07:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [REF_001] Enriquecido via OpenAlex (sim=100.0%): Veículo: Vazio → Expert Systems with Applications ; Link: https://doi.org/10.1016/j.eswa.2023.120001
 2026-12-13 05:07:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Simulação (dry-run) concluído: 1/1 registros enriquecidos (0 pulados via cache negativo; 0 pendentes).
+2026-12-13 05:18:54 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Falha HTTP na consulta 'OpenAlex': Timeout simulado OpenAlex
+2026-12-13 05:18:54 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Falha HTTP na consulta 'OpenAlex (sem autor)': Timeout simulado OpenAlex
+2026-12-13 05:18:54 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-13 05:18:54 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-13 05:18:54 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-13 05:18:54 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='01_identificacao_teste.csv', saida='01_identificacao_bruta_enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=True
+2026-12-13 05:18:54 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Base carregada (1 registros); blacklist=3 item(ns); triagem_mapeada=234.
+2026-12-13 05:18:54 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [REF_001] Consultando metadados (veículo,DOI/link): Deep Learning for Automated Systematic Literature Reviews
+2026-12-13 05:18:54 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [REF_001] Enriquecido via OpenAlex (sim=100.0%): Veículo: Vazio → Expert Systems with Applications ; Link: https://doi.org/10.1016/j.eswa.2023.120001
+2026-12-13 05:18:54 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Simulação (dry-run) concluído: 1/1 registros enriquecidos (0 pulados via cache negativo; 0 pendentes).
