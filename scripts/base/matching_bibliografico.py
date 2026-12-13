@@ -10,9 +10,8 @@ from __future__ import annotations
 
 from difflib import SequenceMatcher
 import re
+from typing import Any
 import unicodedata
-
-import pandas as pd
 
 from .constantes import (
     PADROES_MARCADORES_SERIADOS,
@@ -22,8 +21,17 @@ from .constantes import (
 )
 from .normalizacao_campos import limpar_texto_bibliografico
 
+_SUFIXOS_GENEALOGICOS: frozenset[str] = frozenset(
+    {"junior", "jr", "filho", "neto", "sobrinho", "ii", "iii", "iv"}
+)
 
-def remover_acentos(texto: str) -> str:
+
+def _e_nulo(valor: Any) -> bool:
+    """Verifica valores nulos (``None`` ou ``NaN``) sem overhead de ``pandas``."""
+    return valor is None or (isinstance(valor, float) and valor != valor)
+
+
+def remover_acentos(texto: Any) -> str:
     """Remove marcas diacríticas (acentos) de uma string Unicode via NFKD.
 
     Args:
@@ -32,14 +40,17 @@ def remover_acentos(texto: str) -> str:
     Returns:
         Cadeia equivalente apenas com caracteres base sem marcas combinantes.
     """
-    if not texto:
+    if _e_nulo(texto):
         return ""
-    nfkd = unicodedata.normalize("NFKD", str(texto))
+    s = str(texto)
+    if not s:
+        return ""
+    nfkd = unicodedata.normalize("NFKD", s)
     return "".join(c for c in nfkd if not unicodedata.combining(c))
 
 
-def normalizar_texto_comparacao(texto: str | None) -> str:
-    """Normaliza texto removendo acentos, pontuação e caixa alta.
+def normalizar_texto_comparacao(texto: Any) -> str:
+    """Normaliza texto removendo HTML/mojibake, acentos, pontuação e caixa alta.
 
     Args:
         texto: Texto bruto a ser higienizado.
@@ -47,9 +58,12 @@ def normalizar_texto_comparacao(texto: str | None) -> str:
     Returns:
         String em minúsculas contendo apenas letras ASCII, dígitos e espaços.
     """
-    if not texto or pd.isna(texto):
+    if _e_nulo(texto):
         return ""
-    sem_acento = remover_acentos(str(texto).lower())
+    limpo = limpar_texto_bibliografico(texto)
+    if not limpo:
+        return ""
+    sem_acento = remover_acentos(limpo.lower())
     return re.sub(r"[^a-z0-9\s]", " ", sem_acento).strip()
 
 
@@ -95,11 +109,12 @@ def extrair_marcadores_seriados(titulo: str) -> set[str]:
     return marcadores
 
 
-def extrair_sobrenomes(autores_str: str | None) -> set[str]:
+def extrair_sobrenomes(autores_str: Any) -> set[str]:
     """Extrai o conjunto de sobrenomes normalizados de uma string de autores.
 
     Suporta formatos invertidos (``Sobrenome, Nome``) e diretos
-    (``Nome Sobrenome``), separados por ``;`` ou ``and``.
+    (``Nome Sobrenome``), separados por ``;`` ou ``and``, ignorando
+    sufixos genealógicos comuns (``Júnior``, ``Neto``, ``Filho``, etc.).
 
     Args:
         autores_str: String contendo os autores da obra.
@@ -107,7 +122,9 @@ def extrair_sobrenomes(autores_str: str | None) -> set[str]:
     Returns:
         Conjunto de sobrenomes normalizados com pelo menos 3 caracteres.
     """
-    s = limpar_texto_bibliografico(autores_str or "")
+    if _e_nulo(autores_str):
+        return set()
+    s = limpar_texto_bibliografico(autores_str)
     if not s:
         return set()
     sobrenomes: set[str] = set()
@@ -115,11 +132,15 @@ def extrair_sobrenomes(autores_str: str | None) -> set[str]:
         autor = autor.strip()
         if not autor:
             continue
-        if "," in autor:
-            sob = autor.split(",")[0].strip()
-        else:
-            partes = autor.split()
-            sob = partes[-1] if partes else ""
+        bloco_sobrenome = (
+            autor.split(",")[0].strip() if "," in autor else autor
+        )
+        partes = [
+            p
+            for p in bloco_sobrenome.split()
+            if normalizar_texto_comparacao(p) not in _SUFIXOS_GENEALOGICOS
+        ]
+        sob = partes[-1] if partes else ""
         norm = normalizar_texto_comparacao(sob)
         if len(norm) >= 3:
             sobrenomes.add(norm)
@@ -151,7 +172,7 @@ def calcular_similaridade_titulos(
     return SequenceMatcher(None, s1, s2).ratio()
 
 
-def normalizar_url_canonica(valor: str | None) -> str:
+def normalizar_url_canonica(valor: Any) -> str:
     """Converte uma URL HTTP(S) em forma canônica comparável.
 
     Remove esquema (``http://`` ou ``https://``), prefixo ``www.`` e barra
@@ -164,12 +185,12 @@ def normalizar_url_canonica(valor: str | None) -> str:
     Returns:
         URL canônica normalizada ou string vazia se inválida/genérica.
     """
-    if not valor or pd.isna(valor):
+    if _e_nulo(valor):
         return ""
     u = str(valor).strip().lower()
-    if not u.startswith("http"):
+    if not u.startswith(("http://", "https://")):
         return ""
-    u = re.sub(r"^https?://(www\.)?", "", u).rstrip("/")
+    u = re.sub(r"^https?://(www\.)?", "", u).rstrip(".,;/")
     if "/" not in u:
         return ""
     return u

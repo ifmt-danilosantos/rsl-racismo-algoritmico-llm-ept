@@ -171,3 +171,5 @@ STOPWORDS_PT_ES: frozenset[str] = frozenset(
 )
 
 STOPWORDS_TRILINGUES: frozenset[str] = STOPWORDS_EN | STOPWORDS_PT_ES
+
+ARQUIVO_DEDUP_LOG_PADRAO: Path = PASTA_LOGS / "01_deduplicacao_log.csv"

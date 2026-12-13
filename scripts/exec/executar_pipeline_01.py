@@ -67,6 +67,7 @@ from base import (
     executar_cli_etapa,
     obter_logger,
     registrar_separador_etapa,
+    resolver_recurso_datapackage,
     salvar_texto_atomico,
 )
 
@@ -305,6 +306,9 @@ def executar(
     offline: bool = False,
     forcar_reconsulta: bool = False,
     silencioso: bool = False,
+    caminho_relatorio_override: Path | None = None,
+    caminho_manifesto_override: Path | None = None,
+    diretorio_raiz_override: Path | None = None,
 ) -> ResultadoEtapa:
     """Executa a pipeline da Família 01 implementando ``EtapaPipeline``."""
     nivel_console = logging.ERROR if silencioso else logging.INFO
@@ -319,6 +323,37 @@ def executar(
         familia="01",
         dry_run=dry_run,
     )
+
+    dp_override = (
+        (diretorio_raiz_override / "datapackage.json")
+        if diretorio_raiz_override is not None
+        else None
+    )
+    pasta_dados_efetiva = (
+        (diretorio_raiz_override / "dados")
+        if diretorio_raiz_override is not None
+        else PASTA_DADOS
+    )
+    arq_config_efetivo = (
+        (pasta_dados_efetiva / ARQUIVO_CONFIG_GLOBAL.name)
+        if diretorio_raiz_override is not None
+        else ARQUIVO_CONFIG_GLOBAL
+    )
+    arq_dedup_log_efetivo = (
+        (diretorio_raiz_override / "logs" / ARQUIVO_DEDUP_LOG_PADRAO.name)
+        if diretorio_raiz_override is not None
+        else ARQUIVO_DEDUP_LOG_PADRAO
+    )
+
+    arq_ident_bruta = resolver_recurso_datapackage(
+        "01_identificacao_bruta",
+        pasta_dados_efetiva / ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO.name,
+        datapackage_path=dp_override,
+        diretorio_raiz=diretorio_raiz_override,
+    )
+
+    arq_relatorio = caminho_relatorio_override or RELATORIO_ORQUESTRADOR
+    arq_manifesto = caminho_manifesto_override or ARQUIVO_MANIFESTO_PADRAO
 
     chaves_disponiveis = [e.chave for e in ETAPAS_FAMILIA_01]
     chave_inicial = inicio_etapa or chaves_disponiveis[0]
@@ -365,14 +400,15 @@ def executar(
                 "forcar_reconsulta": forcar_reconsulta,
                 "dry_run": dry_run,
             },
+            caminho_manifesto=arq_manifesto,
         )
         manifesto.registrar_entradas(
             [
-                ARQUIVO_CONFIG_GLOBAL,
-                PASTA_DADOS / "00_base_busca.csv",
-                PASTA_DADOS / "00_string_busca.csv",
-                PASTA_DADOS / "00_criterios_inclusao_exclusao.csv",
-                ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO,
+                arq_config_efetivo,
+                pasta_dados_efetiva / "00_base_busca.csv",
+                pasta_dados_efetiva / "00_string_busca.csv",
+                pasta_dados_efetiva / "00_criterios_inclusao_exclusao.csv",
+                arq_ident_bruta,
             ]
         )
         logger.debug(
@@ -440,10 +476,12 @@ def executar(
         for aviso in res_etapa.avisos:
             resultado_global.registrar_alerta(f"[{spec.chave}] {aviso}")
 
+        artefatos_vistos = {p.resolve() for p in artefatos_acumulados}
         for art in res_etapa.artefatos:
             p_art = Path(art)
-            if p_art not in artefatos_acumulados:
+            if p_art.resolve() not in artefatos_vistos:
                 artefatos_acumulados.append(p_art)
+                artefatos_vistos.add(p_art.resolve())
 
         if cod == int(CodigoRetorno.SUCESSO):
             etapas_concluidas += 1
@@ -480,6 +518,7 @@ def executar(
                 res_etapa.mensagem or "Erro bloqueante.",
             )
         else:
+            etapas_com_alerta += 1
             status_item = "⚠️ Falha Não-Crítica"
             status_manifesto = "FALHA_NAO_CRITICA"
             for erro in res_etapa.erros or [res_etapa.mensagem]:
@@ -551,31 +590,54 @@ def executar(
             tempo_total_s=tempo_total,
             status_geral=status_geral,
             execucao_id=execucao_id,
-            caminho_relatorio=RELATORIO_ORQUESTRADOR,
+            caminho_relatorio=arq_relatorio,
         )
-        resultado_global.registrar_artefato(RELATORIO_ORQUESTRADOR)
+        resultado_global.registrar_artefato(arq_relatorio)
         logger.info(
             "Relatório de orquestração gravado em '%s'.",
-            RELATORIO_ORQUESTRADOR,
+            arq_relatorio,
         )
 
         for art in artefatos_acumulados:
             resultado_global.registrar_artefato(art)
 
         if manifesto is not None:
-            saidas_manifesto = [
-                ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
-                ARQUIVO_DEDUP_LOG_PADRAO,
-                ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
-                ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO,
-                RELATORIO_ORQUESTRADOR,
+            saidas_padrao = [
+                resolver_recurso_datapackage(
+                    "01_identificacao_unica",
+                    pasta_dados_efetiva / ARQUIVO_IDENTIFICACAO_UNICA_PADRAO.name,
+                    datapackage_path=dp_override,
+                    diretorio_raiz=diretorio_raiz_override,
+                ),
+                arq_dedup_log_efetivo,
+                resolver_recurso_datapackage(
+                    "01_identificacao_bruta_enriquecido",
+                    pasta_dados_efetiva / ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO.name,
+                    datapackage_path=dp_override,
+                    diretorio_raiz=diretorio_raiz_override,
+                ),
+                resolver_recurso_datapackage(
+                    "01_identificacao_completa",
+                    pasta_dados_efetiva / ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO.name,
+                    datapackage_path=dp_override,
+                    diretorio_raiz=diretorio_raiz_override,
+                ),
+                arq_relatorio,
             ]
+            saidas_manifesto: list[Path] = []
+            saidas_vistas: set[Path] = set()
+            for p_saida in [*saidas_padrao, *artefatos_acumulados]:
+                p_res = p_saida.resolve()
+                if p_res not in saidas_vistas:
+                    saidas_manifesto.append(p_saida)
+                    saidas_vistas.add(p_res)
+
             manifesto.registrar_saidas(saidas_manifesto)
             manifesto.finalizar_e_salvar(status_geral=status_manifesto_geral)
-            resultado_global.registrar_artefato(ARQUIVO_MANIFESTO_PADRAO)
+            resultado_global.registrar_artefato(arq_manifesto)
             logger.info(
                 "Manifesto de execução salvo em '%s' (id='%s', status='%s').",
-                ARQUIVO_MANIFESTO_PADRAO,
+                arq_manifesto,
                 manifesto.execucao_id,
                 status_manifesto_geral,
             )

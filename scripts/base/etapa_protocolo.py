@@ -5,8 +5,8 @@ métricas estruturadas para todos os scripts das famílias 01 a 04:
     - Assinatura uniforme: ``executar(config: ConfigGlobal, dry_run: bool = False) -> ResultadoEtapa``
     - Códigos de retorno padronizados:
         * ``0`` (``SUCESSO``): Etapa concluída sem pendências críticas.
-        * ``1`` (``ERRO_BLOQUEANTE``): Falha estrutural ou violação de contrato
-          que impede o prosseguimento seguro do pipeline.
+        * ``1`` (``ERRO_BLOQUEANTE`` / ``ERRO``): Falha estrutural ou violação
+          de contrato que impede o prosseguimento seguro do pipeline.
         * ``2`` (``ALERTA_NAO_BLOQUEANTE``): Etapa concluída com avisos,
           pendências de revisão humana ou lacunas parciais.
     - Telemetria unificada (``ResultadoEtapa``) pronta para consolidação em
@@ -18,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import IntEnum
+import json
 from pathlib import Path
 import sys
 import time
@@ -26,7 +27,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from .config_global import ConfigGlobal
 from .constantes import CONFIG
-from .logger import obter_logger
+from .logger import configurar_modo_json, obter_logger
 
 
 class CodigoRetorno(IntEnum):
@@ -34,6 +35,7 @@ class CodigoRetorno(IntEnum):
 
     SUCESSO = 0
     ERRO_BLOQUEANTE = 1
+    ERRO = 1  # Alias retrocompatível para ERRO_BLOQUEANTE
     ALERTA_NAO_BLOQUEANTE = 2
 
 
@@ -56,6 +58,16 @@ class ResultadoEtapa:
             "%Y-%m-%dT%H:%M:%SZ"
         )
     )
+
+    @property
+    def avisos(self) -> list[str]:
+        """Alias retrocompatível para ``alertas``."""
+        return self.alertas
+
+    @property
+    def artefatos(self) -> list[str]:
+        """Alias retrocompatível para ``artefatos_gerados``."""
+        return self.artefatos_gerados
 
     @property
     def sucesso(self) -> bool:
@@ -173,8 +185,7 @@ class FuncaoEtapa(Protocol):
         self, config: ConfigGlobal, dry_run: bool = False
     ) -> ResultadoEtapa:
         ...
- 
- 
+
 
 def invocar_etapa_segura(
     fn_executar: FuncaoEtapa,
@@ -187,7 +198,7 @@ def invocar_etapa_segura(
     """Executa uma função ``executar`` medindo tempo e capturando falhas inesperadas.
 
     Garante que qualquer exceção não tratada seja convertida em um
-    ResultadoEtapa`` com ``CodigoRetorno.ERRO_BLOQUEANTE (1)``, preservando
+    ``ResultadoEtapa`` com ``CodigoRetorno.ERRO_BLOQUEANTE (1)``, preservando
     a rastreabilidade no relatório consolidado.
     """
     cfg = config if config is not None else CONFIG
@@ -230,7 +241,8 @@ def executar_cli_etapa(
     config: ConfigGlobal | None = None,
 ) -> None:
     """Ponto de entrada CLI padronizado para encerrar o processo com o código correto."""
-    import json
+    if emitir_json:
+        configurar_modo_json(True)
 
     resultado = invocar_etapa_segura(
         fn_executar,

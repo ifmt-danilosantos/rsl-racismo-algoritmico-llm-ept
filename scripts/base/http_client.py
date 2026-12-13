@@ -20,11 +20,13 @@ import os
 import random
 from threading import Lock
 import time
+from types import TracebackType
 from typing import Any, ClassVar
 from urllib.parse import urlparse
 
 import requests
 
+from .config_global import ConfigGlobal
 from .constantes import CONFIG, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS
 
 STATUS_TRANSITORIOS: frozenset[int] = frozenset({429, 500, 502, 503, 504})
@@ -66,21 +68,27 @@ class ClienteHTTPResiliente:
         max_tentativas: int | None = None,
         backoff_base: float | None = None,
         email_contato: str | None = None,
+        config: ConfigGlobal | None = None,
     ) -> None:
+        cfg = config if config is not None else CONFIG
+
         self.timeout_padrao: int = (
             timeout_padrao
             if timeout_padrao is not None
-            else TIMEOUT_REQUISICAO_HTTP_SEGUNDOS
+            else cfg.get_int(
+                "TIMEOUT_REQUISICAO_HTTP_SEGUNDOS",
+                TIMEOUT_REQUISICAO_HTTP_SEGUNDOS,
+            )
         )
         self.max_tentativas: int = (
             max_tentativas
             if max_tentativas is not None
-            else CONFIG.get_int("HTTP_MAX_TENTATIVAS", 4)
+            else cfg.get_int("HTTP_MAX_TENTATIVAS", 4)
         )
         self.backoff_base: float = (
             backoff_base
             if backoff_base is not None
-            else CONFIG.get_float("HTTP_BACKOFF_BASE_SEGUNDOS", 1.5)
+            else cfg.get_float("HTTP_BACKOFF_BASE_SEGUNDOS", 1.5)
         )
 
         email = (
@@ -102,24 +110,27 @@ class ClienteHTTPResiliente:
         )
 
         self._rate_lock: Lock = Lock()
-        self._ultimo_acesso_host: dict[str, float] = {}
-        self._intervalo_padrao: float = CONFIG.get_float(
+        self._proximo_slot_host: dict[str, float] = {}
+        self._intervalo_padrao: float = cfg.get_float(
             "HTTP_INTERVALO_MIN_PADRAO_S", 0.20
         )
 
-        # Intervalos mínimos iniciais por domínio conhecido
-        self._intervalos_host: dict[str, float] = {
+        # Intervalos mínimos iniciais (piso seguro) por domínio conhecido
+        self._intervalos_base_host: dict[str, float] = {
             "api.openalex.org": 0.12,
             "api.crossref.org": 0.15,
             "doi.org": 0.20,
             "dx.doi.org": 0.20,
-            "api.semanticscholar.org": CONFIG.get_float(
+            "api.semanticscholar.org": cfg.get_float(
                 "HTTP_INTERVALO_SEMANTIC_SCHOLAR_S", 1.05
             ),
-            "api.core.ac.uk": CONFIG.get_float(
+            "api.core.ac.uk": cfg.get_float(
                 "HTTP_INTERVALO_CORE_S", 0.50
             ),
         }
+        self._intervalos_host: dict[str, float] = dict(
+            self._intervalos_base_host
+        )
 
     @classmethod
     def obter_instancia(cls) -> ClienteHTTPResiliente:
@@ -129,9 +140,29 @@ class ClienteHTTPResiliente:
                 cls._instancia = cls()
             return cls._instancia
 
+    def __enter__(self) -> ClienteHTTPResiliente:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        self.fechar()
+
     def _extrair_host(self, url: str) -> str:
         """Extrai o hostname em minúsculas de uma URL."""
         return urlparse(url).netloc.lower()
+
+    def _obter_intervalo_base(self, host: str) -> float:
+        """Retorna o piso mínimo de intervalo configurado para o host."""
+        if host in self._intervalos_base_host:
+            return self._intervalos_base_host[host]
+        for dominio_base, intervalo in self._intervalos_base_host.items():
+            if host.endswith(f".{dominio_base}"):
+                return intervalo
+        return self._intervalo_padrao
 
     def _obter_intervalo_host(self, host: str) -> float:
         """Obtém o intervalo mínimo configurado ou adaptado para o host."""
@@ -143,16 +174,17 @@ class ClienteHTTPResiliente:
         return self._intervalo_padrao
 
     def _aguardar_janela_host(self, host: str) -> None:
-        """Garante espaçamento mínimo entre chamadas consecutivas ao mesmo host."""
+        """Reserva um slot temporal por host e aguarda fora do lock global."""
         with self._rate_lock:
             intervalo = self._obter_intervalo_host(host)
             agora = time.monotonic()
-            ultimo = self._ultimo_acesso_host.get(host)
-            if ultimo is not None:
-                espera = intervalo - (agora - ultimo)
-                if espera > 0:
-                    time.sleep(espera)
-            self._ultimo_acesso_host[host] = time.monotonic()
+            proximo_permitido = self._proximo_slot_host.get(host, agora)
+            inicio_slot = max(agora, proximo_permitido)
+            self._proximo_slot_host[host] = inicio_slot + intervalo
+            espera = inicio_slot - agora
+
+        if espera > 0:
+            time.sleep(espera)
 
     def _penalizar_host(self, host: str, fator: float = 1.5) -> None:
         """Aumenta adaptativamente o intervalo mínimo do host após HTTP 429/503."""
@@ -162,14 +194,15 @@ class ClienteHTTPResiliente:
             self._intervalos_host[host] = round(novo, 3)
 
     def _recuperar_host_gradualmente(self, host: str) -> None:
-        """Reduz suavemente a penalidade do host após requisições bem-sucedidas."""
+        """Reduz suavemente a penalidade do host até o seu piso configurado."""
         with self._rate_lock:
             if host not in self._intervalos_host:
                 return
             atual = self._intervalos_host[host]
-            if atual > self._intervalo_padrao * 2:
+            piso = self._obter_intervalo_base(host)
+            if atual > piso:
                 self._intervalos_host[host] = round(
-                    max(self._intervalo_padrao, atual * 0.95), 3
+                    max(piso, atual * 0.95), 3
                 )
 
     def requisitar(
@@ -221,6 +254,8 @@ class ClienteHTTPResiliente:
                 retry_after = _interpretar_retry_after(
                     resposta.headers.get("Retry-After")
                 )
+                resposta.close()
+
                 if retry_after is not None:
                     atraso = min(60.0, retry_after) + random.uniform(0.05, 0.35)
                 else:

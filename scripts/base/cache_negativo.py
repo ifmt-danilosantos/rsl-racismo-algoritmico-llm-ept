@@ -9,29 +9,43 @@ indexados pelas bases acadêmicas.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import hashlib
 import json
-import os
 from pathlib import Path
-import tempfile
 from typing import Any
-import hashlib  # adicionar aos imports no topo
 
+from .config_global import ConfigGlobal
 from .constantes import (
     CACHE_NEGATIVO_TTL_DIAS,
+    CONFIG,
     PASTA_LOGS,
 )
+from .io_datapackage import salvar_texto_atomico
+
+_CHAVES_CABECALHO_CACHE: frozenset[str] = frozenset(
+    {"etapa", "ttl_dias", "atualizado_em", "registros"}
+)
+
+
+def _valor_canonico_assinatura(valor: Any) -> str:
+    """Converte um valor de campo em string normalizada para assinatura."""
+    if valor is None:
+        return ""
+    if isinstance(valor, float) and valor != valor:
+        return ""
+    return str(valor).strip().lower()
 
 
 def gerar_assinatura_registro(campos: dict[str, Any]) -> str:
     """Gera hash SHA-256 determinístico a partir dos metadados do registro."""
     normalizado = {
-        str(k): str(v or "").strip().lower()
+        str(k): _valor_canonico_assinatura(v)
         for k, v in sorted(campos.items())
     }
     bruto = json.dumps(normalizado, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(bruto.encode("utf-8")).hexdigest()
-    
-    
+
+
 def _agora_utc() -> datetime:
     """Retorna o instante atual em UTC com timezone explícito."""
     return datetime.now(timezone.utc)
@@ -64,11 +78,15 @@ class CacheNegativo:
         ativo: bool = True,
         ttl_dias: int | None = None,
         arquivo_cache: Path | None = None,
+        config: ConfigGlobal | None = None,
     ) -> None:
+        cfg = config if config is not None else CONFIG
         self.etapa: str = etapa.strip()
         self.ativo: bool = ativo
         self.ttl_dias: int = (
-            ttl_dias if ttl_dias is not None else CACHE_NEGATIVO_TTL_DIAS
+            ttl_dias
+            if ttl_dias is not None
+            else cfg.get_int("CACHE_NEGATIVO_TTL_DIAS", CACHE_NEGATIVO_TTL_DIAS)
         )
         self.arquivo_cache: Path = (
             arquivo_cache
@@ -89,8 +107,16 @@ class CacheNegativo:
                 self.arquivo_cache.read_text(encoding="utf-8")
             )
             if isinstance(conteudo, dict):
-                # Suporta tanto estrutura envelopada {"registros": {...}} quanto mapa plano
-                bruto = conteudo.get("registros", conteudo)
+                if "registros" in conteudo:
+                    bruto = conteudo["registros"]
+                else:
+                    # Suporta estrutura legada em mapa plano ignorando chaves de cabeçalho
+                    bruto = {
+                        k: v
+                        for k, v in conteudo.items()
+                        if k not in _CHAVES_CABECALHO_CACHE
+                    }
+
                 if isinstance(bruto, dict):
                     self._registros = {
                         str(k): (
@@ -175,32 +201,22 @@ class CacheNegativo:
 
     def salvar(self) -> None:
         """Persiste o cache em JSON de forma atômica caso haja modificações."""
+        self.purgar_expirados()
         if not self._sujo:
             return
+        if not self._registros and not self.arquivo_cache.exists():
+            self._sujo = False
+            return
 
-        self.arquivo_cache.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "etapa": self.etapa,
             "ttl_dias": self.ttl_dias,
             "atualizado_em": _agora_utc().strftime("%Y-%m-%dT%H:%M:%SZ"),
             "registros": dict(sorted(self._registros.items())),
         }
+        conteudo_json = json.dumps(payload, ensure_ascii=False, indent=2)
+        salvar_texto_atomico(conteudo_json + "\n", self.arquivo_cache)
+        self._sujo = False
+```[cite: 10]
 
-        fd, temp_path_str = tempfile.mkstemp(
-            dir=str(self.arquivo_cache.parent),
-            prefix=f".{self.arquivo_cache.stem}_",
-            suffix=".tmp",
-        )
-        temp_path = Path(temp_path_str)
-        try:
-            os.close(fd)
-            temp_path.write_text(
-                json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
-            )
-            os.replace(temp_path, self.arquivo_cache)
-            self._sujo = False
-        except Exception:
-            if temp_path.exists():
-                temp_path.unlink(missing_ok=True)
-            raise
+Qual é o próximo ficheiro que pretende auditar?

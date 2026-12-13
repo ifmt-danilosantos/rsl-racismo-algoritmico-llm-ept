@@ -50,10 +50,10 @@ class _FormatadorConsole(logging.Formatter):
     """Formatador conciso para console com suporte opcional a cores ANSI."""
 
     _CORES: dict[int, str] = {
-        logging.DEBUG: "\033[36m",     # Ciano
-        logging.INFO: "\033[32m",      # Verde
-        logging.WARNING: "\033[33m",   # Amarelo
-        logging.ERROR: "\033[31m",     # Vermelho
+        logging.DEBUG: "\033[36m",       # Ciano
+        logging.INFO: "\033[32m",        # Verde
+        logging.WARNING: "\033[33m",     # Amarelo
+        logging.ERROR: "\033[31m",       # Vermelho
         logging.CRITICAL: "\033[1;31m",  # Vermelho negrito
     }
     _RESET: str = "\033[0m"
@@ -135,18 +135,26 @@ def inicializar_logging(
                 h.close()
             except Exception:
                 pass
+        _HANDLER_CONSOLE = None
+        _HANDLER_ARQUIVO = None
 
         lvl_console = _parse_nivel(
-            nivel_console or os.getenv("LOG_NIVEL_CONSOLE"), logging.INFO
+            nivel_console if nivel_console is not None else os.getenv("LOG_NIVEL_CONSOLE"),
+            logging.INFO,
         )
         lvl_arquivo = _parse_nivel(
-            nivel_arquivo or os.getenv("LOG_NIVEL_ARQUIVO"), logging.DEBUG
+            nivel_arquivo if nivel_arquivo is not None else os.getenv("LOG_NIVEL_ARQUIVO"),
+            logging.DEBUG,
         )
-        limite_bytes = max_bytes or int(
-            os.getenv("LOG_ARQUIVO_MAX_BYTES", str(5 * 1024 * 1024))
+        limite_bytes = (
+            max_bytes
+            if max_bytes is not None
+            else int(os.getenv("LOG_ARQUIVO_MAX_BYTES", str(5 * 1024 * 1024)))
         )
-        qtd_backups = backup_count or int(
-            os.getenv("LOG_ARQUIVO_BACKUPS", "3")
+        qtd_backups = (
+            backup_count
+            if backup_count is not None
+            else int(os.getenv("LOG_ARQUIVO_BACKUPS", "3"))
         )
 
         logger_raiz.setLevel(min(lvl_console, lvl_arquivo))
@@ -203,6 +211,7 @@ def inicializar_logging(
 def obter_logger(
     etapa: str,
     familia: str | None = None,
+    nivel_console: str | int | None = None,
 ) -> logging.Logger:
     """Retorna um logger filho configurado para uma etapa específica do pipeline.
 
@@ -215,11 +224,20 @@ def obter_logger(
     Args:
         etapa: Nome lógico do script ou componente (ex.: ``"verificar_links"``).
         familia: Prefixo opcional da família PRISMA (ex.: ``"01"`` -> ``rsl.01.verificar_links``).
+        nivel_console: Sobrescrita opcional do nível de saída no console para esta execução.
 
     Returns:
         ``logging.Logger`` pronto para uso imediato.
     """
-    inicializar_logging()
+    logger_raiz = inicializar_logging(nivel_console=nivel_console)
+    if nivel_console is not None:
+        with _LOCK_CONFIG:
+            lvl = _parse_nivel(nivel_console, logging.INFO)
+            if _HANDLER_CONSOLE is not None:
+                _HANDLER_CONSOLE.setLevel(lvl)
+            if logger_raiz.level == logging.NOTSET or lvl < logger_raiz.level:
+                logger_raiz.setLevel(lvl)
+
     etapa_limpa = etapa.strip().removesuffix(".py")
     if familia:
         nome_completo = f"{_LOGGER_RAIZ_NOME}.{familia.strip()}.{etapa_limpa}"
@@ -235,7 +253,7 @@ def configurar_modo_json(ativo: bool = True) -> None:
     intercaladas ao payload JSON final, preservando o registro completo
     em ``logs/pipeline.log``.
     """
-    inicializar_logging()
+    logger_raiz = inicializar_logging()
     with _LOCK_CONFIG:
         if _HANDLER_CONSOLE is not None:
             if ativo:
@@ -245,6 +263,8 @@ def configurar_modo_json(ativo: bool = True) -> None:
                     os.getenv("LOG_NIVEL_CONSOLE"), logging.INFO
                 )
                 _HANDLER_CONSOLE.setLevel(lvl)
+                if logger_raiz.level == logging.NOTSET or lvl < logger_raiz.level:
+                    logger_raiz.setLevel(lvl)
 
 
 def registrar_separador_etapa(

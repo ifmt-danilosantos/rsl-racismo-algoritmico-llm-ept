@@ -7,16 +7,20 @@ nas etapas de ingestão, enriquecimento e validação do pipeline da Revisão
 Sistemática da Literatura (protocolo PRISMA).
 """
 
+from __future__ import annotations
+
 import html
 import re
+from typing import Any
 
 PADRAO_MOJIBAKE: re.Pattern[str] = re.compile(r"(?:Ã[§£¡©ª­³´º¼]|â€[œ”™–—])")
 PADRAO_DOI_CRU: re.Pattern[str] = re.compile(
     r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)",
     flags=re.IGNORECASE,
 )
+PADRAO_CONTROLE_ASCII: re.Pattern[str] = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 SENTINELAS_NULAS: frozenset[str] = frozenset(
-    {"N/A", "NAN", "NONE", "NULL", "UNDEFINED"}
+    {"N/A", "NAN", "NONE", "NULL", "UNDEFINED", "<NA>", "NAT"}
 )
 
 
@@ -34,13 +38,21 @@ def reparar_mojibake(texto: str) -> str:
     return texto
 
 
-def limpar_texto_bibliografico(texto: str) -> str:
+def limpar_texto_bibliografico(texto: Any) -> str:
     """Sanitiza metadados textuais removendo HTML/JATS, *mojibake* e ruídos."""
-    if not texto or not isinstance(texto, str):
+    if texto is None:
         return ""
-    limpo = reparar_mojibake(texto)
+    # Proteção contra float('nan') / pd.NA sem depender de pandas
+    if isinstance(texto, float) and texto != texto:
+        return ""
+    bruto = str(texto)
+    if not bruto:
+        return ""
+
+    limpo = reparar_mojibake(bruto)
     limpo = html.unescape(limpo)
     limpo = re.sub(r"<[^>]+>", " ", limpo)
+    limpo = PADRAO_CONTROLE_ASCII.sub("", limpo)
     limpo = re.sub(r"[\r\n\t]+", " ", limpo)
     limpo = re.sub(r"\s+", " ", limpo).strip()
     if limpo.upper() in SENTINELAS_NULAS:
@@ -48,7 +60,7 @@ def limpar_texto_bibliografico(texto: str) -> str:
     return limpo
 
 
-def extrair_doi_puro(valor: str) -> str:
+def extrair_doi_puro(valor: Any) -> str:
     """Extrai o identificador DOI canônico em letras minúsculas."""
     limpo = limpar_texto_bibliografico(valor)
     if not limpo:
@@ -62,7 +74,7 @@ def extrair_doi_puro(valor: str) -> str:
     return doi_puro
 
 
-def normalizar_doi_ou_url(valor: str) -> str:
+def normalizar_doi_ou_url(valor: Any) -> str:
     """Canonicaliza DOIs para ``https://doi.org/...`` preservando URLs comuns."""
     limpo = limpar_texto_bibliografico(valor)
     if not limpo:
@@ -70,10 +82,12 @@ def normalizar_doi_ou_url(valor: str) -> str:
     doi_puro = extrair_doi_puro(limpo)
     if doi_puro:
         return f"https://doi.org/{doi_puro}"
+    if limpo.lower().startswith(("http://", "https://")):
+        return limpo.rstrip(".,;")
     return limpo
 
 
-def normalizar_ano(valor: str) -> str:
+def normalizar_ano(valor: Any) -> str:
     """Padroniza o ano de publicação no formato ``YYYY`` ou ``XXXX``."""
     limpo = limpar_texto_bibliografico(valor)
     if not limpo:

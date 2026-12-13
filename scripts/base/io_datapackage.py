@@ -50,6 +50,7 @@ def criar_snapshot_pre_escrita(
     destino: Path,
     pasta_historico: Path = PASTA_HISTORICO_DADOS,
     max_versoes: int = BACKUP_PRE_ESCRITA_MAX_VERSOES,
+    pasta_dados: Path = PASTA_DADOS,
 ) -> Path | None:
     """Cria uma cópia datada em ``dados/.historico/`` antes de sobrescrever ``destino``.
 
@@ -64,7 +65,7 @@ def criar_snapshot_pre_escrita(
         return None
 
     try:
-        esta_em_dados = destino.resolve().parent == PASTA_DADOS.resolve()
+        esta_em_dados = destino.resolve().parent == pasta_dados.resolve()
     except OSError:
         esta_em_dados = False
 
@@ -222,8 +223,14 @@ def resolver_recurso_datapackage(
     diretorio_raiz: Path | None = None,
 ) -> Path:
     """Resolve o caminho absoluto no sistema de arquivos para um recurso do ``datapackage.json``."""
-    recurso = obter_recurso_datapackage(nome_recurso, datapackage_path)
     raiz = diretorio_raiz or DIRETORIO_RAIZ
+    try:
+        recurso = obter_recurso_datapackage(nome_recurso, datapackage_path)
+    except FileNotFoundError:
+        if fallback is not None:
+            return fallback.resolve()
+        raise
+
     if recurso and recurso.get("path"):
         return (raiz / recurso["path"]).resolve()
     if fallback is not None:
@@ -282,7 +289,7 @@ def obter_restricoes_recurso(
 
 
 def normalizar_valor_por_enum(
-    valor: str,
+    valor: str | None,
     valores_permitidos: list[str] | tuple[str, ...],
     aliases: dict[str, str] | None = None,
 ) -> str:
@@ -292,6 +299,8 @@ def normalizar_valor_por_enum(
     consulta ``aliases`` opcionais (ex.: ``{"online": "API"}``). Se não houver
     correspondência, devolve o valor limpo para que ``validar_dados.py`` o sinalize.
     """
+    if valor is None or pd.isna(valor):
+        return ""
     texto = re.sub(r"\s+", " ", str(valor).strip())
     if not texto or not valores_permitidos:
         return texto

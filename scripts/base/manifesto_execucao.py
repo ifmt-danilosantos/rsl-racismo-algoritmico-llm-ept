@@ -124,6 +124,7 @@ class ManifestoExecucao:
         orquestrador: str,
         argumentos_cli: dict[str, Any] | None = None,
         caminho_manifesto: Path = ARQUIVO_MANIFESTO_PADRAO,
+        config_snapshot: dict[str, str] | None = None,
     ) -> None:
         self.execucao_id: str = str(uuid.uuid4())
         self.familia: str = familia
@@ -135,7 +136,9 @@ class ManifestoExecucao:
         self.inicio_utc: str = self._inicio_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
         # Snapshot inicial antes de qualquer mutação nos arquivos
-        self._snapshot_config: dict[str, str] = CONFIG.todas()
+        self._snapshot_config: dict[str, str] = (
+            dict(config_snapshot) if config_snapshot is not None else CONFIG.todas()
+        )
         self._ambiente: dict[str, Any] = coletar_ambiente_execucao()
         self._entradas: list[dict[str, Any]] = []
         self._saidas: list[dict[str, Any]] = []

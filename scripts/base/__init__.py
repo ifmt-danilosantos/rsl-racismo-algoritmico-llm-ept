@@ -44,6 +44,7 @@ from .constantes import (
     PASTA_LOGS,
     PASTA_PROTOCOLO,
     TIMEOUT_REQUISICAO_HTTP_SEGUNDOS,
+    ARQUIVO_DEDUP_LOG_PADRAO
 )
 from .io_datapackage import (
     obter_esquema_datapackage,
@@ -148,5 +149,6 @@ __all__: list[str] = [
     "registrar_separador_etapa",
     "obter_restricoes_recurso",
     "normalizar_valor_por_enum",
+    "ARQUIVO_DEDUP_LOG_PADRAO",
     
 ]

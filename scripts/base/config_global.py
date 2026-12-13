@@ -7,10 +7,12 @@ modificação de arquivo) e métodos de acesso tipados com fallback seguro.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import csv
+import os
 from pathlib import Path
 from threading import Lock
-from typing import ClassVar
+from typing import Any, ClassVar
 
 
 class ConfigGlobal:
@@ -26,10 +28,17 @@ class ConfigGlobal:
     _instancia: ClassVar[ConfigGlobal | None] = None
     _lock: ClassVar[Lock] = Lock()
 
-    def __init__(self, caminho_csv: Path) -> None:
+    def __init__(
+        self,
+        caminho_csv: Path,
+        *,
+        respeitar_env: bool = True,
+    ) -> None:
         self._caminho_csv: Path = caminho_csv
+        self._respeitar_env: bool = respeitar_env
         self._cache: dict[str, str] | None = None
         self._mtime_carregado: float | None = None
+        self._somente_memoria: bool = False
 
     @classmethod
     def obter_instancia(cls, caminho_csv: Path) -> ConfigGlobal:
@@ -42,9 +51,31 @@ class ConfigGlobal:
                 cls._instancia = cls(caminho_csv)
             return cls._instancia
 
+    @classmethod
+    def de_dicionario(
+        cls,
+        dados: Mapping[str, Any],
+        *,
+        respeitar_env: bool = False,
+    ) -> ConfigGlobal:
+        """Cria uma instância isolada em memória a partir de um dicionário (útil em testes)."""
+        inst = cls(Path(":memory:"), respeitar_env=respeitar_env)
+        inst._somente_memoria = True
+        inst._cache = {
+            str(k).strip(): str(v).strip()
+            for k, v in dados.items()
+            if str(k).strip()
+        }
+        return inst
+
     def _garantir_cache(self) -> dict[str, str]:
         """Carrega o CSV para o cache caso esteja vazio ou desatualizado."""
         with self._lock:
+            if self._somente_memoria:
+                if self._cache is None:
+                    self._cache = {}
+                return self._cache
+
             if not self._caminho_csv.exists():
                 if self._cache is None:
                     self._cache = {}
@@ -60,8 +91,8 @@ class ConfigGlobal:
             ) as f:
                 leitor = csv.DictReader(f)
                 for linha in leitor:
-                    chave = str(linha.get("cfg_key", "")).strip()
-                    valor = str(linha.get("cfg_value", "")).strip()
+                    chave = str(linha.get("cfg_key") or "").strip()
+                    valor = str(linha.get("cfg_value") or "").strip()
                     if chave:
                         dados[chave] = valor
 
@@ -72,18 +103,25 @@ class ConfigGlobal:
     def recarregar(self) -> None:
         """Invalida o cache em memória e força nova leitura do disco."""
         with self._lock:
-            self._cache = None
-            self._mtime_carregado = None
+            if not self._somente_memoria:
+                self._cache = None
+                self._mtime_carregado = None
         self._garantir_cache()
 
     def limpar_cache(self) -> None:
         """Esvazia o cache em memória (útil para isolamento em testes)."""
         with self._lock:
-            self._cache = None
-            self._mtime_carregado = None
+            if not self._somente_memoria:
+                self._cache = None
+                self._mtime_carregado = None
 
     def get_str(self, chave: str, padrao: str = "") -> str:
         """Obtém uma configuração textual ou retorna ``padrao`` se ausente."""
+        if self._respeitar_env:
+            env_val = os.getenv(chave)
+            if env_val is not None and env_val.strip() != "":
+                return env_val.strip()
+
         cache = self._garantir_cache()
         valor = cache.get(chave)
         return valor if valor not in (None, "") else padrao
@@ -133,7 +171,7 @@ class ConfigGlobal:
             item.strip() for item in bruto.split(separador) if item.strip()
         )
         return itens if itens else padrao
-        
+
     def get(self, chave: str, padrao: str = "") -> str:
         """Alias de ``get_str`` para compatibilidade com dicionários."""
         return self.get_str(chave, padrao)
