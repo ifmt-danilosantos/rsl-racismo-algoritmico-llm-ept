@@ -254,7 +254,10 @@ class ClienteHTTPResiliente:
                 retry_after = _interpretar_retry_after(
                     resposta.headers.get("Retry-After")
                 )
-                resposta.close()
+                try:
+                    resposta.close()
+                except Exception:
+                    pass
 
                 if retry_after is not None:
                     atraso = min(60.0, retry_after) + random.uniform(0.05, 0.35)

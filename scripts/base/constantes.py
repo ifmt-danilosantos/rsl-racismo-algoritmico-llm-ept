@@ -77,6 +77,28 @@ LIMIAR_SIMILARIDADE_TITULO_AUTOR: float = CONFIG.get_float(
 LIMIAR_SIMILARIDADE_TITULO_ESTRITO: float = CONFIG.get_float(
     "LIMIAR_SIMILARIDADE_TITULO_ESTRITO", 0.96
 )
+# Limiares padrão de qualidade e correspondência bibliográfica
+LIMIAR_SIMILARIDADE_ENRIQUECIMENTO: float = CONFIG.get_float(
+    "LIMIAR_SIMILARIDADE_ENRIQUECIMENTO", 0.80
+)
+LIMIAR_SIMILARIDADE_DEDUP_TITULO_AUTOR: float = CONFIG.get_float(
+    "LIMIAR_SIMILARIDADE_DEDUP_TITULO_AUTOR", 0.90
+)
+LIMIAR_SIMILARIDADE_DEDUP_ESTRITO: float = CONFIG.get_float(
+    "LIMIAR_SIMILARIDADE_DEDUP_ESTRITO", 0.96
+)
+LIMIAR_SIMILARIDADE_AUDITORIA: float = CONFIG.get_float(
+    "LIMIAR_SIMILARIDADE_AUDITORIA", 0.88
+)
+LIMIAR_COMPATIBILIDADE_RESUMO: float = CONFIG.get_float(
+    "LIMIAR_COMPATIBILIDADE_RESUMO", 0.25
+)
+EXTENSAO_MINIMA_RESUMO_VALIDO: int = CONFIG.get_int(
+    "EXTENSAO_MINIMA_RESUMO_VALIDO", 80
+)
+EXTENSAO_MINIMA_RESUMO_AUDITORIA: int = CONFIG.get_int(
+    "EXTENSAO_MINIMA_RESUMO_AUDITORIA", 100
+)
 DIFERENCA_MAXIMA_ANOS_DUPLICATA: int = CONFIG.get_int(
     "DIFERENCA_MAXIMA_ANOS_DUPLICATA", 1
 )
@@ -144,6 +166,7 @@ BACKUP_PRE_ESCRITA_ARQUIVOS: tuple[str, ...] = CONFIG.get_tuple(
 CACHE_NEGATIVO_TTL_DIAS: int = CONFIG.get_int(
     "CACHE_NEGATIVO_TTL_DIAS", 30
 )
+
 # Padrões regex e stopwords trilíngues para matching bibliográfico e detecção de idioma
 PADROES_MARCADORES_SERIADOS: tuple[str, ...] = (
     r"\b(?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+)\b",
@@ -151,25 +174,114 @@ PADROES_MARCADORES_SERIADOS: tuple[str, ...] = (
     r"\b(20\d{2})\b",
 )
 
-STOPWORDS_EN: frozenset[str] = frozenset(
-    {
-        "the", "and", "of", "to", "in", "for", "with", "on", "as", "by",
-        "at", "from", "an", "be", "is", "are", "was", "were", "that", "this",
-        "which", "or", "not", "can", "into", "between", "through", "using",
-        "based", "study", "analysis", "approach", "system", "systems",
-    }
+# Padrões de resumos genéricos (expedientes, coletâneas, dossiês, e-books)
+PADROES_RESUMOS_GENERICOS: tuple[str, ...] = (
+    r"biografia dos organizadores",
+    r"e-book .* re[uú]ne um conjunto",
+    r"esta colet[aâ]nea",
+    r"apresenta[cç][aã]o do dossi[eê]",
+    r"apresenta[cç][aã]o da revista",
+    r"conhe[cç]a o vol\.",
+    r"ficha catalogr[aá]fica",
+    r"diretrizes para autores",
+    r"expediente editorial",
+    r"table of contents",
+    r"editorial team",
 )
 
+# Stopwords trilíngues (PT, EN, ES) para comparação lexical e detecção de idioma
 STOPWORDS_PT_ES: frozenset[str] = frozenset(
     {
-        "de", "da", "do", "das", "dos", "em", "na", "no", "nas", "nos",
-        "para", "por", "com", "sem", "sob", "sobre", "entre", "ate", "como",
-        "que", "uma", "uns", "umas", "aos", "pelos", "pelas", "los", "las",
-        "del", "con", "sin", "sobre", "entre", "hacia", "desde", "para",
-        "analise", "estudo", "sistema", "sistemas", "abordagem", "educacao",
+        "a", "o", "as", "os", "um", "uma", "uns", "umas", "de", "do", "da",
+        "dos", "das", "em", "no", "na", "nos", "nas", "por", "pelo", "pela",
+        "pelos", "pelas", "para", "com", "sem", "sob", "sobre", "entre", "ate",
+        "apos", "desde", "que", "qual", "quais", "quem", "onde", "como",
+        "quando", "porque", "se", "mas", "ou", "e", "nem", "tambem", "nao",
+        "sim", "mais", "menos", "muito", "pouco", "todo", "toda", "todos",
+        "todas", "outro", "outra", "outros", "outras", "mesmo", "mesma",
+        "esse", "essa", "este", "esta", "isso", "isto", "aquilo", "seu",
+        "sua", "seus", "suas", "nosso", "nossa", "ser", "estar", "ter",
+        "haver", "fazer", "ir", "vir", "poder", "dever", "artigo", "estudo",
+        "pesquisa", "analise", "abordagem", "perspectiva", "reflexoes",
+        "contribuicoes", "olhar", "caso", "el", "la", "los", "las", "un",
+        "una", "unos", "unas", "del", "al", "lo", "le", "les", "su", "sus",
+        "mi", "mis", "tu", "tus", "nuestro", "nuestra", "y", "pero", "sino",
+        "aunque", "donde", "quien", "cual", "cuyos", "segun", "sin", "tras",
+        "durante", "mediante", "estudio", "analisis",
     }
 )
 
-STOPWORDS_TRILINGUES: frozenset[str] = STOPWORDS_EN | STOPWORDS_PT_ES
+STOPWORDS_EN: frozenset[str] = frozenset(
+    {
+        "the", "and", "of", "to", "in", "is", "you", "that", "it", "he",
+        "was", "for", "on", "are", "as", "with", "his", "they", "i", "at",
+        "be", "this", "have", "from", "or", "one", "had", "by", "word", "but",
+        "not", "what", "all", "were", "we", "when", "your", "can", "said",
+        "there", "use", "an", "each", "which", "she", "do", "how", "their",
+        "if", "will", "up", "other", "about", "out", "many", "then", "them",
+        "these", "so", "some", "her", "would", "make", "like", "him", "into",
+        "time", "has", "look", "two", "more", "write", "go", "see", "number",
+        "no", "way", "could", "people", "my", "than", "first", "been", "call",
+        "who", "its", "now", "find", "long", "down", "day", "did", "get",
+        "come", "made", "may", "part", "study", "analysis", "research",
+        "paper", "article",
+    }
+)
+
+STOPWORDS_TRILINGUES: frozenset[str] = STOPWORDS_PT_ES | STOPWORDS_EN
 
 ARQUIVO_DEDUP_LOG_PADRAO: Path = PASTA_LOGS / "01_deduplicacao_log.csv"
+
+
+# Sentinelas de ausência de dados e veículos genéricos
+_SENTINELAS_NULAS: frozenset[str] = frozenset(
+    {
+        "",
+        "-",
+        "--",
+        "n/a",
+        "na",
+        "nan",
+        "none",
+        "null",
+        "nil",
+        "sem resumo",
+        "sem titulo",
+        "sem título",
+        "nao informado",
+        "não informado",
+        "nao disponivel",
+        "não disponível",
+        "unknown",
+    }
+)
+
+_VEICULOS_GENERICOS: frozenset[str] = frozenset(
+    {
+        "google scholar",
+        "scielo",
+        "capes",
+        "periodicos capes",
+        "periódicos capes",
+        "bdtd",
+        "oasisbr",
+        "nao informado",
+        "não informado",
+        "n/a",
+        "-",
+    }
+)
+
+SENTINELAS_NULAS: list[str, ...] = CONFIG.get_list(
+    "SENTINELAS_NULAS", _SENTINELAS_NULAS
+)
+
+VEICULOS_GENERICOS: list[str, ...] = CONFIG.get_list(
+    "VEICULOS_GENERICOS", _VEICULOS_GENERICOS
+)
+
+VEICULOS_INSUFICIENTES: frozenset[str] = (
+    VEICULOS_GENERICOS
+    | SENTINELAS_NULAS
+    | frozenset({"não informado", "nao informado"})
+)

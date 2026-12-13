@@ -50,7 +50,10 @@ def criar_snapshot_pre_escrita(
     destino: Path,
     pasta_historico: Path = PASTA_HISTORICO_DADOS,
     max_versoes: int = BACKUP_PRE_ESCRITA_MAX_VERSOES,
-    pasta_dados: Path = PASTA_DADOS,
+    pasta_dados: Path | None = None,
+    *,
+    ativo: bool | None = None,
+    arquivos_permitidos: set[str] | frozenset[str] | None = None,
 ) -> Path | None:
     """Cria uma cópia datada em ``dados/.historico/`` antes de sobrescrever ``destino``.
 
@@ -58,18 +61,26 @@ def criar_snapshot_pre_escrita(
     recentes para o arquivo alvo e ignora a criação caso o último snapshot já
     possua conteúdo idêntico (mesmo SHA-256).
     """
-    if not BACKUP_PRE_ESCRITA_ATIVO or max_versoes <= 0:
+    habilitado = BACKUP_PRE_ESCRITA_ATIVO if ativo is None else ativo
+    if not habilitado or max_versoes <= 0:
         return None
 
     if not destino.exists() or not destino.is_file():
         return None
 
+    base_dados = pasta_dados if pasta_dados is not None else PASTA_DADOS
     try:
-        esta_em_dados = destino.resolve().parent == pasta_dados.resolve()
+        esta_em_dados = destino.resolve().parent == base_dados.resolve()
     except OSError:
         esta_em_dados = False
 
-    if not esta_em_dados or destino.name not in BACKUP_PRE_ESCRITA_ARQUIVOS:
+    permitidos = (
+        BACKUP_PRE_ESCRITA_ARQUIVOS
+        if arquivos_permitidos is None
+        else arquivos_permitidos
+    )
+
+    if not esta_em_dados or destino.name not in permitidos:
         return None
 
     pasta_historico.mkdir(parents=True, exist_ok=True)

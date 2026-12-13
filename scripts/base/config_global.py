@@ -171,6 +171,21 @@ class ConfigGlobal:
             item.strip() for item in bruto.split(separador) if item.strip()
         )
         return itens if itens else padrao
+        
+    def get_list(
+        self,
+        chave: str,
+        padrao: tuple[str, ...],
+        separador: str = "|",
+    ) -> tuple[str, ...]:
+        """Obtém uma sequência mutável de strings separadas por ``separador``."""
+        bruto = self.get_str(chave, "")
+        if not bruto:
+            return padrao
+        itens = list(
+            item.strip() for item in bruto.split(separador) if item.strip()
+        )
+        return itens if itens else padrao
 
     def get(self, chave: str, padrao: str = "") -> str:
         """Alias de ``get_str`` para compatibilidade com dicionários."""

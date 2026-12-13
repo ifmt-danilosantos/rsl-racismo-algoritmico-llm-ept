@@ -217,6 +217,3 @@ class CacheNegativo:
         conteudo_json = json.dumps(payload, ensure_ascii=False, indent=2)
         salvar_texto_atomico(conteudo_json + "\n", self.arquivo_cache)
         self._sujo = False
-```[cite: 10]
-
-Qual é o próximo ficheiro que pretende auditar?
