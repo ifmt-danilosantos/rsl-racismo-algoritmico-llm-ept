@@ -6,6 +6,11 @@ todas as tabelas CSV do pipeline da Revisão Sistemática da Literatura
 (protocolo PRISMA), alinhando cada arquivo aos esquemas declarados em
 ``datapackage.json`` (padrão Frictionless Data).
 
+Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
+ResultadoEtapa``), emitindo métricas estruturadas, alertas não-bloqueantes
+(código 2), erros bloqueantes (código 1) e suporte completo a execução
+simulada (``--dry-run``) e saída JSON (``--json``).
+
 As operações aplicadas sobre cada tabela incluem:
     1. Leitura resiliente com detecção automática de separador e tentativa
        sequencial de codificações (``UTF-8``, ``UTF-8-SIG``, ``Latin-1`` e
@@ -15,25 +20,28 @@ As operações aplicadas sobre cada tabela incluem:
        eliminação de linhas inteiramente vazias.
     3. Alinhamento da ordem e presença de colunas conforme o esquema de
        cada recurso definido em ``datapackage.json``.
-    4. Padronização de chaves primárias/estrangeiras (``REFXXX``, ``CIXX``,
-       ``CEXX``), anos (``YYYY`` ou ``XXXX``), DOIs/URLs, origem de dados,
-       status de triagem e indicadores binários (``Sim``/``Não``).
+    4. Padronização de chaves primárias/estrangeiras (``REFXXX``, ``CFGXXX``,
+       ``CIXX``, ``CEXX``), anos (``YYYY`` ou ``XXXX``), DOIs/URLs, origem de
+       dados, status de triagem e indicadores binários (``Sim``/``Não``).
     5. Gravação atômica em disco em ``UTF-8`` com separador vírgula e
        geração de relatório de auditoria em ``logs/relatorio_normalizacao.md``.
 
 Entradas:
     - ``datapackage.json`` (opcional): Definição de esquemas e ordem de
       colunas esperada para os recursos CSV.
-    - ``dados/00_criterios_inclusao_exclusao.csv`` até
-      ``dados/04_corpus_final_extracao.csv``: Tabelas CSV do pipeline.
+    - ``dados/00_config_global.csv`` até ``dados/04_corpus_final_extracao.csv``:
+      Tabelas CSV do pipeline.
 
 Saídas:
-    - Arquivos CSV normalizados sobrescritos atomicamente em ``dados/``.
-    - ``logs/relatorio_normalizacao.md``: Resumo técnico da execução.
+    - Arquivos CSV normalizados sobrescritos atomicamente em ``dados/``
+      (omitido em ``--dry-run``).
+    - ``logs/relatorio_normalizacao.md``: Resumo técnico da execução
+      (omitido em ``--dry-run``).
 """
 
 from __future__ import annotations
 
+import argparse
 from datetime import datetime, timezone
 from pathlib import Path
 import re
@@ -44,19 +52,32 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from base import (
+    CONFIG,
     PASTA_DADOS,
     PASTA_LOGS,
+    CodigoRetorno,
+    ConfigGlobal,
+    ResultadoEtapa,
+    executar_cli_etapa,
     limpar_texto_bibliografico,
     normalizar_ano,
     normalizar_doi_ou_url,
     obter_esquema_datapackage,
+    resolver_recurso_datapackage,
     salvar_csv_atomico,
     salvar_texto_atomico,
 )
 
+ARQUIVO_LOG: Path = PASTA_LOGS / "relatorio_normalizacao.md"
+
+ANO_MINIMO_PADRAO: int = 2000
+ANO_MAXIMO_PADRAO: int = 2026
+
 ARQUIVOS_CSV: tuple[str, ...] = (
     "00_config_global.csv",
     "00_criterios_inclusao_exclusao.csv",
+    "00_base_busca.csv",
+    "00_string_busca.csv",
     "01_identificacao_bruta.csv",
     "01_identificacao_unica.csv",
     "01_identificacao_bruta_enriquecido.csv",
@@ -104,10 +125,12 @@ ARQUIVOS_FAMILIA_01: frozenset[str] = frozenset(
 )
 
 
-def carregar_schemas_datapackage() -> dict[str, list[str]]:
+def carregar_schemas_datapackage(
+    arquivos: tuple[str, ...] = ARQUIVOS_CSV,
+) -> dict[str, list[str]]:
     """Obtém a ordem esperada das colunas para cada CSV via ``datapackage.json``."""
     schemas: dict[str, list[str]] = {}
-    for nome_arq in ARQUIVOS_CSV:
+    for nome_arq in arquivos:
         nome_recurso = Path(nome_arq).stem
         campos = obter_esquema_datapackage(nome_recurso)
         if campos:
@@ -236,24 +259,47 @@ def padronizar_sim_nao(valor: str) -> str:
     return valor.strip()
 
 
-def _aplicar_regras_familia(nome_arquivo: str, df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+def _aplicar_regras_familia(
+    nome_arquivo: str, df: pd.DataFrame
+) -> tuple[pd.DataFrame, int]:
     """Aplica transformações e domínios específicos de cada família (00 a 04)."""
     dois_corrigidos = 0
-    
+
     if nome_arquivo == "00_criterios_inclusao_exclusao.csv":
         if "tipo" in df.columns:
             df["tipo"] = df["tipo"].apply(padronizar_tipo_criterio)
         if "codigo_criterio" in df.columns:
-            df = df.sort_values(by="codigo_criterio", kind="mergesort").reset_index(drop=True)
-            
+            df = df.sort_values(
+                by="codigo_criterio", kind="mergesort"
+            ).reset_index(drop=True)
+
     elif nome_arquivo == "00_config_global.csv":
         if "id_cfg" in df.columns:
             df["id_cfg"] = df["id_cfg"].apply(padronizar_id_cfg)
         if "cfg_key" in df.columns:
             df["cfg_key"] = df["cfg_key"].str.strip().str.upper()
         if "id_cfg" in df.columns:
-            df = df.sort_values(by="id_cfg", kind="mergesort").reset_index(drop=True)
-    
+            df = df.sort_values(by="id_cfg", kind="mergesort").reset_index(
+                drop=True
+            )
+
+    elif nome_arquivo == "00_base_busca.csv":
+        for col_bin in ("acesso_restrito", "ativa"):
+            if col_bin in df.columns:
+                df[col_bin] = df[col_bin].apply(padronizar_sim_nao)
+        if "base_busca" in df.columns:
+            df = df.sort_values(by="base_busca", kind="mergesort").reset_index(
+                drop=True
+            )
+
+    elif nome_arquivo == "00_string_busca.csv":
+        if "ativa" in df.columns:
+            df["ativa"] = df["ativa"].apply(padronizar_sim_nao)
+        if "string_busca" in df.columns:
+            df = df.sort_values(
+                by="string_busca", kind="mergesort"
+            ).reset_index(drop=True)
+
     elif nome_arquivo in ARQUIVOS_FAMILIA_01:
         if "doi_ou_url" in df.columns:
             dois_antes = df["doi_ou_url"].copy()
@@ -292,24 +338,65 @@ def _aplicar_regras_familia(nome_arquivo: str, df: pd.DataFrame) -> tuple[pd.Dat
     return df, dois_corrigidos
 
 
+def _detectar_anos_fora_janela(
+    df: pd.DataFrame, ano_minimo: int, ano_maximo: int
+) -> list[str]:
+    """Identifica registros cujo ``ano`` está fora do intervalo permitido."""
+    if "ano" not in df.columns:
+        return []
+    fora: list[str] = []
+    for idx, row in df.iterrows():
+        ano_str = str(row["ano"]).strip()
+        if ano_str.isdigit() and len(ano_str) == 4:
+            ano_int = int(ano_str)
+            if not (ano_minimo <= ano_int <= ano_maximo):
+                id_ref = str(row.get("id_ref", f"linha_{int(idx) + 2}")).strip()
+                fora.append(f"{id_ref}({ano_int})")
+    return fora
+
+
 def normalizar_arquivo(
-    nome_arquivo: str, schemas_dp: dict[str, list[str]]
+    nome_arquivo: str,
+    schemas_dp: dict[str, list[str]],
+    *,
+    ano_minimo: int = ANO_MINIMO_PADRAO,
+    ano_maximo: int = ANO_MAXIMO_PADRAO,
+    dry_run: bool = False,
+    criar_backup: bool = True,
 ) -> dict[str, Any]:
     """Executa o pipeline completo de normalização sobre um arquivo CSV."""
-    caminho = PASTA_DADOS / nome_arquivo
+    caminho = resolver_recurso_datapackage(
+        Path(nome_arquivo).stem, PASTA_DADOS / nome_arquivo
+    )
     if not caminho.exists():
-        print(f"[AVISO] Arquivo não encontrado: {caminho}")
         return {
             "arquivo": f"dados/{nome_arquivo}",
+            "caminho": caminho,
+            "presente": False,
             "status": "⚠️ Ausente",
             "encoding_origem": "—",
-            "registros": "—",
+            "registros": 0,
             "linhas_vazias_removidas": 0,
             "dois_corrigidos": 0,
+            "anos_fora_janela": [],
+            "erro": None,
         }
 
-    print(f"Processando: {nome_arquivo}...")
-    df, enc_origem = ler_csv_robusto(caminho)
+    try:
+        df, enc_origem = ler_csv_robusto(caminho)
+    except Exception as exc:
+        return {
+            "arquivo": f"dados/{nome_arquivo}",
+            "caminho": caminho,
+            "presente": True,
+            "status": "❌ Erro de leitura",
+            "encoding_origem": "—",
+            "registros": 0,
+            "linhas_vazias_removidas": 0,
+            "dois_corrigidos": 0,
+            "anos_fora_janela": [],
+            "erro": f"Falha ao ler `{nome_arquivo}`: {exc}",
+        }
 
     # 1. Limpa os nomes das colunas
     df.columns = [limpar_texto_bibliografico(col) for col in df.columns]
@@ -356,56 +443,204 @@ def normalizar_arquivo(
             drop=True
         )
 
+    anos_fora = _detectar_anos_fora_janela(df, ano_minimo, ano_maximo)
+
     # 9. Salva estritamente em UTF-8 com separador vírgula e escrita atômica
-    salvar_csv_atomico(df, caminho)
-    print(
-        f"  -> OK! {len(df)} registros normalizados (encoding origem: {enc_origem})."
-    )
+    if not dry_run:
+        salvar_csv_atomico(df, caminho, criar_backup=criar_backup)
 
     return {
         "arquivo": f"dados/{nome_arquivo}",
-        "status": "✅ Normalizado",
+        "caminho": caminho,
+        "presente": True,
+        "status": "🔍 Simulado (dry-run)" if dry_run else "✅ Normalizado",
         "encoding_origem": enc_origem,
         "registros": len(df),
         "linhas_vazias_removidas": linhas_vazias_removidas,
         "dois_corrigidos": dois_corrigidos,
+        "anos_fora_janela": anos_fora,
+        "erro": None,
     }
 
 
-def gerar_log_normalizacao(resultados: list[dict[str, Any]]) -> None:
+def gerar_log_normalizacao(
+    resultados: list[dict[str, Any]],
+    caminho_log: Path = ARQUIVO_LOG,
+) -> None:
     """Gera o relatório técnico de normalização em ``logs/relatorio_normalizacao.md``."""
-    caminho_log = PASTA_LOGS / "relatorio_normalizacao.md"
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
     linhas = [
         "# Relatório de Normalização dos Arquivos CSV (Arquitetura 00–04)",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
-        "- **Padrão de Saída:** `UTF-8` | Separador `,` | Chaves `REFXXX` e `CIXX`/`CEXX`",
+        "- **Padrão de Saída:** `UTF-8` | Separador `,` | Chaves `REFXXX`, `CFGXXX` e `CIXX`/`CEXX`",
         "",
         "| Arquivo | Status | Encoding Origem | Registros | Linhas Vazias Removidas | DOIs Padronizados |",
         "| :--- | :---: | :---: | :---: | :---: | :---: |",
     ]
 
     for r in resultados:
+        registros_str = str(r["registros"]) if r["presente"] else "—"
         linhas.append(
             f"| `{r['arquivo']}` | {r['status']} | `{r['encoding_origem']}` | "
-            f"{r['registros']} | {r['linhas_vazias_removidas']} | {r['dois_corrigidos']} |"
+            f"{registros_str} | {r['linhas_vazias_removidas']} | {r['dois_corrigidos']} |"
         )
 
     salvar_texto_atomico("\n".join(linhas) + "\n", caminho_log)
-    print(f"[LOG] Relatório salvo em '{caminho_log}'.")
+
+
+def _selecionar_arquivos_por_familia(familia: str) -> tuple[str, ...]:
+    """Filtra o catálogo de CSVs pelo prefixo numérico da família (ou ``all``)."""
+    if familia == "all":
+        return ARQUIVOS_CSV
+    return tuple(arq for arq in ARQUIVOS_CSV if arq.startswith(f"{familia}_"))
+
+
+def executar(
+    config: ConfigGlobal = CONFIG,
+    dry_run: bool = False,
+    *,
+    familia: str = "all",
+    criar_backup: bool = True,
+) -> ResultadoEtapa:
+    """Executa a normalização estrutural dos CSVs seguindo ``EtapaPipeline``."""
+    resultado = ResultadoEtapa(
+        etapa="normalizar_csv",
+        familia=familia,
+        dry_run=dry_run,
+    )
+
+    ano_minimo = config.get_int("ANO_MINIMO_VALIDO", ANO_MINIMO_PADRAO)
+    ano_maximo = config.get_int("ANO_MAXIMO_VALIDO", ANO_MAXIMO_PADRAO)
+
+    arquivos_alvo = _selecionar_arquivos_por_familia(familia)
+    schemas_dp = carregar_schemas_datapackage(arquivos_alvo)
+
+    resultados: list[dict[str, Any]] = []
+    arquivos_processados = 0
+    arquivos_ausentes = 0
+    total_registros = 0
+    total_linhas_vazias = 0
+    total_dois_corrigidos = 0
+    encodings_legados = 0
+
+    for arquivo in arquivos_alvo:
+        res_arq = normalizar_arquivo(
+            arquivo,
+            schemas_dp,
+            ano_minimo=ano_minimo,
+            ano_maximo=ano_maximo,
+            dry_run=dry_run,
+            criar_backup=criar_backup,
+        )
+        resultados.append(res_arq)
+
+        if res_arq["erro"]:
+            resultado.registrar_erro(res_arq["erro"])
+            continue
+
+        if not res_arq["presente"]:
+            arquivos_ausentes += 1
+            resultado.registrar_alerta(
+                f"Arquivo opcional/pendente não encontrado: `{res_arq['arquivo']}`."
+            )
+            continue
+
+        arquivos_processados += 1
+        total_registros += int(res_arq["registros"])
+        total_linhas_vazias += int(res_arq["linhas_vazias_removidas"])
+        total_dois_corrigidos += int(res_arq["dois_corrigidos"])
+
+        if str(res_arq["encoding_origem"]).lower() not in {"utf-8", "—"}:
+            encodings_legados += 1
+            resultado.registrar_alerta(
+                f"`{res_arq['arquivo']}` estava codificado em `{res_arq['encoding_origem']}` e foi convertido para UTF-8."
+            )
+
+        anos_fora = res_arq["anos_fora_janela"]
+        if anos_fora:
+            resultado.registrar_alerta(
+                f"`{res_arq['arquivo']}` contém {len(anos_fora)} registro(s) com `ano` fora da janela {ano_minimo}–{ano_maximo}: {anos_fora[:10]}"
+            )
+
+        if not dry_run:
+            resultado.registrar_artefato(res_arq["caminho"])
+
+    if not dry_run:
+        gerar_log_normalizacao(resultados, ARQUIVO_LOG)
+        resultado.registrar_artefato(ARQUIVO_LOG)
+
+    resultado.registrar_metrica("arquivos_alvo", len(arquivos_alvo))
+    resultado.registrar_metrica("arquivos_normalizados", arquivos_processados)
+    resultado.registrar_metrica("arquivos_ausentes", arquivos_ausentes)
+    resultado.registrar_metrica("registros_normalizados", total_registros)
+    resultado.registrar_metrica("linhas_vazias_removidas", total_linhas_vazias)
+    resultado.registrar_metrica("dois_padronizados", total_dois_corrigidos)
+    resultado.registrar_metrica("encodings_legados_convertidos", encodings_legados)
+
+    if resultado.erros:
+        resultado.mensagem = (
+            f"Normalização concluída com {len(resultado.erros)} erro(s) de leitura "
+            f"({arquivos_processados}/{len(arquivos_alvo)} arquivos processados)."
+        )
+    elif resultado.avisos:
+        resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
+        modo = "Simulação (dry-run)" if dry_run else "Normalização"
+        resultado.mensagem = (
+            f"{modo} concluída com alertas: {arquivos_processados} arquivo(s) "
+            f"({total_registros} registros, {total_dois_corrigidos} DOIs padronizados)."
+        )
+    else:
+        modo = "Simulação (dry-run)" if dry_run else "Normalização"
+        resultado.mensagem = (
+            f"{modo} concluída com sucesso: {arquivos_processados} arquivo(s) "
+            f"({total_registros} registros, {total_dois_corrigidos} DOIs padronizados)."
+        )
+
+    return resultado
 
 
 def main() -> None:
-    """Orquestra a normalização de todos os arquivos CSV e gera o log final."""
-    print("=== Iniciando normalização dos arquivos CSV ===")
-    schemas_dp = carregar_schemas_datapackage()
-    resultados = [
-        normalizar_arquivo(arquivo, schemas_dp) for arquivo in ARQUIVOS_CSV
-    ]
-    gerar_log_normalizacao(resultados)
-    print("=== Normalização concluída com sucesso! ===")
+    """Ponto de entrada CLI seguindo o contrato padrão do pipeline."""
+    parser = argparse.ArgumentParser(
+        description="Padroniza e higieniza os arquivos CSV da arquitetura 00–04 da RSL."
+    )
+    parser.add_argument(
+        "--familia",
+        choices=["00", "01", "02", "03", "04", "all"],
+        default="all",
+        help="Filtra a normalização para uma família específica ou todas (padrão: all).",
+    )
+    parser.add_argument(
+        "--sem-backup",
+        action="store_true",
+        help="Não gera cópias de segurança (.bak) antes de sobrescrever os CSVs.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Executa toda a higienização em memória sem modificar CSVs ou gravar logs.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emite o resultado estruturado da etapa em formato JSON.",
+    )
+    args = parser.parse_args()
+
+    executar_cli_etapa(
+        lambda config, dry_run: executar(
+            config=config,
+            dry_run=dry_run,
+            familia=args.familia,
+            criar_backup=not args.sem_backup,
+        ),
+        etapa="normalizar_csv",
+        familia=args.familia,
+        dry_run=args.dry_run,
+        emitir_json=args.json,
+    )
 
 
 if __name__ == "__main__":

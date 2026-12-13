@@ -43,6 +43,7 @@ for file in \
     scripts/base/cache_negativo.py \
     scripts/base/config_global.py \
     scripts/base/manifesto_execucao.py \
-    scripts/base/http_client.py; do
+    scripts/base/http_client.py \
+    scripts/base/etapa_protocolo.py; do
     python -m py_compile "$file"
 done

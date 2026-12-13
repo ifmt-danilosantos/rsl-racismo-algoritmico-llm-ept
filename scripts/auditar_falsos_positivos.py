@@ -6,6 +6,11 @@ PRISMA da Revisão Sistemática da Literatura, identificando falsos positivos
 em que o resumo extraído por APIs ou scraping pertence a outro documento
 (como apresentações de coletâneas, expedientes editoriais ou homônimos).
 
+Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
+ResultadoEtapa``), emitindo métricas estruturadas, alertas não-bloqueantes
+(código 2), erros bloqueantes (código 1) e suporte completo a execução
+simulada (``--dry-run``) e saída JSON (``--json``).
+
 As verificações realizadas incluem:
     1. Detecção de padrões textuais genéricos (dossiês, anais, expedientes).
     2. Validação de extensão mínima do resumo recuperado (>= 100 caracteres).
@@ -21,12 +26,13 @@ Entradas:
     - ``protocolo/blacklist_enriquecimento.json``
 
 Saídas:
-    - ``logs/relatorio_falsos_positivos.md``
+    - ``logs/relatorio_falsos_positivos.md`` (omitido em ``--dry-run``)
 """
 
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -40,8 +46,13 @@ from base import (
     ARQUIVO_BLACKLIST_ENRIQUECIMENTO,
     ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO,
     ARQUIVO_TRIAGEM_DECISAO_PADRAO,
+    CONFIG,
     DIRETORIO_RAIZ,
     PASTA_LOGS,
+    CodigoRetorno,
+    ConfigGlobal,
+    ResultadoEtapa,
+    executar_cli_etapa,
     limpar_texto_bibliografico,
     remover_acentos,
     resolver_recurso_datapackage,
@@ -110,20 +121,31 @@ PADROES_GENERICOS: tuple[str, ...] = (
 )
 
 
+@dataclass(frozen=True)
+class ParametrosAuditoriaFP:
+    """Parâmetros governáveis para auditoria de falsos positivos."""
+
+    limiar_compatibilidade: float = LIMIAR_COMPATIBILIDADE_PADRAO
+    min_chars_resumo: int = 100
+
+    @classmethod
+    def a_partir_config(
+        cls, config: ConfigGlobal, limiar_override: float | None = None
+    ) -> ParametrosAuditoriaFP:
+        """Carrega parâmetros de ``ConfigGlobal`` com opcional sobrescrita CLI."""
+        limiar_cfg = config.get_float(
+            "FP_LIMIAR_COMPATIBILIDADE", LIMIAR_COMPATIBILIDADE_PADRAO
+        )
+        return cls(
+            limiar_compatibilidade=(
+                limiar_override if limiar_override is not None else limiar_cfg
+            ),
+            min_chars_resumo=config.get_int("FP_MIN_CHARS_RESUMO", 100),
+        )
+
+
 def resolver_caminhos(entrada_cli: str | None = None) -> tuple[Path, Path]:
-    """Resolve caminhos dos CSVs de identificação completa e triagem.
-
-    Consulta ``datapackage.json`` para localizar dinamicamente os recursos
-    ``01_identificacao_completa`` e ``02_triagem_decisao``, aplicando os
-    caminhos padrão como fallback e respeitando eventuais sobrescritas via CLI.
-
-    Args:
-        entrada_cli: Caminho opcional informado pelo usuário na linha de
-            comando para substituir o CSV de identificação completa.
-
-    Returns:
-        Tupla ``(arq_entrada, arq_triagem)`` com os objetos ``Path`` resolvidos.
-    """
+    """Resolve caminhos dos CSVs de identificação completa e triagem."""
     arq_entrada = resolver_recurso_datapackage(
         "01_identificacao_completa", ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO
     )
@@ -139,15 +161,7 @@ def resolver_caminhos(entrada_cli: str | None = None) -> tuple[Path, Path]:
 
 
 def carregar_blacklist() -> dict[str, str]:
-    """Carrega os identificadores já bloqueados na blacklist de enriquecimento.
-
-    Suporta tanto o formato atual de dicionário (``id_ref -> justificativa``)
-    quanto listas legadas de IDs.
-
-    Returns:
-        Dicionário mapeando cada ``id_ref`` bloqueado ao motivo registrado, ou
-        dicionário vazio caso o arquivo não exista ou esteja inválido.
-    """
+    """Carrega os identificadores já bloqueados na blacklist de enriquecimento."""
     if not ARQUIVO_BLACKLIST_ENRIQUECIMENTO.exists():
         return {}
     try:
@@ -163,19 +177,13 @@ def carregar_blacklist() -> dict[str, str]:
 
 
 def carregar_mapa_triagem(arq_triagem: Path) -> dict[str, str]:
-    """Mapeia ``id_ref`` para ``status_triagem`` a partir da base de triagem.
-
-    Args:
-        arq_triagem: Caminho para o arquivo ``02_triagem_decisao.csv``.
-
-    Returns:
-        Dicionário ``{id_ref: status_triagem}`` com chaves e valores sem
-        espaços excedentes.
-    """
+    """Mapeia ``id_ref`` para ``status_triagem`` a partir da base de triagem."""
     if not arq_triagem.exists():
         return {}
     try:
-        df_tri = pd.read_csv(arq_triagem, dtype=str).fillna("")
+        df_tri = pd.read_csv(
+            arq_triagem, sep=",", encoding="utf-8", dtype=str
+        ).fillna("")
         if "id_ref" in df_tri.columns and "status_triagem" in df_tri.columns:
             return dict(
                 zip(
@@ -189,14 +197,7 @@ def carregar_mapa_triagem(arq_triagem: Path) -> dict[str, str]:
 
 
 def normalizar(texto: str | None) -> str:
-    """Normaliza texto para comparação lexical sem acentos ou pontuação.
-
-    Args:
-        texto: Texto bruto a ser higienizado.
-
-    Returns:
-        String em minúsculas contendo apenas letras ASCII, dígitos e espaços.
-    """
+    """Normaliza texto para comparação lexical sem acentos ou pontuação."""
     if not texto or pd.isna(texto):
         return ""
     sem_acento = remover_acentos(str(texto).lower())
@@ -204,19 +205,7 @@ def normalizar(texto: str | None) -> str:
 
 
 def detectar_idioma_predominante(texto: str) -> str:
-    """Identifica o idioma predominante do texto por contagem de stopwords.
-
-    Utiliza heurística leve para distinguir textos em inglês (``"en"``) de
-    textos em português ou espanhol (``"pt_es"``), auxiliando na sinalização
-    de obras bilíngues (ex.: título em português e resumo em inglês).
-
-    Args:
-        texto: Trecho textual (título ou resumo) a ser classificado.
-
-    Returns:
-        Um dos rótulos: ``"en"``, ``"pt_es"``, ``"indefinido"`` ou
-        ``"desconhecido"``.
-    """
+    """Identifica o idioma predominante do texto por contagem de stopwords."""
     tokens = normalizar(texto).split()
     if not tokens:
         return "desconhecido"
@@ -230,17 +219,7 @@ def detectar_idioma_predominante(texto: str) -> str:
 
 
 def extrair_radicais(texto: str) -> set[str]:
-    """Extrai radicais lexicais significativos truncados aos 5 primeiros caracteres.
-
-    Descarta stopwords trilíngues e tokens curtos (< 3 caracteres), preservando
-    números inteiros (como anos e leis) sem truncamento.
-
-    Args:
-        texto: Texto de origem para extração de vocabulário.
-
-    Returns:
-        Conjunto de radicais normalizados representativos do texto.
-    """
+    """Extrai radicais lexicais significativos truncados aos 5 primeiros caracteres."""
     limpo = normalizar(texto)
     radicais: set[str] = set()
     for token in limpo.split():
@@ -257,27 +236,9 @@ def avaliar_compatibilidade(
     titulo: str,
     resumo: str,
     limiar: float = LIMIAR_COMPATIBILIDADE_PADRAO,
+    min_chars_resumo: int = 100,
 ) -> tuple[float, list[str], str]:
-    """Avalia a coerência temática e lexical entre título e resumo recuperado.
-
-    Aplica regras sequenciais para detectar metadados espúrios:
-        1. Rejeita resumos com expressões típicas de expedientes ou dossiês.
-        2. Sinaliza resumos excessivamente curtos (< 100 caracteres).
-        3. Calcula a razão de radicais do título presentes no resumo.
-        4. Verifica divergência de idioma entre título e resumo quando o
-           índice fica abaixo do ``limiar``.
-
-    Args:
-        titulo: Título original da referência bibliográfica.
-        resumo: Resumo recuperado para a referência.
-        limiar: Proporção mínima (``0.0`` a ``1.0``) de radicais do título
-            esperados no resumo.
-
-    Returns:
-        Tupla ``(score, termos_ausentes, alerta_especifico)`` contendo o índice
-        de compatibilidade, a lista de palavras do título ausentes no resumo e
-        uma mensagem diagnóstica (vazia quando aprovado).
-    """
+    """Avalia a coerência temática e lexical entre título e resumo recuperado."""
     resumo_limpo = limpar_texto_bibliografico(resumo)
     if not resumo_limpo:
         return 1.0, [], ""
@@ -291,8 +252,12 @@ def avaliar_compatibilidade(
                 "Resumo genérico de coletânea/dossiê/e-book/expediente",
             )
 
-    if len(resumo_limpo) < 100:
-        return 0.10, [], "Resumo excessivamente curto (< 100 caracteres)"
+    if len(resumo_limpo) < min_chars_resumo:
+        return (
+            0.10,
+            [],
+            f"Resumo excessivamente curto (< {min_chars_resumo} caracteres)",
+        )
 
     radicais_titulo = extrair_radicais(titulo)
     radicais_resumo = extrair_radicais(resumo_limpo)
@@ -330,15 +295,7 @@ def avaliar_compatibilidade(
 
 
 def limpar_md(texto: str, limite: int = 160) -> str:
-    """Sanitiza e trunca texto para exibição segura em células de tabela Markdown.
-
-    Args:
-        texto: Conteúdo textual bruto.
-        limite: Número máximo de caracteres antes de acrescentar reticências.
-
-    Returns:
-        Texto higienizado, sem quebras de linha e com pipes escapados.
-    """
+    """Sanitiza e trunca texto para exibição segura em células de tabela Markdown."""
     limpo = re.sub(
         r"\s+", " ", limpar_texto_bibliografico(texto).replace("|", "\\|")
     ).strip()
@@ -350,29 +307,20 @@ def auditar_registros(
     mapa_triagem: dict[str, str],
     blacklist_atual: dict[str, str],
     limiar: float = LIMIAR_COMPATIBILIDADE_PADRAO,
+    min_chars_resumo: int = 100,
 ) -> tuple[int, list[dict[str, object]], list[dict[str, object]]]:
-    """Avalia todos os registros com resumo e classifica candidatos suspeitos.
-
-    Args:
-        df: DataFrame com a base bibliográfica enriquecida.
-        mapa_triagem: Mapeamento ``id_ref -> status_triagem``.
-        blacklist_atual: Registros já incluídos na blacklist.
-        limiar: Limiar mínimo de compatibilidade lexical.
-
-    Returns:
-        Tupla ``(total_com_resumo, suspeitos, novos_suspeitos)``.
-    """
+    """Avalia todos os registros com resumo e classifica candidatos suspeitos."""
     suspeitos: list[dict[str, object]] = []
     total_com_resumo = 0
 
     for _, row in df.iterrows():
-        id_ref = row.get("id_ref", "").strip()
+        id_ref = str(row.get("id_ref", "")).strip()
         titulo = limpar_texto_bibliografico(row.get("titulo", ""))
         resumo = limpar_texto_bibliografico(row.get("resumo", ""))
-        link = row.get("doi_ou_url", "").strip()
+        link = str(row.get("doi_ou_url", "")).strip()
         status = (
             mapa_triagem.get(id_ref)
-            or row.get("status_triagem", "").strip()
+            or str(row.get("status_triagem", "")).strip()
             or "Pendente"
         )
 
@@ -381,7 +329,10 @@ def auditar_registros(
 
         total_com_resumo += 1
         score, ausentes, alerta = avaliar_compatibilidade(
-            titulo, resumo, limiar=limiar
+            titulo,
+            resumo,
+            limiar=limiar,
+            min_chars_resumo=min_chars_resumo,
         )
 
         if score < limiar or alerta:
@@ -505,8 +456,107 @@ def renderizar_relatorio_markdown(
     return "\n".join(linhas) + "\n"
 
 
+def executar(
+    config: ConfigGlobal = CONFIG,
+    dry_run: bool = False,
+    *,
+    entrada: str | None = None,
+    limiar: float | None = None,
+) -> ResultadoEtapa:
+    """Executa a auditoria de falsos positivos seguindo ``EtapaPipeline``."""
+    resultado = ResultadoEtapa(
+        etapa="auditar_falsos_positivos",
+        familia="01",
+        dry_run=dry_run,
+    )
+
+    params = ParametrosAuditoriaFP.a_partir_config(config, limiar)
+    arq_entrada, arq_triagem = resolver_caminhos(entrada)
+
+    if not arq_entrada.exists():
+        resultado.registrar_erro(
+            f"Base de identificação completa não encontrada: `{arq_entrada}`."
+        )
+        resultado.mensagem = (
+            "Auditoria de falsos positivos abortada: arquivo de origem ausente."
+        )
+        return resultado
+
+    try:
+        df = pd.read_csv(
+            arq_entrada, sep=",", encoding="utf-8", dtype=str
+        ).fillna("")
+    except Exception as exc:
+        resultado.registrar_erro(
+            f"Falha ao ler `{arq_entrada.name}`: {exc}"
+        )
+        resultado.mensagem = (
+            "Auditoria de falsos positivos abortada por erro de leitura na base."
+        )
+        return resultado
+
+    mapa_triagem = carregar_mapa_triagem(arq_triagem)
+    blacklist_atual = carregar_blacklist()
+
+    total_com_resumo, suspeitos, novos_suspeitos = auditar_registros(
+        df=df,
+        mapa_triagem=mapa_triagem,
+        blacklist_atual=blacklist_atual,
+        limiar=params.limiar_compatibilidade,
+        min_chars_resumo=params.min_chars_resumo,
+    )
+
+    if not dry_run:
+        conteudo_md = renderizar_relatorio_markdown(
+            total_obras=len(df),
+            total_com_resumo=total_com_resumo,
+            suspeitos=suspeitos,
+            novos_suspeitos=novos_suspeitos,
+            arq_entrada=arq_entrada,
+            arq_triagem=arq_triagem,
+            limiar=params.limiar_compatibilidade,
+        )
+        salvar_texto_atomico(conteudo_md, ARQUIVO_RELATORIO)
+        resultado.registrar_artefato(ARQUIVO_RELATORIO)
+
+    aprovados_suspeitos = sum(
+        1 for item in suspeitos if item.get("status") == "Aprovado"
+    )
+    bilingues_sinalizados = sum(
+        1 for item in suspeitos if bool(item.get("bilingue"))
+    )
+
+    resultado.registrar_metrica("obras_totais", len(df))
+    resultado.registrar_metrica("obras_com_resumo", total_com_resumo)
+    resultado.registrar_metrica("registros_sinalizados", len(suspeitos))
+    resultado.registrar_metrica(
+        "novos_candidatos_blacklist", len(novos_suspeitos)
+    )
+    resultado.registrar_metrica(
+        "aprovados_sinalizados", aprovados_suspeitos
+    )
+    resultado.registrar_metrica(
+        "possiveis_bilingues", bilingues_sinalizados
+    )
+
+    if novos_suspeitos or aprovados_suspeitos > 0:
+        resultado.registrar_alerta(
+            f"{len(novos_suspeitos)} novo(s) candidato(s) crítico(s) para blacklist e "
+            f"{aprovados_suspeitos} obra(s) aprovada(s) com resumo suspeito "
+            "(veja `logs/relatorio_falsos_positivos.md`)."
+        )
+        resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
+
+    modo = "Simulação (dry-run)" if dry_run else "Auditoria de falsos positivos"
+    resultado.mensagem = (
+        f"{modo} concluída ({arq_entrada.name}): {len(suspeitos)} sinalizado(s) "
+        f"em {total_com_resumo} obra(s) com resumo ({len(novos_suspeitos)} recomendado(s) para blacklist)."
+    )
+    return resultado
+
+
 def main() -> None:
-    """Executa a auditoria de falsos positivos via CLI e gera o relatório."""
+    """Ponto de entrada CLI seguindo o contrato padrão do pipeline."""
     parser = argparse.ArgumentParser(
         description=(
             "Audita incompatibilidades entre título e resumo recuperado "
@@ -525,45 +575,36 @@ def main() -> None:
     parser.add_argument(
         "--limiar",
         type=float,
-        default=LIMIAR_COMPATIBILIDADE_PADRAO,
+        default=None,
         help=(
             "Limiar mínimo de sobreposição lexical entre título e resumo "
-            "(padrão: 0.25)."
+            "(padrão: FP_LIMIAR_COMPATIBILIDADE ou 0.25)."
         ),
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Executa a auditoria em memória sem gravar logs/relatorio_falsos_positivos.md.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emite o resultado estruturado da auditoria em formato JSON.",
     )
     args = parser.parse_args()
 
-    arq_entrada, arq_triagem = resolver_caminhos(args.entrada)
-    if not arq_entrada.exists():
-        raise FileNotFoundError(f"Arquivo não encontrado: {arq_entrada}")
-
-    df = pd.read_csv(arq_entrada, dtype=str).fillna("")
-    mapa_triagem = carregar_mapa_triagem(arq_triagem)
-    blacklist_atual = carregar_blacklist()
-
-    total_com_resumo, suspeitos, novos_suspeitos = auditar_registros(
-        df=df,
-        mapa_triagem=mapa_triagem,
-        blacklist_atual=blacklist_atual,
-        limiar=args.limiar,
+    executar_cli_etapa(
+        lambda config, dry_run: executar(
+            config=config,
+            dry_run=dry_run,
+            entrada=args.entrada,
+            limiar=args.limiar,
+        ),
+        etapa="auditar_falsos_positivos",
+        familia="01",
+        dry_run=args.dry_run,
+        emitir_json=args.json,
     )
-
-    conteudo_md = renderizar_relatorio_markdown(
-        total_obras=len(df),
-        total_com_resumo=total_com_resumo,
-        suspeitos=suspeitos,
-        novos_suspeitos=novos_suspeitos,
-        arq_entrada=arq_entrada,
-        arq_triagem=arq_triagem,
-        limiar=args.limiar,
-    )
-    salvar_texto_atomico(conteudo_md, ARQUIVO_RELATORIO)
-
-    print(
-        f"Auditoria concluída! {len(suspeitos)} sinalizados "
-        f"({len(novos_suspeitos)} recomendados para blacklist)."
-    )
-    print(f"[LOG] Relatório salvo em: {ARQUIVO_RELATORIO}")
 
 
 if __name__ == "__main__":

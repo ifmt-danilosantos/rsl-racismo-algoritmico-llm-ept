@@ -6,6 +6,11 @@ Literatura (protocolo PRISMA), preenchendo lacunas em ``veiculo_publicacao``,
 ``doi_ou_url`` e ``ano`` por meio de consultas em cascata a bases acadêmicas
 abertas, aplicando validação cruzada rigorosa para evitar colisões.
 
+Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
+ResultadoEtapa``), emitindo métricas estruturadas, alertas não-bloqueantes
+(código 2), erros bloqueantes (código 1) e suporte completo a execução
+simulada (``--dry-run``) e saída JSON (``--json``).
+
 A ordem de resolução de metadados aplicada a cada registro incompleto é:
     1. Consulta direta por DOI na API Crossref (quando já existe DOI válido).
     2. Busca por título, sobrenome e ano na API OpenAlex.
@@ -30,10 +35,10 @@ Entradas:
     - ``protocolo/blacklist_enriquecimento.json``
 
 Saídas:
-    - ``dados/01_identificacao_bruta_enriquecido.csv``
-    - ``logs/relatorio_enriquecimento.md``
+    - ``dados/01_identificacao_bruta_enriquecido.csv`` (omitido em ``--dry-run``)
+    - ``logs/relatorio_enriquecimento.md`` (omitido em ``--dry-run``)
 
-Variáveis de Ambiente:
+Variáveis de Ambiente / ``00_config_global.csv``:
     EMAIL_CONTATO (str, opcional): E-mail enviado no ``User-Agent`` e no
         parâmetro ``mailto`` para acesso ao *polite pool* da OpenAlex/Crossref.
     CORE_API_KEY (str, opcional): Token Bearer para consultas na API v3 do
@@ -43,6 +48,7 @@ Variáveis de Ambiente:
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 import json
@@ -64,10 +70,15 @@ from base import (
     ARQUIVO_TRIAGEM_DECISAO_PADRAO,
     BATCH_SALVAMENTO_ENRIQUECIMENTO,
     COLUNAS_IDENTIFICACAO_ENRIQUECIDA,
+    CONFIG,
     DIRETORIO_RAIZ,
     PASTA_LOGS,
     CacheNegativo,
     ClienteHTTPResiliente,
+    CodigoRetorno,
+    ConfigGlobal,
+    ResultadoEtapa,
+    executar_cli_etapa,
     extrair_doi_puro,
     extrair_sobrenomes,
     gerar_assinatura_registro,
@@ -83,10 +94,39 @@ from base import (
 
 ARQUIVO_LOG: Path = PASTA_LOGS / "relatorio_enriquecimento.md"
 
-EMAIL_CONTATO: str = os.getenv("EMAIL_CONTATO", "").strip()
-CORE_API_KEY: str = os.getenv("CORE_API_KEY", "").strip()
-
 LIMIAR_SIMILARIDADE: float = 0.80
+
+
+@dataclass(frozen=True)
+class ParametrosEnriquecimento:
+    """Parâmetros governáveis das consultas em cascata e validação bibliográfica."""
+
+    limiar_similaridade: float = LIMIAR_SIMILARIDADE
+    limiar_sem_autor: float = 0.92
+    tolerancia_anos: int = 1
+    timeout_http: int = 8
+    max_resultados_api: int = 5
+    email_contato: str = ""
+    core_api_key: str = ""
+
+    @classmethod
+    def a_partir_config(cls, config: ConfigGlobal) -> ParametrosEnriquecimento:
+        """Carrega parâmetros de ``ConfigGlobal`` e variáveis de ambiente."""
+        email_env = os.getenv("EMAIL_CONTATO", "").strip()
+        core_env = os.getenv("CORE_API_KEY", "").strip()
+        return cls(
+            limiar_similaridade=config.get_float(
+                "ENRIQUECER_LIMIAR_SIMILARIDADE", LIMIAR_SIMILARIDADE
+            ),
+            limiar_sem_autor=config.get_float(
+                "ENRIQUECER_LIMIAR_SEM_AUTOR", 0.92
+            ),
+            tolerancia_anos=config.get_int("ENRIQUECER_TOLERANCIA_ANOS", 1),
+            timeout_http=config.get_int("ENRIQUECER_TIMEOUT_HTTP", 8),
+            max_resultados_api=config.get_int("ENRIQUECER_MAX_RESULTADOS", 5),
+            email_contato=config.get("EMAIL_CONTATO", email_env).strip(),
+            core_api_key=config.get("CORE_API_KEY", core_env).strip(),
+        )
 
 
 def _eh_valor_valido(val: str | None) -> bool:
@@ -146,9 +186,9 @@ def extrair_marcadores_seriados(titulo: str) -> set[str]:
     """Detecta indicadores de partes, volumes, edições ou anos no título."""
     t = _norm_basico(titulo)
     padroes = (
-        r" (?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+) ",
-        r" ([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao) ",
-        r" (20\d{2}) ",
+        r"\b(?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+)\b",
+        r"\b([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao)\b",
+        r"\b(20\d{2})\b",
     )
     marcadores: set[str] = set()
     for padrao in padroes:
@@ -253,6 +293,8 @@ def validar_match_bibliografico(
     autores_local: str = "",
     autores_api: list[str] | str = "",
     limiar_base: float = LIMIAR_SIMILARIDADE,
+    limiar_sem_autor: float = 0.92,
+    tolerancia_anos: int = 1,
 ) -> bool:
     """Valida se a obra retornada pela API corresponde ao registro local."""
     if not titulo_api:
@@ -266,7 +308,7 @@ def validar_match_bibliografico(
     ano_loc_str = re.sub(r"\D", "", str(ano_local or ""))
     ano_api_str = re.sub(r"\D", "", str(ano_api or ""))
     if len(ano_loc_str) == 4 and len(ano_api_str) == 4:
-        if abs(int(ano_loc_str) - int(ano_api_str)) > 1:
+        if abs(int(ano_loc_str) - int(ano_api_str)) > tolerancia_anos:
             return False
 
     sobrenomes_loc = extrair_sobrenomes(autores_local)
@@ -281,18 +323,20 @@ def validar_match_bibliografico(
             return False
         limiar_efetivo = limiar_base
     else:
-        limiar_efetivo = max(limiar_base, 0.92)
+        limiar_efetivo = max(limiar_base, limiar_sem_autor)
 
     return sim_titulo >= limiar_efetivo
 
 
 def consultar_por_doi(
-    http: ClienteHTTPResiliente, doi: str
+    http: ClienteHTTPResiliente,
+    doi: str,
+    params_cfg: ParametrosEnriquecimento = ParametrosEnriquecimento(),
 ) -> dict[str, object] | None:
     """Recupera metadados oficiais diretamente pelo DOI na API Crossref."""
     url = f"https://api.crossref.org/works/{doi}"
     try:
-        dados = http.get_json(url, timeout=8)
+        dados = http.get_json(url, timeout=params_cfg.timeout_http)
         if not dados:
             return None
         item = dados.get("message", {})
@@ -321,6 +365,7 @@ def consultar_openalex(
     sobrenome_autor: str = "",
     ano_local: str = "",
     autores_local: str = "",
+    params_cfg: ParametrosEnriquecimento = ParametrosEnriquecimento(),
 ) -> dict[str, object] | None:
     """Consulta metadados bibliográficos na API OpenAlex em múltiplas etapas."""
     url = "https://api.openalex.org/works"
@@ -334,12 +379,17 @@ def consultar_openalex(
         queries.append((titulo_curto, "OpenAlex (título curto)"))
 
     for query, label_fonte in queries:
-        params: dict[str, str | int] = {"search": query, "per-page": 5}
-        if EMAIL_CONTATO:
-            params["mailto"] = EMAIL_CONTATO
+        params: dict[str, str | int] = {
+            "search": query,
+            "per-page": params_cfg.max_resultados_api,
+        }
+        if params_cfg.email_contato:
+            params["mailto"] = params_cfg.email_contato
 
         try:
-            dados = http.get_json(url, params=params, timeout=8)
+            dados = http.get_json(
+                url, params=params, timeout=params_cfg.timeout_http
+            )
             if not dados:
                 continue
             resultados = dados.get("results", [])
@@ -365,6 +415,9 @@ def consultar_openalex(
                         ano_api=ano_api,
                         autores_local=autores_local,
                         autores_api=autores_api,
+                        limiar_base=params_cfg.limiar_similaridade,
+                        limiar_sem_autor=params_cfg.limiar_sem_autor,
+                        tolerancia_anos=params_cfg.tolerancia_anos,
                     )
                     and sim > maior_sim
                 ):
@@ -397,6 +450,7 @@ def consultar_crossref(
     sobrenome_autor: str = "",
     ano_local: str = "",
     autores_local: str = "",
+    params_cfg: ParametrosEnriquecimento = ParametrosEnriquecimento(),
 ) -> dict[str, object] | None:
     """Consulta metadados bibliográficos na API Crossref por título e autor."""
     url = "https://api.crossref.org/works"
@@ -410,14 +464,19 @@ def consultar_crossref(
         tentativas.append((titulo_curto, "", "Crossref (título curto)"))
 
     for q_titulo, q_autor, label_fonte in tentativas:
-        params: dict[str, str | int] = {"query.title": q_titulo, "rows": 5}
-        if EMAIL_CONTATO:
-            params["mailto"] = EMAIL_CONTATO
+        params: dict[str, str | int] = {
+            "query.title": q_titulo,
+            "rows": params_cfg.max_resultados_api,
+        }
+        if params_cfg.email_contato:
+            params["mailto"] = params_cfg.email_contato
         if q_autor:
             params["query.author"] = q_autor
 
         try:
-            dados = http.get_json(url, params=params, timeout=8)
+            dados = http.get_json(
+                url, params=params, timeout=params_cfg.timeout_http
+            )
             if not dados:
                 continue
             itens = dados.get("message", {}).get("items", [])
@@ -451,6 +510,9 @@ def consultar_crossref(
                         ano_api=ano_api,
                         autores_local=autores_local,
                         autores_api=autores_api,
+                        limiar_base=params_cfg.limiar_similaridade,
+                        limiar_sem_autor=params_cfg.limiar_sem_autor,
+                        tolerancia_anos=params_cfg.tolerancia_anos,
                     )
                     and sim > maior_sim
                 ):
@@ -480,16 +542,19 @@ def consultar_semantic_scholar(
     titulo: str,
     ano_local: str = "",
     autores_local: str = "",
+    params_cfg: ParametrosEnriquecimento = ParametrosEnriquecimento(),
 ) -> dict[str, object] | None:
     """Consulta a API pública do Semantic Scholar para anais e PDFs abertos."""
     url = "https://api.semanticscholar.org/graph/v1/paper/search"
     params: dict[str, str | int] = {
         "query": titulo,
-        "limit": 5,
+        "limit": params_cfg.max_resultados_api,
         "fields": "title,year,venue,authors,externalIds,url,openAccessPdf",
     }
     try:
-        dados = http.get_json(url, params=params, timeout=8)
+        dados = http.get_json(
+            url, params=params, timeout=params_cfg.timeout_http
+        )
         if not dados:
             return None
 
@@ -516,6 +581,9 @@ def consultar_semantic_scholar(
                     ano_api=ano_api,
                     autores_local=autores_local,
                     autores_api=autores_api,
+                    limiar_base=params_cfg.limiar_similaridade,
+                    limiar_sem_autor=params_cfg.limiar_sem_autor,
+                    tolerancia_anos=params_cfg.tolerancia_anos,
                 )
                 and sim > maior_sim
             ):
@@ -550,13 +618,14 @@ def consultar_core(
     sobrenome_autor: str = "",
     ano_local: str = "",
     autores_local: str = "",
+    params_cfg: ParametrosEnriquecimento = ParametrosEnriquecimento(),
 ) -> dict[str, object] | None:
     """Consulta a API v3 do CORE para repositórios institucionais e teses."""
-    if not CORE_API_KEY:
+    if not params_cfg.core_api_key:
         return None
 
     url = "https://api.core.ac.uk/v3/search/works"
-    headers_core = {"Authorization": f"Bearer {CORE_API_KEY}"}
+    headers_core = {"Authorization": f"Bearer {params_cfg.core_api_key}"}
 
     queries: list[tuple[str, str]] = []
     if sobrenome_autor:
@@ -566,10 +635,16 @@ def consultar_core(
     queries.append((f'title:"{titulo}"', "CORE (sem autor)"))
 
     for q_str, label_fonte in queries:
-        params: dict[str, str | int] = {"q": q_str, "limit": 5}
+        params: dict[str, str | int] = {
+            "q": q_str,
+            "limit": params_cfg.max_resultados_api,
+        }
         try:
             dados = http.get_json(
-                url, params=params, headers=headers_core, timeout=8
+                url,
+                params=params,
+                headers=headers_core,
+                timeout=params_cfg.timeout_http,
             )
             if not dados:
                 continue
@@ -596,6 +671,9 @@ def consultar_core(
                         ano_api=ano_api,
                         autores_local=autores_local,
                         autores_api=autores_api,
+                        limiar_base=params_cfg.limiar_similaridade,
+                        limiar_sem_autor=params_cfg.limiar_sem_autor,
+                        tolerancia_anos=params_cfg.tolerancia_anos,
                     )
                     and sim > maior_sim
                 ):
@@ -683,6 +761,7 @@ def consultar_apis_cascata(
     precisa_veiculo: bool,
     precisa_link: bool,
     precisa_ano: bool,
+    params_cfg: ParametrosEnriquecimento = ParametrosEnriquecimento(),
 ) -> tuple[dict[str, object] | None, list[str]]:
     """Executa consultas em cascata nas APIs acadêmicas até preencher lacunas."""
     match: dict[str, object] | None = None
@@ -700,7 +779,9 @@ def consultar_apis_cascata(
     doi_existente = extrair_doi_puro(link_atual)
     if doi_existente:
         apis_consultadas.append("Crossref (DOI)")
-        match = mesclar_match(match, consultar_por_doi(http, doi_existente))
+        match = mesclar_match(
+            match, consultar_por_doi(http, doi_existente, params_cfg)
+        )
 
     if falta_algo(match):
         apis_consultadas.append("OpenAlex")
@@ -712,6 +793,7 @@ def consultar_apis_cascata(
                 sobrenome,
                 ano_local=ano_atual,
                 autores_local=autores,
+                params_cfg=params_cfg,
             ),
         )
 
@@ -725,6 +807,7 @@ def consultar_apis_cascata(
                 sobrenome,
                 ano_local=ano_atual,
                 autores_local=autores,
+                params_cfg=params_cfg,
             ),
         )
 
@@ -737,10 +820,11 @@ def consultar_apis_cascata(
                 titulo,
                 ano_local=ano_atual,
                 autores_local=autores,
+                params_cfg=params_cfg,
             ),
         )
 
-    if CORE_API_KEY and falta_algo(match):
+    if params_cfg.core_api_key and falta_algo(match):
         apis_consultadas.append("CORE")
         match = mesclar_match(
             match,
@@ -750,6 +834,7 @@ def consultar_apis_cascata(
                 sobrenome,
                 ano_local=ano_atual,
                 autores_local=autores,
+                params_cfg=params_cfg,
             ),
         )
 
@@ -821,6 +906,8 @@ def gerar_relatorio_enriquecimento(
     ignorados_cache: int,
     alteracoes: list[dict[str, str]],
     nao_encontrados: list[dict[str, str]],
+    limiar_similaridade: float = LIMIAR_SIMILARIDADE,
+    caminho_log: Path = ARQUIVO_LOG,
 ) -> None:
     """Grava o relatório estruturado de enriquecimento em Markdown."""
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -830,7 +917,7 @@ def gerar_relatorio_enriquecimento(
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
         f"- **Base de entrada:** `dados/{nome_entrada}`",
-        f"- **Limiar de similaridade:** `{LIMIAR_SIMILARIDADE * 100:.0f}%`",
+        f"- **Limiar de similaridade:** `{limiar_similaridade * 100:.0f}%`",
         f"- **Registros incompletos consultados:** `{total_consultados}`",
         f"- **Registros pulados (Cache Negativo):** `{ignorados_cache}`",
         f"- **Registros enriquecidos nesta execução:** `{len(alteracoes)}`",
@@ -880,58 +967,69 @@ def gerar_relatorio_enriquecimento(
             "Todos os registros consultados foram resolvidos automaticamente."
         )
 
-    salvar_texto_atomico("\n".join(linhas_log) + "\n", ARQUIVO_LOG)
+    salvar_texto_atomico("\n".join(linhas_log) + "\n", caminho_log)
 
 
-def main() -> None:
-    """Orquestra o enriquecimento de metadados via APIs e gera relatório."""
-    parser = argparse.ArgumentParser(
-        description="Enriquece metadados bibliográficos via APIs."
+def executar(
+    config: ConfigGlobal = CONFIG,
+    dry_run: bool = False,
+    *,
+    entrada: str | None = None,
+    forcar_reconsulta: bool = False,
+    criar_backup: bool = True,
+) -> ResultadoEtapa:
+    """Executa o enriquecimento de metadados via APIs seguindo ``EtapaPipeline``."""
+    resultado = ResultadoEtapa(
+        etapa="enriquecer_metadados",
+        familia="01",
+        dry_run=dry_run,
     )
-    parser.add_argument(
-        "--entrada",
-        type=str,
-        default=None,
-        help=(
-            "Caminho alternativo para o CSV de entrada "
-            "(padrão: 01_identificacao_unica.csv se existir)."
-        ),
-    )
-    parser.add_argument(
-        "--forcar-reconsulta",
-        action="store_true",
-        help="Ignora o cache negativo e reconsulta todos os registros incompletos.",
-    )
-    args = parser.parse_args()
 
-    cache_neg = CacheNegativo(
-        etapa="enriquecer_metadados", ativo=not args.forcar_reconsulta
-    )
+    params_cfg = ParametrosEnriquecimento.a_partir_config(config)
     arq_entrada, arq_saida, arq_triagem, colunas_saida = (
-        carregar_config_execucao(args.entrada)
+        carregar_config_execucao(entrada)
     )
 
     if not arq_entrada.exists():
-        raise FileNotFoundError(f"Arquivo não encontrado: {arq_entrada}")
+        resultado.registrar_erro(
+            f"Base de entrada para enriquecimento não encontrada: `{arq_entrada}`."
+        )
+        resultado.mensagem = (
+            "Enriquecimento abortado: arquivo de identificação ausente."
+        )
+        return resultado
 
-    print(f"Base de entrada selecionada: {arq_entrada.name}")
-    df_out = carregar_base_enriquecimento(arq_entrada, arq_saida, colunas_saida)
+    try:
+        df_out = carregar_base_enriquecimento(
+            arq_entrada, arq_saida, colunas_saida
+        )
+    except Exception as exc:
+        resultado.registrar_erro(
+            f"Falha ao carregar `{arq_entrada.name}`: {exc}"
+        )
+        resultado.mensagem = (
+            "Enriquecimento abortado por erro de leitura na base de entrada."
+        )
+        return resultado
+
+    cache_neg = CacheNegativo(
+        etapa="enriquecer_metadados", ativo=not forcar_reconsulta
+    )
     mapa_triagem = carregar_mapa_triagem(arq_triagem)
     http = ClienteHTTPResiliente.obter_instancia()
+    blacklist = carregar_blacklist()
+
     alteracoes: list[dict[str, str]] = []
     nao_encontrados: list[dict[str, str]] = []
     total_consultados = 0
     ignorados_cache = 0
-    blacklist = carregar_blacklist()
+    ignorados_blacklist = 0
 
     try:
-        print(
-            "Iniciando auditoria via DOI, OpenAlex, Crossref, "
-            "Semantic Scholar e CORE..."
-        )
         for idx, row in df_out.iterrows():
             if (
-                total_consultados > 0
+                not dry_run
+                and total_consultados > 0
                 and total_consultados % BATCH_SALVAMENTO_ENRIQUECIMENTO == 0
             ):
                 salvar_csv_atomico(
@@ -942,7 +1040,7 @@ def main() -> None:
             id_ref = row["id_ref"]
 
             if id_ref in blacklist:
-                print(f"[{id_ref}] Ignorado (Blacklist): {blacklist[id_ref]}")
+                ignorados_blacklist += 1
                 continue
 
             titulo = str(row["titulo"]).strip()
@@ -990,7 +1088,6 @@ def main() -> None:
                 continue
 
             total_consultados += 1
-            print(f"[{id_ref}] Buscando: {titulo[:65]}...")
 
             match, apis_consultadas = consultar_apis_cascata(
                 http=http,
@@ -1002,6 +1099,7 @@ def main() -> None:
                 precisa_veiculo=precisa_veiculo,
                 precisa_link=precisa_link,
                 precisa_ano=precisa_ano,
+                params_cfg=params_cfg,
             )
 
             enriquecido = False
@@ -1041,16 +1139,15 @@ def main() -> None:
                             "detalhes": " ; ".join(campos_atualizados),
                         }
                     )
-                    print(
-                        f"   -> Atualizado ({match['fonte_api']}): {campos_atualizados}"
-                    )
 
             if enriquecido:
-                cache_neg.limpar_registro(id_ref)
+                if not dry_run:
+                    cache_neg.limpar_registro(id_ref)
             else:
-                cache_neg.registrar_falha(
-                    id_ref, assinatura, motivo="sem_novos_metadados"
-                )
+                if not dry_run:
+                    cache_neg.registrar_falha(
+                        id_ref, assinatura, motivo="sem_novos_metadados"
+                    )
                 query_scholar = quote_plus(f'"{titulo}" {sobrenome}'.strip())
                 url_scholar = (
                     f"https://scholar.google.com/scholar?q={query_scholar}"
@@ -1066,23 +1163,96 @@ def main() -> None:
                     }
                 )
     finally:
-        cache_neg.salvar()
+        if not dry_run:
+            cache_neg.salvar()
 
-    salvar_csv_atomico(df_out[colunas_saida], arq_saida, criar_backup=True)
-    print(f"Base enriquecida sincronizada em: {arq_saida}")
+    if not dry_run:
+        salvar_csv_atomico(
+            df_out[colunas_saida], arq_saida, criar_backup=criar_backup
+        )
+        gerar_relatorio_enriquecimento(
+            nome_entrada=arq_entrada.name,
+            total_consultados=total_consultados,
+            ignorados_cache=ignorados_cache,
+            alteracoes=alteracoes,
+            nao_encontrados=nao_encontrados,
+            limiar_similaridade=params_cfg.limiar_similaridade,
+            caminho_log=ARQUIVO_LOG,
+        )
+        resultado.registrar_artefato(arq_saida)
+        resultado.registrar_artefato(ARQUIVO_LOG)
 
-    gerar_relatorio_enriquecimento(
-        nome_entrada=arq_entrada.name,
-        total_consultados=total_consultados,
-        ignorados_cache=ignorados_cache,
-        alteracoes=alteracoes,
-        nao_encontrados=nao_encontrados,
+    resultado.registrar_metrica("registros_totais", len(df_out))
+    resultado.registrar_metrica("registros_consultados", total_consultados)
+    resultado.registrar_metrica("registros_enriquecidos", len(alteracoes))
+    resultado.registrar_metrica("registros_pendentes_manual", len(nao_encontrados))
+    resultado.registrar_metrica("ignorados_cache_negativo", ignorados_cache)
+    resultado.registrar_metrica("ignorados_blacklist", ignorados_blacklist)
+
+    if nao_encontrados:
+        resultado.registrar_alerta(
+            f"{len(nao_encontrados)} registro(s) permanecem com metadados incompletos "
+            "para revisão manual (veja `logs/relatorio_enriquecimento.md`)."
+        )
+        resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
+
+    modo = "Simulação (dry-run)" if dry_run else "Enriquecimento"
+    resultado.mensagem = (
+        f"{modo} concluído: {len(alteracoes)}/{total_consultados} registros enriquecidos "
+        f"({ignorados_cache} pulados via cache negativo; {len(nao_encontrados)} pendentes)."
     )
+    return resultado
 
-    print(
-        f"Concluído! {len(alteracoes)}/{total_consultados} registros enriquecidos."
+
+def main() -> None:
+    """Ponto de entrada CLI seguindo o contrato padrão do pipeline."""
+    parser = argparse.ArgumentParser(
+        description="Enriquece metadados bibliográficos via APIs."
     )
-    print(f"[LOG] Relatório salvo em: {ARQUIVO_LOG}")
+    parser.add_argument(
+        "--entrada",
+        type=str,
+        default=None,
+        help=(
+            "Caminho alternativo para o CSV de entrada "
+            "(padrão: 01_identificacao_unica.csv se existir)."
+        ),
+    )
+    parser.add_argument(
+        "--forcar-reconsulta",
+        action="store_true",
+        help="Ignora o cache negativo e reconsulta todos os registros incompletos.",
+    )
+    parser.add_argument(
+        "--sem-backup",
+        action="store_true",
+        help="Não gera cópias de segurança (.bak) antes de sobrescrever o CSV.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Executa as consultas em memória sem gravar CSV, cache ou relatório.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emite o resultado estruturado da etapa em formato JSON.",
+    )
+    args = parser.parse_args()
+
+    executar_cli_etapa(
+        lambda config, dry_run: executar(
+            config=config,
+            dry_run=dry_run,
+            entrada=args.entrada,
+            forcar_reconsulta=args.forcar_reconsulta,
+            criar_backup=not args.sem_backup,
+        ),
+        etapa="enriquecer_metadados",
+        familia="01",
+        dry_run=args.dry_run,
+        emitir_json=args.json,
+    )
 
 
 if __name__ == "__main__":

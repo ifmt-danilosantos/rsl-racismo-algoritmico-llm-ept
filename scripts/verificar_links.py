@@ -6,6 +6,11 @@ identificadores DOI registrados nas tabelas da Família 01 da Revisão
 Sistemática da Literatura (protocolo PRISMA), cruzando-os com o status de
 triagem para priorizar pendências em obras aprovadas.
 
+Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
+ResultadoEtapa``), emitindo métricas estruturadas, alertas não-bloqueantes
+(código 2), erros bloqueantes (código 1) e suporte completo a execução
+simulada (``--dry-run``) e saída JSON (``--json``).
+
 As verificações executadas incluem:
     - Seleção automática do artefato mais atualizado e deduplicado da
       Família 01 (ou arquivo customizado via ``--arquivo``) e junção com
@@ -31,7 +36,7 @@ Entradas:
 
 Saídas:
     - ``logs/relatorio_links.md``: Relatório quantitativo e lista detalhada
-      de URLs/DOIs com pendências de acesso.
+      de URLs/DOIs com pendências de acesso (omitido em ``--dry-run``).
 """
 
 from __future__ import annotations
@@ -42,6 +47,7 @@ from concurrent.futures import (
     TimeoutError as FuturesTimeoutError,
     as_completed,
 )
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 import re
@@ -59,11 +65,16 @@ from base import (
     ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
     ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
     ARQUIVO_TRIAGEM_DECISAO_PADRAO,
+    CONFIG,
     DIRETORIO_RAIZ,
     MAX_WORKERS_VERIFICACAO_LINKS,
     PASTA_LOGS,
     TIMEOUT_REQUISICAO_HTTP_SEGUNDOS,
     ClienteHTTPResiliente,
+    CodigoRetorno,
+    ConfigGlobal,
+    ResultadoEtapa,
+    executar_cli_etapa,
     extrair_doi_puro,
     resolver_recurso_datapackage,
     salvar_texto_atomico,
@@ -87,18 +98,38 @@ TIMEOUT_GLOBAL_EXECUCAO: int = 180
 MAX_WORKERS: int = MAX_WORKERS_VERIFICACAO_LINKS
 
 
+@dataclass(frozen=True)
+class ParametrosVerificacaoLinks:
+    """Parâmetros governáveis para auditoria concorrente de links e DOIs."""
+
+    timeout_verificacao: int = TIMEOUT_VERIFICACAO
+    timeout_api_doi: int = TIMEOUT_API_DOI
+    timeout_global: int = TIMEOUT_GLOBAL_EXECUCAO
+    max_workers: int = MAX_WORKERS
+
+    @classmethod
+    def a_partir_config(cls, config: ConfigGlobal) -> ParametrosVerificacaoLinks:
+        """Carrega parâmetros de ``ConfigGlobal`` com fallbacks seguros."""
+        return cls(
+            timeout_verificacao=config.get_int(
+                "LINKS_TIMEOUT_VERIFICACAO", TIMEOUT_VERIFICACAO
+            ),
+            timeout_api_doi=config.get_int(
+                "LINKS_TIMEOUT_API_DOI", TIMEOUT_API_DOI
+            ),
+            timeout_global=config.get_int(
+                "LINKS_TIMEOUT_GLOBAL", TIMEOUT_GLOBAL_EXECUCAO
+            ),
+            max_workers=max(
+                1, config.get_int("LINKS_MAX_WORKERS", MAX_WORKERS)
+            ),
+        )
+
+
 def resolver_arquivos_alvo(
     caminho_customizado: str | None = None,
 ) -> tuple[Path, Path]:
-    """Seleciona o artefato mais atualizado da Família 01 e a tabela de triagem.
-
-    Args:
-        caminho_customizado: Caminho opcional (absoluto ou relativo à raiz do
-            repositório) para substituir a seleção automática da Família 01.
-
-    Returns:
-        Tupla ``(caminho_familia_01, caminho_triagem)``.
-    """
+    """Seleciona o artefato mais atualizado da Família 01 e a tabela de triagem."""
     arq_triagem = resolver_recurso_datapackage(
         "02_triagem_decisao", ARQUIVO_TRIAGEM_DECISAO_PADRAO
     )
@@ -127,24 +158,17 @@ def resolver_arquivos_alvo(
 
 
 def verificar_doi_apis(
-    http: ClienteHTTPResiliente, doi_puro: str
+    http: ClienteHTTPResiliente,
+    doi_puro: str,
+    timeout_api: int = TIMEOUT_API_DOI,
 ) -> str | None:
-    """Confirma via Crossref ou OpenAlex se um DOI está registrado e ativo.
-
-    Args:
-        http: Cliente HTTP resiliente compartilhado.
-        doi_puro: Identificador DOI canônico sem prefixo URL.
-
-    Returns:
-        ``"Crossref"`` ou ``"OpenAlex"`` caso alguma das APIs retorne HTTP
-        200 para o DOI; ``None`` caso contrário.
-    """
+    """Confirma via Crossref ou OpenAlex se um DOI está registrado e ativo."""
     if not doi_puro:
         return None
 
     try:
         api_crossref = f"https://api.crossref.org/works/{quote(doi_puro, safe='')}"
-        resp = http.head(api_crossref, timeout=TIMEOUT_API_DOI)
+        resp = http.head(api_crossref, timeout=timeout_api)
         if resp.status_code == 200:
             return "Crossref"
     except Exception:
@@ -152,7 +176,7 @@ def verificar_doi_apis(
 
     try:
         api_openalex = f"https://api.openalex.org/works/https://doi.org/{quote(doi_puro, safe='')}"
-        resp = http.head(api_openalex, timeout=TIMEOUT_API_DOI)
+        resp = http.head(api_openalex, timeout=timeout_api)
         if resp.status_code == 200:
             return "OpenAlex"
     except Exception:
@@ -161,40 +185,33 @@ def verificar_doi_apis(
     return None
 
 
-def testar_url(registro: dict[str, Any]) -> dict[str, str]:
-    """Avalia a acessibilidade HTTP ou validade via API de um registro.
-
-    Executa requisição ``HEAD`` (com *fallback* para ``GET`` em códigos
-    restritivos) via ``ClienteHTTPResiliente``, detecta redirecionamentos
-    *soft-404* e consulta as APIs da Crossref e OpenAlex sempre que houver
-    bloqueio anti-bot, erro 404 ou timeout em registros com DOI válido.
-
-    Args:
-        registro: Dicionário contendo os campos do registro bibliográfico
-            (``id_ref``, ``titulo``, ``doi_ou_url``, ``origem_dados`` e
-            ``status_triagem``).
-
-    Returns:
-        Dicionário padronizado com metadados resumidos, ``situacao``
-        diagnóstica e ``codigo_http`` obtido.
-    """
-    http = ClienteHTTPResiliente.obter_instancia()
-    id_ref = str(registro.get("id_ref", ""))
+def _criar_item_resultado(
+    registro: dict[str, Any],
+    situacao: str = "",
+    codigo_http: str = "—",
+) -> dict[str, str]:
+    """Constrói dicionário padronizado de saída para um registro auditado."""
     titulo = str(registro.get("titulo", ""))
-    status_triagem = str(registro.get("status_triagem", "N/A")) or "N/A"
-    origem_dados = str(registro.get("origem_dados", "N/A")) or "N/A"
-    url = str(registro.get("doi_ou_url", "")).strip()
-    doi_puro = extrair_doi_puro(url)
-
-    resultado: dict[str, str] = {
-        "id_ref": id_ref,
-        "origem_dados": origem_dados,
-        "status_triagem": status_triagem,
+    return {
+        "id_ref": str(registro.get("id_ref", "")),
+        "origem_dados": str(registro.get("origem_dados", "N/A")) or "N/A",
+        "status_triagem": str(registro.get("status_triagem", "N/A")) or "N/A",
         "titulo": titulo[:65] + ("..." if len(titulo) > 65 else ""),
-        "url": url,
-        "situacao": "",
-        "codigo_http": "—",
+        "url": str(registro.get("doi_ou_url", "")).strip(),
+        "situacao": situacao,
+        "codigo_http": codigo_http,
     }
+
+
+def testar_url(
+    registro: dict[str, Any],
+    params: ParametrosVerificacaoLinks = ParametrosVerificacaoLinks(),
+) -> dict[str, str]:
+    """Avalia a acessibilidade HTTP ou validade via API de um registro."""
+    http = ClienteHTTPResiliente.obter_instancia()
+    resultado = _criar_item_resultado(registro)
+    url = resultado["url"]
+    doi_puro = extrair_doi_puro(url)
 
     if not url or url.upper() == "N/A" or url.lower() == "nan":
         resultado["situacao"] = "VAZIO / SEM LINK"
@@ -209,7 +226,7 @@ def testar_url(registro: dict[str, Any]) -> dict[str, str]:
             url,
             headers=HEADERS_NAVEGADOR,
             allow_redirects=True,
-            timeout=TIMEOUT_VERIFICACAO,
+            timeout=params.timeout_verificacao,
         )
         if resp.status_code in (403, 404, 405, 418, 429, 500):
             with http.requisitar(
@@ -217,7 +234,7 @@ def testar_url(registro: dict[str, Any]) -> dict[str, str]:
                 url,
                 headers=HEADERS_NAVEGADOR,
                 allow_redirects=True,
-                timeout=TIMEOUT_VERIFICACAO,
+                timeout=params.timeout_verificacao,
                 stream=True,
             ) as resp_get:
                 resp = resp_get
@@ -235,7 +252,9 @@ def testar_url(registro: dict[str, Any]) -> dict[str, str]:
             else:
                 resultado["situacao"] = "OK"
         elif resp.status_code in (403, 418, 429):
-            fonte_api = verificar_doi_apis(http, doi_puro)
+            fonte_api = verificar_doi_apis(
+                http, doi_puro, params.timeout_api_doi
+            )
             if fonte_api:
                 resultado["situacao"] = (
                     f"OK (DOI validado via {fonte_api}; portal bloqueia bot {resp.status_code})"
@@ -245,7 +264,9 @@ def testar_url(registro: dict[str, Any]) -> dict[str, str]:
                     f"BLOQUEIO ANTI-BOT ({resp.status_code} - verificar manualmente)"
                 )
         elif resp.status_code == 404:
-            fonte_api = verificar_doi_apis(http, doi_puro)
+            fonte_api = verificar_doi_apis(
+                http, doi_puro, params.timeout_api_doi
+            )
             if fonte_api:
                 resultado["situacao"] = (
                     f"OK (DOI ativo na {fonte_api}; landing page retornou 404)"
@@ -258,7 +279,7 @@ def testar_url(registro: dict[str, Any]) -> dict[str, str]:
     except requests.exceptions.TooManyRedirects:
         resultado["situacao"] = "ERRO DE REDIRECIONAMENTO (loop HTTP)"
     except requests.exceptions.Timeout:
-        fonte_api = verificar_doi_apis(http, doi_puro)
+        fonte_api = verificar_doi_apis(http, doi_puro, params.timeout_api_doi)
         if fonte_api:
             resultado["situacao"] = (
                 f"OK (DOI validado via {fonte_api}; portal lento)"
@@ -282,7 +303,8 @@ def carregar_registros_alvo(
     df = pd.read_csv(
         arq_01, sep=",", encoding="utf-8", dtype=str, keep_default_na=False
     ).fillna("")
-    df["id_ref"] = df["id_ref"].str.strip()
+    if "id_ref" in df.columns:
+        df["id_ref"] = df["id_ref"].str.strip()
 
     if arq_triagem.exists():
         df_triagem = pd.read_csv(
@@ -303,74 +325,67 @@ def carregar_registros_alvo(
 
     if apenas_aprovados and "status_triagem" in df.columns:
         df = df[df["status_triagem"].str.strip() == "Aprovado"].copy()
-        print(
-            f"Filtro ativo (--apenas-aprovados): {len(df)} registros selecionados."
-        )
 
     return df.to_dict(orient="records")
 
 
 def executar_verificacao_concorrente(
     registros: list[dict[str, Any]],
-) -> pd.DataFrame:
+    params: ParametrosVerificacaoLinks = ParametrosVerificacaoLinks(),
+) -> tuple[pd.DataFrame, int]:
     """Executa ``testar_url`` em paralelo respeitando o timeout global."""
-    total = len(registros)
-    print(f"Verificando {total} links com pool de {MAX_WORKERS} workers...")
-
     resultados: list[dict[str, str]] = []
     concluidos_ids: set[str] = set()
-    executor = ThreadPoolExecutor(max_workers=MAX_WORKERS)
-    futuros = {executor.submit(testar_url, reg): reg for reg in registros}
+    timeouts_globais = 0
+
+    executor = ThreadPoolExecutor(max_workers=params.max_workers)
+    futuros = {
+        executor.submit(testar_url, reg, params): reg for reg in registros
+    }
 
     try:
-        for i, futuro in enumerate(
-            as_completed(futuros, timeout=TIMEOUT_GLOBAL_EXECUCAO), start=1
-        ):
+        for futuro in as_completed(futuros, timeout=params.timeout_global):
             res = futuro.result()
             resultados.append(res)
             concluidos_ids.add(res["id_ref"])
-            if i % 25 == 0 or i == total:
-                print(f"Progresso: {i}/{total} links verificados...")
     except FuturesTimeoutError:
         pendentes = [
             reg for reg in registros if reg.get("id_ref") not in concluidos_ids
         ]
-        print(
-            f"[AVISO] Limite global de {TIMEOUT_GLOBAL_EXECUCAO}s atingido. "
-            f"Encerrando {len(pendentes)} link(s) preso(s)..."
-        )
+        timeouts_globais = len(pendentes)
         for reg in pendentes:
-            titulo = str(reg.get("titulo", ""))
             resultados.append(
-                {
-                    "id_ref": str(reg.get("id_ref", "")),
-                    "origem_dados": str(reg.get("origem_dados", "N/A"))
-                    or "N/A",
-                    "status_triagem": str(reg.get("status_triagem", "N/A"))
-                    or "N/A",
-                    "titulo": titulo[:65]
-                    + ("..." if len(titulo) > 65 else ""),
-                    "url": str(reg.get("doi_ou_url", "")).strip(),
-                    "situacao": "TIMEOUT GLOBAL (servidor não respondeu)",
-                    "codigo_http": "—",
-                }
+                _criar_item_resultado(
+                    reg,
+                    situacao="TIMEOUT GLOBAL (servidor não respondeu)",
+                    codigo_http="—",
+                )
             )
     finally:
         executor.shutdown(wait=False, cancel_futures=True)
 
-    return pd.DataFrame(resultados).sort_values(by="id_ref")
+    df_res = pd.DataFrame(resultados)
+    if not df_res.empty and "id_ref" in df_res.columns:
+        df_res = df_res.sort_values(by="id_ref").reset_index(drop=True)
+    return df_res, timeouts_globais
 
 
 def gerar_relatorio_markdown(
-    df_res: pd.DataFrame, nome_arquivo_auditado: str
+    df_res: pd.DataFrame,
+    nome_arquivo_auditado: str,
+    caminho_log: Path = RELATORIO_LOG_MD,
 ) -> None:
     """Grava o relatório estruturado de verificação em ``logs/relatorio_links.md``."""
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
     total = len(df_res)
-    ok_mask = df_res["situacao"].str.startswith("OK")
-    total_ok = int(ok_mask.sum())
-    problemas = df_res[~ok_mask].copy()
+    ok_mask = (
+        df_res["situacao"].str.startswith("OK")
+        if not df_res.empty
+        else pd.Series(dtype=bool)
+    )
+    total_ok = int(ok_mask.sum()) if not df_res.empty else 0
+    problemas = df_res[~ok_mask].copy() if not df_res.empty else pd.DataFrame()
 
     status_geral = (
         "✅ TODOS OS LINKS ACESSÍVEIS"
@@ -426,12 +441,116 @@ def gerar_relatorio_markdown(
             ]
         )
 
-    salvar_texto_atomico("\n".join(linhas) + "\n", RELATORIO_LOG_MD)
-    print(f"[LOG] Relatório Markdown salvo em '{RELATORIO_LOG_MD}'.")
+    salvar_texto_atomico("\n".join(linhas) + "\n", caminho_log)
+
+
+def executar(
+    config: ConfigGlobal = CONFIG,
+    dry_run: bool = False,
+    *,
+    arquivo: str | None = None,
+    apenas_aprovados: bool = False,
+) -> ResultadoEtapa:
+    """Executa a auditoria concorrente de links/DOIs seguindo ``EtapaPipeline``."""
+    resultado = ResultadoEtapa(
+        etapa="verificar_links",
+        familia="01",
+        dry_run=dry_run,
+    )
+
+    params = ParametrosVerificacaoLinks.a_partir_config(config)
+    arq_01, arq_triagem = resolver_arquivos_alvo(arquivo)
+
+    if not arq_01.exists():
+        resultado.registrar_erro(
+            f"Arquivo da Família 01 não encontrado para auditoria de links: `{arq_01}`."
+        )
+        resultado.mensagem = (
+            "Auditoria de links abortada: dataset de origem ausente."
+        )
+        return resultado
+
+    try:
+        registros = carregar_registros_alvo(
+            arq_01=arq_01,
+            arq_triagem=arq_triagem,
+            apenas_aprovados=apenas_aprovados,
+        )
+    except Exception as exc:
+        resultado.registrar_erro(
+            f"Falha ao ler `{arq_01.name}` para verificação de links: {exc}"
+        )
+        resultado.mensagem = (
+            "Auditoria de links abortada por erro de leitura na base."
+        )
+        return resultado
+
+    if not registros:
+        resultado.registrar_alerta(
+            f"Nenhum registro selecionado em `{arq_01.name}` para verificação de links."
+        )
+        resultado.registrar_metrica("links_analisados", 0)
+        resultado.registrar_metrica("links_validos", 0)
+        resultado.registrar_metrica("links_com_pendencia", 0)
+        resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
+        resultado.mensagem = (
+            "Auditoria concluída: nenhum registro elegível para verificação."
+        )
+        return resultado
+
+    df_res, timeouts_globais = executar_verificacao_concorrente(
+        registros, params
+    )
+
+    if not dry_run:
+        gerar_relatorio_markdown(df_res, arq_01.name, RELATORIO_LOG_MD)
+        resultado.registrar_artefato(RELATORIO_LOG_MD)
+
+    ok_mask = df_res["situacao"].str.startswith("OK")
+    total_ok = int(ok_mask.sum())
+    problemas = df_res[~ok_mask]
+    total_problemas = len(problemas)
+    sem_link = int((df_res["situacao"] == "VAZIO / SEM LINK").sum())
+    quebrados_404 = int(
+        (df_res["situacao"] == "QUEBRADO (404 Not Found)").sum()
+    )
+    aprovados_com_pendencia = int(
+        (problemas["status_triagem"] == "Aprovado").sum()
+    )
+
+    resultado.registrar_metrica("links_analisados", len(registros))
+    resultado.registrar_metrica("links_validos", total_ok)
+    resultado.registrar_metrica("links_com_pendencia", total_problemas)
+    resultado.registrar_metrica("registros_sem_link", sem_link)
+    resultado.registrar_metrica("links_quebrados_404", quebrados_404)
+    resultado.registrar_metrica(
+        "aprovados_com_pendencia_link", aprovados_com_pendencia
+    )
+    resultado.registrar_metrica("timeouts_globais", timeouts_globais)
+
+    if timeouts_globais > 0:
+        resultado.registrar_alerta(
+            f"Limite global de {params.timeout_global}s atingido; "
+            f"{timeouts_globais} link(s) ficaram pendentes por lentidão do servidor."
+        )
+
+    if total_problemas > 0:
+        resultado.registrar_alerta(
+            f"{total_problemas} link(s) apresentaram pendência ou falha de acesso "
+            f"({aprovados_com_pendencia} em registros aprovados na triagem)."
+        )
+        resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
+
+    modo = "Simulação (dry-run)" if dry_run else "Auditoria de links"
+    resultado.mensagem = (
+        f"{modo} concluída ({arq_01.name}): {total_ok}/{len(registros)} válidos "
+        f"({total_problemas} pendência(s), {aprovados_com_pendencia} em aprovados)."
+    )
+    return resultado
 
 
 def main() -> None:
-    """Orquestra a auditoria concorrente de links/DOIs e gera o relatório."""
+    """Ponto de entrada CLI seguindo o contrato padrão do pipeline."""
     parser = argparse.ArgumentParser(
         description="Auditor HTTP/DOI dos registros bibliográficos da RSL."
     )
@@ -446,30 +565,29 @@ def main() -> None:
         action="store_true",
         help="Verifica somente os registros marcados como 'Aprovado' em 02_triagem_decisao.csv.",
     )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Executa as verificações HTTP em memória sem gravar logs/relatorio_links.md.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emite o resultado estruturado da auditoria em formato JSON.",
+    )
     args = parser.parse_args()
 
-    arq_01, arq_triagem = resolver_arquivos_alvo(args.arquivo)
-    if not arq_01.exists():
-        print(f"[ERRO] Arquivo não encontrado: {arq_01}")
-        return
-
-    print(f"Lendo registros de: {arq_01.name}...")
-    registros = carregar_registros_alvo(
-        arq_01=arq_01,
-        arq_triagem=arq_triagem,
-        apenas_aprovados=args.apenas_aprovados,
-    )
-
-    if not registros:
-        print("Nenhum registro encontrado para verificação.")
-        return
-
-    df_res = executar_verificacao_concorrente(registros)
-    gerar_relatorio_markdown(df_res, arq_01.name)
-
-    ok_count = int(df_res["situacao"].str.startswith("OK").sum())
-    print(
-        f"=== Auditoria de links concluída: {ok_count}/{len(registros)} válidos ==="
+    executar_cli_etapa(
+        lambda config, dry_run: executar(
+            config=config,
+            dry_run=dry_run,
+            arquivo=args.arquivo,
+            apenas_aprovados=args.apenas_aprovados,
+        ),
+        etapa="verificar_links",
+        familia="01",
+        dry_run=args.dry_run,
+        emitir_json=args.json,
     )
 
 

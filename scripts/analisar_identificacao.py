@@ -6,6 +6,11 @@ Sistemática da Literatura (protocolo PRISMA), executando métricas de
 recuperação, deduplicação, completude pós-enriquecimento, integridade
 semântica dos metadados e análises bibliométricas descritivas.
 
+Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
+ResultadoEtapa``), emitindo métricas estruturadas, alertas não-bloqueantes
+(código 2) e suporte completo a execução simulada (``--dry-run``) e saída
+JSON (``--json``).
+
 As análises realizadas contemplam:
     - Métricas PRISMA por base de busca e por string (registros brutos,
       duplicatas removidas, atribuição primária e alcance total por
@@ -18,7 +23,7 @@ As análises realizadas contemplam:
       tipologia documental por veículo, concentração/dispersão de veículos de
       publicação, produtividade/coautoria (índice de transitoriedade) e
       frequência lexical em palavras-chave, títulos e resumos.
-    - Geração de 20 tabelas analíticas em ``dados/resumo_01_*.csv``,
+    - Geração de até 20 tabelas analíticas em ``dados/resumo_01_*.csv``,
       22 gráficos em alta resolução (300 DPI) em ``figuras/01_*.png`` e
       relatório consolidado em ``report/analise_familia_01.md``.
 
@@ -35,12 +40,13 @@ Entradas:
 
 Saídas:
     - ``report/analise_familia_01.md``: Relatório técnico completo em Markdown.
-    - ``dados/resumo_01_*.csv``: 20 tabelas estatísticas derivadas.
-    - ``figuras/01_*.png``: 22 visualizações bibliométricas e de auditoria.
+    - ``dados/resumo_01_*.csv``: Até 20 tabelas estatísticas derivadas.
+    - ``figuras/01_*.png``: Até 22 visualizações bibliométricas e de auditoria.
 """
 
 from __future__ import annotations
 
+import argparse
 from collections import Counter
 from pathlib import Path
 import re
@@ -55,6 +61,7 @@ from base import (
     ARQUIVO_DEDUP_LOG_PADRAO,
     ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO,
     ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO,
+    CONFIG,
     PASTA_DADOS,
     PASTA_FIGURAS,
     PASTA_LOGS,
@@ -62,13 +69,13 @@ from base import (
     SENTINELAS_NULAS,
     STOPWORDS_TRILINGUES,
     VEICULOS_GENERICOS,
+    ConfigGlobal,
+    ResultadoEtapa,
+    executar_cli_etapa,
     resolver_recurso_datapackage,
     salvar_csv_atomico,
     salvar_texto_atomico,
 )
-
-PASTA_REPORT.mkdir(parents=True, exist_ok=True)
-PASTA_FIGURAS.mkdir(parents=True, exist_ok=True)
 
 plt.rcParams.update(
     {
@@ -79,8 +86,8 @@ plt.rcParams.update(
     }
 )
 
-ANO_MINIMO_VALIDO: int = 2000
-ANO_MAXIMO_VALIDO: int = 2026
+ANO_MINIMO_PADRAO: int = 2000
+ANO_MAXIMO_PADRAO: int = 2026
 
 STOPWORDS_TITULOS: frozenset[str] = STOPWORDS_TRILINGUES | frozenset(
     {
@@ -169,15 +176,7 @@ NOMES_BASES_GENERICOS: frozenset[str] = VEICULOS_GENERICOS | SENTINELAS_NULAS | 
 
 
 def resolver_caminhos() -> dict[str, Path]:
-    """Resolve os caminhos dos artefatos de entrada via ``datapackage.json``.
-
-    Realiza fallback automático para os caminhos padrão em ``dados/`` e
-    ``logs/`` caso o manifesto Frictionless não exista ou omita recursos.
-
-    Returns:
-        Dicionário mapeando as chaves ``bases``, ``strings``, ``bruta``,
-        ``completa`` e ``dedup`` para seus respectivos objetos ``Path``.
-    """
+    """Resolve os caminhos dos artefatos de entrada via ``datapackage.json``."""
     dedup_log_padrao = (
         PASTA_LOGS / "01_deduplicacao_log.csv"
         if (PASTA_LOGS / "01_deduplicacao_log.csv").exists()
@@ -203,16 +202,7 @@ def resolver_caminhos() -> dict[str, Path]:
 
 
 def carregar_dados() -> dict[str, pd.DataFrame]:
-    """Carrega em memória os DataFrames obrigatórios e opcionais da Família 01.
-
-    Returns:
-        Dicionário contendo os DataFrames ``bases``, ``strings``, ``bruta``,
-        ``completa`` e ``dedup`` (vazio se o log opcional não existir).
-
-    Raises:
-        FileNotFoundError: Se algum dos quatro arquivos CSV obrigatórios não
-            for encontrado no sistema de arquivos.
-    """
+    """Carrega em memória os DataFrames obrigatórios e opcionais da Família 01."""
     caminhos = resolver_caminhos()
     dados: dict[str, pd.DataFrame] = {}
 
@@ -235,22 +225,7 @@ def detectar_coluna(
     candidatas: list[str] | tuple[str, ...],
     obrigatoria: bool = True,
 ) -> str | None:
-    """Identifica o primeiro nome de coluna existente entre candidatos possíveis.
-
-    Args:
-        df: DataFrame alvo da inspeção.
-        candidatas: Sequência ordenada de nomes de colunas aceitos.
-        obrigatoria: Se ``True``, dispara ``KeyError`` quando nenhuma coluna
-            candidata é localizada; caso contrário, retorna ``None``.
-
-    Returns:
-        Nome da primeira coluna encontrada ou ``None`` quando opcional e
-        ausente.
-
-    Raises:
-        KeyError: Quando ``obrigatoria=True`` e nenhuma coluna candidata
-            existe no DataFrame.
-    """
+    """Identifica o primeiro nome de coluna existente entre candidatos possíveis."""
     for col in candidatas:
         if col in df.columns:
             return col
@@ -355,19 +330,7 @@ def _enriquecer_catalogo_strings(
 def calcular_metricas_bases(
     dados: dict[str, pd.DataFrame],
 ) -> tuple[pd.DataFrame, dict[str, float | int]]:
-    """Calcula métricas PRISMA de recuperação, deduplicação e alcance por base.
-
-    Distingue a atribuição primária (primeira base listada na célula da obra
-    única) do alcance total (coocorrência em todas as bases onde a obra foi
-    recuperada).
-
-    Args:
-        dados: Dicionário de DataFrames carregado por ``carregar_dados``.
-
-    Returns:
-        Tupla ``(tabela_metricas, stats_sobreposicao)`` contendo o DataFrame
-        ordenado por registros brutos e o resumo de sobreposição multi-base.
-    """
+    """Calcula métricas PRISMA de recuperação, deduplicação e alcance por base."""
     df_bruta = dados["bruta"]
     df_comp = dados["completa"]
     df_bases = dados["bases"]
@@ -452,15 +415,7 @@ def calcular_metricas_bases(
 def calcular_rendimento_strings(
     dados: dict[str, pd.DataFrame],
 ) -> tuple[pd.DataFrame, dict[str, float | int]]:
-    """Calcula rendimento, precisão primária e alcance total por string de busca.
-
-    Args:
-        dados: Dicionário de DataFrames carregado por ``carregar_dados``.
-
-    Returns:
-        Tupla ``(tabela_strings, stats_sobreposicao)`` ou ``(DataFrame(), {})``
-        caso as colunas de string não existam nos arquivos de entrada.
-    """
+    """Calcula rendimento, precisão primária e alcance total por string de busca."""
     df_bruta = dados["bruta"]
     df_comp = dados["completa"]
     df_strings = dados["strings"]
@@ -558,18 +513,7 @@ def calcular_rendimento_strings(
 def analisar_perfil_coautoria(
     df_comp: pd.DataFrame,
 ) -> tuple[pd.DataFrame, dict[str, float | int]]:
-    """Calcula o perfil de coautoria e o tamanho das equipes na base completa.
-
-    Computa média, mediana e máximo de autores por obra (entre obras com
-    autoria válida) e distribui os estudos em três faixas: autoria única (1),
-    coautoria pequena (2 a 3) e coautoria ampliada (4 ou mais).
-
-    Args:
-        df_comp: DataFrame da base completa (``01_identificacao_completa.csv``).
-
-    Returns:
-        Tupla ``(tabela_categorias, estatisticas_equipe)``.
-    """
+    """Calcula o perfil de coautoria e o tamanho das equipes na base completa."""
     col_autores = detectar_coluna(
         df_comp,
         ("autores", "authors", "autor", "author", "criadores"),
@@ -630,15 +574,7 @@ def analisar_perfil_coautoria(
 
 
 def analisar_doi_url_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """Cruza disponibilidade de DOI e URL por base de busca na base completa.
-
-    Args:
-        dados: Dicionário de DataFrames carregado por ``carregar_dados``.
-
-    Returns:
-        DataFrame com cobertura percentual de DOI, URL e DOI/URL dentro do
-        alcance de cada base de busca.
-    """
+    """Cruza disponibilidade de DOI e URL por base de busca na base completa."""
     df_comp = dados["completa"]
     df_bases = dados["bases"]
 
@@ -722,15 +658,7 @@ def analisar_doi_url_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
 
 def analisar_doi_url_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """Cruza disponibilidade de DOI e URL por string de busca na base completa.
-
-    Args:
-        dados: Dicionário de DataFrames carregado por ``carregar_dados``.
-
-    Returns:
-        DataFrame com cobertura percentual de DOI, URL e DOI/URL dentro do
-        alcance de cada string de busca.
-    """
+    """Cruza disponibilidade de DOI e URL por string de busca na base completa."""
     df_comp = dados["completa"]
     df_strings = dados["strings"]
 
@@ -818,17 +746,7 @@ def analisar_doi_url_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
 def analisar_veiculos_por_base(
     dados: dict[str, pd.DataFrame], top_n_veiculos: int = 15
 ) -> pd.DataFrame:
-    """Cruza os principais veículos de publicação por base de busca.
-
-    Args:
-        dados: Dicionário de DataFrames carregado por ``carregar_dados``.
-        top_n_veiculos: Quantidade máxima de veículos mais frequentes a
-            manter na matriz resultante.
-
-    Returns:
-        DataFrame contendo atribuição primária e alcance total por par
-        ``(veiculo_publicacao, id_base)``.
-    """
+    """Cruza os principais veículos de publicação por base de busca."""
     df_comp = dados["completa"]
     df_bases = dados["bases"]
 
@@ -934,17 +852,7 @@ def analisar_veiculos_por_base(
 def analisar_veiculos_por_string(
     dados: dict[str, pd.DataFrame], top_n_veiculos: int = 15
 ) -> pd.DataFrame:
-    """Cruza os principais veículos de publicação por string de busca.
-
-    Args:
-        dados: Dicionário de DataFrames carregado por ``carregar_dados``.
-        top_n_veiculos: Quantidade máxima de veículos mais frequentes a
-            manter na matriz resultante.
-
-    Returns:
-        DataFrame contendo atribuição primária e alcance total por par
-        ``(veiculo_publicacao, id_string)``.
-    """
+    """Cruza os principais veículos de publicação por string de busca."""
     df_comp = dados["completa"]
     df_strings = dados["strings"]
 
@@ -1049,16 +957,12 @@ def analisar_veiculos_por_string(
     return tabela[colunas_ordem]
 
 
-def analisar_anos_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """Cruza ano de publicação (2000–2026) por base de busca.
-
-    Args:
-        dados: Dicionário de DataFrames carregado por ``carregar_dados``.
-
-    Returns:
-        DataFrame contendo registros brutos, atribuição primária e alcance
-        total para cada par ``(ano, id_base)``.
-    """
+def analisar_anos_por_base(
+    dados: dict[str, pd.DataFrame],
+    ano_minimo: int = ANO_MINIMO_PADRAO,
+    ano_maximo: int = ANO_MAXIMO_PADRAO,
+) -> pd.DataFrame:
+    """Cruza ano de publicação por base de busca dentro da janela temporal."""
     df_bruta = dados["bruta"]
     df_comp = dados["completa"]
     df_bases = dados["bases"]
@@ -1086,7 +990,7 @@ def analisar_anos_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
             b_id = str(row[col_bb]).strip()
             if (
                 pd.notna(ano_val)
-                and ANO_MINIMO_VALIDO <= int(ano_val) <= ANO_MAXIMO_VALIDO
+                and ano_minimo <= int(ano_val) <= ano_maximo
                 and b_id
             ):
                 chave = (int(ano_val), b_id)
@@ -1097,9 +1001,7 @@ def analisar_anos_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
     for _, row in df_comp.iterrows():
         ano_val = pd.to_numeric(row[col_ac], errors="coerce")
-        if pd.isna(ano_val) or not (
-            ANO_MINIMO_VALIDO <= int(ano_val) <= ANO_MAXIMO_VALIDO
-        ):
+        if pd.isna(ano_val) or not (ano_minimo <= int(ano_val) <= ano_maximo):
             continue
         ano_int = int(ano_val)
 
@@ -1156,16 +1058,12 @@ def analisar_anos_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
     )
 
 
-def analisar_anos_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """Cruza ano de publicação (2000–2026) por string de busca.
-
-    Args:
-        dados: Dicionário de DataFrames carregado por ``carregar_dados``.
-
-    Returns:
-        DataFrame contendo registros brutos, atribuição primária e alcance
-        total para cada par ``(ano, id_string)``.
-    """
+def analisar_anos_por_string(
+    dados: dict[str, pd.DataFrame],
+    ano_minimo: int = ANO_MINIMO_PADRAO,
+    ano_maximo: int = ANO_MAXIMO_PADRAO,
+) -> pd.DataFrame:
+    """Cruza ano de publicação por string de busca dentro da janela temporal."""
     df_bruta = dados["bruta"]
     df_comp = dados["completa"]
     df_strings = dados["strings"]
@@ -1197,7 +1095,7 @@ def analisar_anos_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
             s_id = str(row[col_sb]).strip()
             if (
                 pd.notna(ano_val)
-                and ANO_MINIMO_VALIDO <= int(ano_val) <= ANO_MAXIMO_VALIDO
+                and ano_minimo <= int(ano_val) <= ano_maximo
                 and s_id
             ):
                 chave = (int(ano_val), s_id)
@@ -1208,9 +1106,7 @@ def analisar_anos_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
     for _, row in df_comp.iterrows():
         ano_val = pd.to_numeric(row[col_ac], errors="coerce")
-        if pd.isna(ano_val) or not (
-            ANO_MINIMO_VALIDO <= int(ano_val) <= ANO_MAXIMO_VALIDO
-        ):
+        if pd.isna(ano_val) or not (ano_minimo <= int(ano_val) <= ano_maximo):
             continue
         ano_int = int(ano_val)
 
@@ -1270,16 +1166,7 @@ def analisar_anos_por_string(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
 def analisar_frequencia_palavras_resumos(
     df_comp: pd.DataFrame, top_n: int = 20
 ) -> pd.DataFrame:
-    """Extrai os termos mais frequentes nos resumos após remoção de stopwords.
-
-    Args:
-        df_comp: DataFrame da base completa (``01_identificacao_completa.csv``).
-        top_n: Número máximo de termos no ranking resultante.
-
-    Returns:
-        DataFrame com ocorrências totais, frequência documental por obra e
-        percentuais de cobertura.
-    """
+    """Extrai os termos mais frequentes nos resumos após remoção de stopwords."""
     col_resumo = detectar_coluna(
         df_comp, ("resumo", "abstract", "summary"), obrigatoria=False
     )
@@ -1333,16 +1220,7 @@ def analisar_frequencia_palavras_resumos(
 def analisar_frequencia_palavras_titulos(
     df_comp: pd.DataFrame, top_n: int = 20
 ) -> pd.DataFrame:
-    """Extrai os termos mais frequentes nos títulos após remoção de stopwords.
-
-    Args:
-        df_comp: DataFrame da base completa (``01_identificacao_completa.csv``).
-        top_n: Número máximo de termos no ranking resultante.
-
-    Returns:
-        DataFrame com ocorrências totais, frequência documental por obra e
-        percentuais de cobertura.
-    """
+    """Extrai os termos mais frequentes nos títulos após remoção de stopwords."""
     col_titulo = detectar_coluna(
         df_comp, ("titulo", "title", "nome_obra"), obrigatoria=False
     )
@@ -1394,15 +1272,7 @@ def analisar_frequencia_palavras_titulos(
 
 
 def analisar_strings_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """Cruza string de busca por base de busca na base completa.
-
-    Args:
-        dados: Dicionário de DataFrames carregado por ``carregar_dados``.
-
-    Returns:
-        DataFrame com registros brutos, atribuição primária e alcance total
-        para cada par ``(id_base, id_string)``.
-    """
+    """Cruza string de busca por base de busca na base completa."""
     df_bruta = dados["bruta"]
     df_comp = dados["completa"]
     df_bases = dados["bases"]
@@ -1497,16 +1367,7 @@ def analisar_strings_por_base(dados: dict[str, pd.DataFrame]) -> pd.DataFrame:
 def calcular_completude(
     df_bruta: pd.DataFrame, df_comp: pd.DataFrame
 ) -> pd.DataFrame:
-    """Compara a taxa de preenchimento dos campos entre a base bruta e a completa.
-
-    Args:
-        df_bruta: DataFrame da coleta bruta (``01_identificacao_bruta.csv``).
-        df_comp: DataFrame consolidado (``01_identificacao_completa.csv``).
-
-    Returns:
-        DataFrame com percentuais de completude pré/pós-enriquecimento e ganho
-        em pontos percentuais (``ganho_pp``).
-    """
+    """Compara a taxa de preenchimento dos campos entre a base bruta e a completa."""
     campos_candidatos = (
         "doi",
         "titulo",
@@ -1542,20 +1403,10 @@ def calcular_completude(
 
 def analisar_diagnostico_qualidade_metadados(
     dados: dict[str, pd.DataFrame],
+    ano_minimo: int = ANO_MINIMO_PADRAO,
+    ano_maximo: int = ANO_MAXIMO_PADRAO,
 ) -> tuple[pd.DataFrame, dict[str, float | int]]:
-    """Audita a qualidade semântica e a integridade dos metadados na base completa.
-
-    Verifica lacunas de completude, duplicidades residuais de títulos, veículos
-    genéricos (iguais ao nome da base), anos fora de faixa, autoria genérica e
-    ausência simultânea de DOI e URL.
-
-    Args:
-        dados: Dicionário de DataFrames carregado por ``carregar_dados``.
-
-    Returns:
-        Tupla ``(tabela_indicadores, resumo_integridade)`` ordenada pela
-        quantidade de registros afetados.
-    """
+    """Audita a qualidade semântica e a integridade dos metadados na base completa."""
     df_comp = dados["completa"]
     df_bases = dados["bases"]
     total = max(len(df_comp), 1)
@@ -1659,8 +1510,8 @@ def analisar_diagnostico_qualidade_metadados(
         anos_num = pd.to_numeric(df_comp[col_ano], errors="coerce")
         ano_invalido = (
             anos_num.isna()
-            | (anos_num < ANO_MINIMO_VALIDO)
-            | (anos_num > ANO_MAXIMO_VALIDO)
+            | (anos_num < ano_minimo)
+            | (anos_num > ano_maximo)
         )
         registrar(
             "Ano de publicação ausente ou inválido",
@@ -1736,9 +1587,7 @@ def analisar_diagnostico_qualidade_metadados(
     if col_ano:
         anos_v = pd.to_numeric(df_comp[col_ano], errors="coerce")
         mascara_integra &= (
-            anos_v.notna()
-            & (anos_v >= ANO_MINIMO_VALIDO)
-            & (anos_v <= ANO_MAXIMO_VALIDO)
+            anos_v.notna() & (anos_v >= ano_minimo) & (anos_v <= ano_maximo)
         )
     if col_autores:
         mascara_integra &= (
@@ -1774,16 +1623,10 @@ def analisar_diagnostico_qualidade_metadados(
 
 def analisar_distribuicao_anual(
     df_comp: pd.DataFrame,
+    ano_minimo: int = ANO_MINIMO_PADRAO,
+    ano_maximo: int = ANO_MAXIMO_PADRAO,
 ) -> tuple[pd.DataFrame, dict[str, int]]:
-    """Calcula a série histórica anual (2000–2026) com participação e variação YoY.
-
-    Args:
-        df_comp: DataFrame da base completa (``01_identificacao_completa.csv``).
-
-    Returns:
-        Tupla ``(tabela_anual, estatisticas_temporais)`` com ano pico e
-        contagem de obras sem ano válido.
-    """
+    """Calcula a série histórica anual com participação e variação YoY."""
     col_ano = detectar_coluna(df_comp, ("ano", "year", "ano_publicacao"))
     anos_num = pd.to_numeric(df_comp[col_ano], errors="coerce")
 
@@ -1791,11 +1634,12 @@ def analisar_distribuicao_anual(
     sem_ano = int(anos_num.isna().sum())
     anos_validos = anos_num.dropna().astype(int)
     anos_validos = anos_validos[
-        (anos_validos >= ANO_MINIMO_VALIDO) & (anos_validos <= ANO_MAXIMO_VALIDO)
+        (anos_validos >= ano_minimo) & (anos_validos <= ano_maximo)
     ]
 
     if anos_validos.empty:
         return pd.DataFrame(), {
+            "total_corpus": total_corpus,
             "total_validos": 0,
             "sem_ano": sem_ano,
             "ano_pico": 0,
@@ -1833,14 +1677,7 @@ def analisar_distribuicao_anual(
 
 
 def analisar_acesso_aberto(df_comp: pd.DataFrame) -> pd.DataFrame:
-    """Classifica os registros por modalidade de acesso aberto ou restrito.
-
-    Args:
-        df_comp: DataFrame da base completa (``01_identificacao_completa.csv``).
-
-    Returns:
-        DataFrame sumarizando quantidade e percentual por ``status_acesso``.
-    """
+    """Classifica os registros por modalidade de acesso aberto ou restrito."""
     col_oa = detectar_coluna(
         df_comp,
         (
@@ -1888,15 +1725,7 @@ def analisar_acesso_aberto(df_comp: pd.DataFrame) -> pd.DataFrame:
 def analisar_autores_recorrentes(
     df_comp: pd.DataFrame, top_n: int = 15
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, float | int]]:
-    """Contabiliza produtividade autoral, obras múltiplas e transitoriedade.
-
-    Args:
-        df_comp: DataFrame da base completa (``01_identificacao_completa.csv``).
-        top_n: Número máximo de autores no ranking principal.
-
-    Returns:
-        Tupla ``(ranking_top_n, autores_multiplas_obras, stats_autoria)``.
-    """
+    """Contabiliza produtividade autoral, obras múltiplas e transitoriedade."""
     col_autores = detectar_coluna(
         df_comp,
         ("autores", "authors", "autor", "author", "criadores"),
@@ -2034,14 +1863,7 @@ def analisar_autores_recorrentes(
 
 
 def analisar_resolucao_links_doi(df_comp: pd.DataFrame) -> pd.DataFrame:
-    """Audita o preenchimento de DOI e o status de resolução HTTP dos links.
-
-    Args:
-        df_comp: DataFrame da base completa (``01_identificacao_completa.csv``).
-
-    Returns:
-        DataFrame sumarizando indicadores de rastreabilidade digital.
-    """
+    """Audita o preenchimento de DOI e o status de resolução HTTP dos links."""
     total = max(len(df_comp), 1)
     linhas = []
 
@@ -2095,15 +1917,7 @@ def analisar_resolucao_links_doi(df_comp: pd.DataFrame) -> pd.DataFrame:
 def analisar_veiculos_publicacao(
     df_comp: pd.DataFrame, top_n: int = 15
 ) -> tuple[pd.DataFrame, dict[str, float | int]]:
-    """Analisa concentração e dispersão dos veículos de publicação.
-
-    Args:
-        df_comp: DataFrame da base completa (``01_identificacao_completa.csv``).
-        top_n: Número máximo de veículos no ranking resultante.
-
-    Returns:
-        Tupla ``(ranking_veiculos, estatisticas_dispersao)``.
-    """
+    """Analisa concentração e dispersão dos veículos de publicação."""
     col_veiculo = detectar_coluna(
         df_comp,
         (
@@ -2223,15 +2037,7 @@ def analisar_veiculos_publicacao(
 def analisar_tipologia_por_veiculo(
     df_comp: pd.DataFrame,
 ) -> tuple[pd.DataFrame, dict[str, float | int]]:
-    """Classifica a tipologia documental combinando metadado oficial e heurística.
-
-    Args:
-        df_comp: DataFrame da base completa (``01_identificacao_completa.csv``).
-
-    Returns:
-        Tupla ``(tabela_tipologia, stats_heuristica)`` com contagem de obras e
-        veículos distintos por categoria.
-    """
+    """Classifica a tipologia documental combinando metadado oficial e heurística."""
     col_veiculo = detectar_coluna(
         df_comp,
         (
@@ -2421,16 +2227,7 @@ def resumir_distribuicao_categorica(
     candidatas: list[str] | tuple[str, ...],
     top_n: int = 10,
 ) -> pd.DataFrame:
-    """Sumariza a distribuição de frequências de uma coluna categórica.
-
-    Args:
-        df_comp: DataFrame da base completa (``01_identificacao_completa.csv``).
-        candidatas: Nomes candidatos para localizar a coluna categórica.
-        top_n: Número máximo de categorias exibidas.
-
-    Returns:
-        DataFrame com contagem e participação percentual por categoria.
-    """
+    """Sumariza a distribuição de frequências de uma coluna categórica."""
     col = detectar_coluna(df_comp, candidatas, obrigatoria=False)
     if not col:
         return pd.DataFrame()
@@ -2446,18 +2243,7 @@ def resumir_distribuicao_categorica(
 def analisar_idioma_estimado_titulos(
     df_comp: pd.DataFrame,
 ) -> tuple[pd.DataFrame, dict[str, float | int]]:
-    """Estima o idioma dos registros combinando metadado oficial e heurística lexical.
-
-    Prioriza o metadado oficial normalizado (quando presente) e aplica
-    pontuação por stopwords e diacríticos exclusivos (EN, PT, ES) sobre o
-    título quando o metadado está ausente.
-
-    Args:
-        df_comp: DataFrame da base completa (``01_identificacao_completa.csv``).
-
-    Returns:
-        Tupla ``(tabela_idiomas, stats_recuperacao_lacunas)``.
-    """
+    """Estima o idioma dos registros combinando metadado oficial e heurística lexical."""
     col_titulo = detectar_coluna(
         df_comp, ("titulo", "title", "nome_obra"), obrigatoria=False
     )
@@ -2610,15 +2396,7 @@ def analisar_idioma_estimado_titulos(
 def extrair_top_palavras_chave(
     df_comp: pd.DataFrame, top_n: int = 20
 ) -> pd.DataFrame:
-    """Contabiliza os descritores/palavras-chave mais frequentes na base completa.
-
-    Args:
-        df_comp: DataFrame da base completa (``01_identificacao_completa.csv``).
-        top_n: Número máximo de termos no ranking resultante.
-
-    Returns:
-        DataFrame com colunas ``termo`` e ``frequencia``.
-    """
+    """Contabiliza os descritores/palavras-chave mais frequentes na base completa."""
     col_kw = detectar_coluna(
         df_comp,
         ("palavras_chave", "keywords", "descritores"),
@@ -2642,14 +2420,7 @@ def extrair_top_palavras_chave(
 
 
 def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
-    """Sumariza os critérios/regras de remoção registrados no log de deduplicação.
-
-    Args:
-        df_dedup: DataFrame lido de ``01_deduplicacao_log.csv``.
-
-    Returns:
-        DataFrame com ocorrências e participação percentual por critério.
-    """
+    """Sumariza os critérios/regras de remoção registrados no log de deduplicação."""
     if df_dedup.empty:
         return pd.DataFrame()
     col_motivo = detectar_coluna(
@@ -2674,11 +2445,7 @@ def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
 
 
 def plotar_tipologia_por_veiculo(df_tipologia: pd.DataFrame) -> None:
-    """Gera gráfico de barras horizontais da tipologia documental por veículo.
-
-    Args:
-        df_tipologia: DataFrame produzido por ``analisar_tipologia_por_veiculo``.
-    """
+    """Gera gráfico de barras horizontais da tipologia documental por veículo."""
     if df_tipologia.empty:
         return
 
@@ -2712,12 +2479,7 @@ def plotar_tipologia_por_veiculo(df_tipologia: pd.DataFrame) -> None:
 
 
 def plotar_diagnostico_qualidade_metadados(df_diag: pd.DataFrame) -> None:
-    """Gera gráfico horizontal do diagnóstico de qualidade por severidade.
-
-    Args:
-        df_diag: DataFrame produzido por
-            ``analisar_diagnostico_qualidade_metadados``.
-    """
+    """Gera gráfico horizontal do diagnóstico de qualidade por severidade."""
     if df_diag.empty:
         return
 
@@ -2761,11 +2523,7 @@ def plotar_diagnostico_qualidade_metadados(df_diag: pd.DataFrame) -> None:
 
 
 def plotar_perfil_coautoria(df_coautoria: pd.DataFrame) -> None:
-    """Gera gráfico horizontal das configurações de tamanho de equipe autoral.
-
-    Args:
-        df_coautoria: DataFrame produzido por ``analisar_perfil_coautoria``.
-    """
+    """Gera gráfico horizontal das configurações de tamanho de equipe autoral."""
     if df_coautoria.empty:
         return
 
@@ -2800,12 +2558,7 @@ def plotar_perfil_coautoria(df_coautoria: pd.DataFrame) -> None:
 
 
 def plotar_idioma_estimado_titulos(df_idioma_est: pd.DataFrame) -> None:
-    """Gera gráfico empilhado de idiomas (metadado oficial vs. inferido).
-
-    Args:
-        df_idioma_est: DataFrame produzido por
-            ``analisar_idioma_estimado_titulos``.
-    """
+    """Gera gráfico empilhado de idiomas (metadado oficial vs. inferido)."""
     if df_idioma_est.empty:
         return
 
@@ -2855,11 +2608,7 @@ def plotar_idioma_estimado_titulos(df_idioma_est: pd.DataFrame) -> None:
 
 
 def plotar_doi_url_por_base(df_doi_base: pd.DataFrame) -> None:
-    """Gera gráfico comparativo de cobertura percentual de DOI e URL por base.
-
-    Args:
-        df_doi_base: DataFrame produzido por ``analisar_doi_url_por_base``.
-    """
+    """Gera gráfico comparativo de cobertura percentual de DOI e URL por base."""
     if df_doi_base.empty:
         return
 
@@ -2916,11 +2665,7 @@ def plotar_doi_url_por_base(df_doi_base: pd.DataFrame) -> None:
 
 
 def plotar_doi_url_por_string(df_doi_str: pd.DataFrame) -> None:
-    """Gera gráfico comparativo de cobertura percentual de DOI e URL por string.
-
-    Args:
-        df_doi_str: DataFrame produzido por ``analisar_doi_url_por_string``.
-    """
+    """Gera gráfico comparativo de cobertura percentual de DOI e URL por string."""
     if df_doi_str.empty:
         return
 
@@ -2977,11 +2722,7 @@ def plotar_doi_url_por_string(df_doi_str: pd.DataFrame) -> None:
 
 
 def plotar_veiculos_por_base(df_veic_base: pd.DataFrame) -> None:
-    """Gera mapa de calor (heatmap) dos Top 15 veículos por base de busca.
-
-    Args:
-        df_veic_base: DataFrame produzido por ``analisar_veiculos_por_base``.
-    """
+    """Gera mapa de calor (heatmap) dos Top veículos por base de busca."""
     if df_veic_base.empty:
         return
 
@@ -3011,8 +2752,8 @@ def plotar_veiculos_por_base(df_veic_base: pd.DataFrame) -> None:
     ax.set_yticks(range(len(matriz.index)))
     ax.set_yticklabels(labels_y)
     ax.set_xlabel("Base de Busca")
-    ax.set_ylabel("Veículo de Publicação (Top 15)")
-    ax.set_title("Top 15 Veículos de Publicação × Base de Busca (Alcance)")
+    ax.set_ylabel("Veículo de Publicação")
+    ax.set_title("Principais Veículos de Publicação × Base de Busca (Alcance)")
 
     limite_cor = matriz.values.max() * 0.55 if matriz.values.max() > 0 else 0
     for i in range(len(matriz.index)):
@@ -3036,11 +2777,7 @@ def plotar_veiculos_por_base(df_veic_base: pd.DataFrame) -> None:
 
 
 def plotar_veiculos_por_string(df_veic_str: pd.DataFrame) -> None:
-    """Gera mapa de calor (heatmap) dos Top 15 veículos por string de busca.
-
-    Args:
-        df_veic_str: DataFrame produzido por ``analisar_veiculos_por_string``.
-    """
+    """Gera mapa de calor (heatmap) dos Top veículos por string de busca."""
     if df_veic_str.empty:
         return
 
@@ -3070,8 +2807,8 @@ def plotar_veiculos_por_string(df_veic_str: pd.DataFrame) -> None:
     ax.set_yticks(range(len(matriz.index)))
     ax.set_yticklabels(labels_y)
     ax.set_xlabel("String de Busca")
-    ax.set_ylabel("Veículo de Publicação (Top 15)")
-    ax.set_title("Top 15 Veículos de Publicação × String de Busca (Alcance)")
+    ax.set_ylabel("Veículo de Publicação")
+    ax.set_title("Principais Veículos de Publicação × String de Busca (Alcance)")
 
     limite_cor = matriz.values.max() * 0.55 if matriz.values.max() > 0 else 0
     for i in range(len(matriz.index)):
@@ -3095,11 +2832,7 @@ def plotar_veiculos_por_string(df_veic_str: pd.DataFrame) -> None:
 
 
 def plotar_anos_por_base(df_ano_base: pd.DataFrame) -> None:
-    """Gera mapa de calor da distribuição anual por base de busca.
-
-    Args:
-        df_ano_base: DataFrame produzido por ``analisar_anos_por_base``.
-    """
+    """Gera mapa de calor da distribuição anual por base de busca."""
     if df_ano_base.empty:
         return
 
@@ -3149,11 +2882,7 @@ def plotar_anos_por_base(df_ano_base: pd.DataFrame) -> None:
 
 
 def plotar_anos_por_string(df_ano_str: pd.DataFrame) -> None:
-    """Gera mapa de calor da distribuição anual por string de busca.
-
-    Args:
-        df_ano_str: DataFrame produzido por ``analisar_anos_por_string``.
-    """
+    """Gera mapa de calor da distribuição anual por string de busca."""
     if df_ano_str.empty:
         return
 
@@ -3205,12 +2934,7 @@ def plotar_anos_por_string(df_ano_str: pd.DataFrame) -> None:
 
 
 def plotar_palavras_resumos(df_resumos_kw: pd.DataFrame) -> None:
-    """Gera gráfico horizontal das 15 palavras mais frequentes nos resumos.
-
-    Args:
-        df_resumos_kw: DataFrame produzido por
-            ``analisar_frequencia_palavras_resumos``.
-    """
+    """Gera gráfico horizontal das 15 palavras mais frequentes nos resumos."""
     if df_resumos_kw.empty:
         return
     df_top = df_resumos_kw.head(15).iloc[::-1]
@@ -3243,12 +2967,7 @@ def plotar_palavras_resumos(df_resumos_kw: pd.DataFrame) -> None:
 
 
 def plotar_palavras_titulos(df_titulos_kw: pd.DataFrame) -> None:
-    """Gera gráfico horizontal das 15 palavras mais frequentes nos títulos.
-
-    Args:
-        df_titulos_kw: DataFrame produzido por
-            ``analisar_frequencia_palavras_titulos``.
-    """
+    """Gera gráfico horizontal das 15 palavras mais frequentes nos títulos."""
     if df_titulos_kw.empty:
         return
     df_top = df_titulos_kw.head(15).iloc[::-1]
@@ -3281,11 +3000,7 @@ def plotar_palavras_titulos(df_titulos_kw: pd.DataFrame) -> None:
 
 
 def plotar_strings_por_base(df_str_base: pd.DataFrame) -> None:
-    """Gera mapa de calor de alcance cruzando base de busca e string.
-
-    Args:
-        df_str_base: DataFrame produzido por ``analisar_strings_por_base``.
-    """
+    """Gera mapa de calor de alcance cruzando base de busca e string."""
     if df_str_base.empty:
         return
 
@@ -3335,11 +3050,7 @@ def plotar_strings_por_base(df_str_base: pd.DataFrame) -> None:
 
 
 def plotar_prisma_bases(df_bases: pd.DataFrame) -> None:
-    """Gera gráfico comparativo de registros brutos vs. únicos por base.
-
-    Args:
-        df_bases: DataFrame produzido por ``calcular_metricas_bases``.
-    """
+    """Gera gráfico comparativo de registros brutos vs. únicos por base."""
     df_plot = df_bases.sort_values("registros_brutos", ascending=True)
     fig, ax = plt.subplots(figsize=(9.2, 4.8))
 
@@ -3383,11 +3094,7 @@ def plotar_prisma_bases(df_bases: pd.DataFrame) -> None:
 
 
 def plotar_rendimento_strings(df_strings: pd.DataFrame) -> None:
-    """Gera gráfico comparativo de rendimento bruto vs. único por string.
-
-    Args:
-        df_strings: DataFrame produzido por ``calcular_rendimento_strings``.
-    """
+    """Gera gráfico comparativo de rendimento bruto vs. único por string."""
     if df_strings.empty:
         return
     df_plot = df_strings.sort_values(
@@ -3428,11 +3135,7 @@ def plotar_rendimento_strings(df_strings: pd.DataFrame) -> None:
 
 
 def plotar_evolucao_temporal(df_tempo: pd.DataFrame) -> None:
-    """Gera gráfico de colunas verticais da distribuição anual das publicações.
-
-    Args:
-        df_tempo: DataFrame produzido por ``analisar_distribuicao_anual``.
-    """
+    """Gera gráfico de colunas verticais da distribuição anual das publicações."""
     if df_tempo.empty:
         return
 
@@ -3466,11 +3169,7 @@ def plotar_evolucao_temporal(df_tempo: pd.DataFrame) -> None:
 
 
 def plotar_completude(df_comp_stats: pd.DataFrame) -> None:
-    """Gera gráfico de barras agrupadas comparando completude pré e pós-enriquecimento.
-
-    Args:
-        df_comp_stats: DataFrame produzido por ``calcular_completude``.
-    """
+    """Gera gráfico de barras agrupadas comparando completude pré e pós-enriquecimento."""
     if df_comp_stats.empty:
         return
     fig, ax = plt.subplots(figsize=(8.8, 4.5))
@@ -3506,11 +3205,7 @@ def plotar_completude(df_comp_stats: pd.DataFrame) -> None:
 
 
 def plotar_acesso_aberto(df_oa: pd.DataFrame) -> None:
-    """Gera gráfico horizontal de distribuição por status de acesso aberto.
-
-    Args:
-        df_oa: DataFrame produzido por ``analisar_acesso_aberto``.
-    """
+    """Gera gráfico horizontal de distribuição por status de acesso aberto."""
     if df_oa.empty:
         return
     df_plot = df_oa.sort_values("registros", ascending=True)
@@ -3549,11 +3244,7 @@ def plotar_acesso_aberto(df_oa: pd.DataFrame) -> None:
 
 
 def plotar_resolucao_links_doi(df_links: pd.DataFrame) -> None:
-    """Gera gráfico horizontal de cobertura de DOIs e resolução HTTP de URLs.
-
-    Args:
-        df_links: DataFrame produzido por ``analisar_resolucao_links_doi``.
-    """
+    """Gera gráfico horizontal de cobertura de DOIs e resolução HTTP de URLs."""
     if df_links.empty:
         return
     df_plot = df_links.iloc[::-1]
@@ -3588,11 +3279,7 @@ def plotar_resolucao_links_doi(df_links: pd.DataFrame) -> None:
 
 
 def plotar_veiculos_publicacao(df_veiculos: pd.DataFrame) -> None:
-    """Gera gráfico horizontal dos Top 15 veículos de publicação mais frequentes.
-
-    Args:
-        df_veiculos: DataFrame produzido por ``analisar_veiculos_publicacao``.
-    """
+    """Gera gráfico horizontal dos principais veículos de publicação."""
     if df_veiculos.empty:
         return
     df_plot = df_veiculos.head(15).iloc[::-1]
@@ -3604,7 +3291,7 @@ def plotar_veiculos_publicacao(df_veiculos: pd.DataFrame) -> None:
     ]
     bars = ax.barh(labels, df_plot["registros"], color="#1F4E78", height=0.6)
     ax.set_xlabel("Número de Estudos Publicados")
-    ax.set_title("Top 15 Veículos de Publicação na Base Completa (Família 01)")
+    ax.set_title("Principais Veículos de Publicação na Base Completa (Família 01)")
     ax.grid(axis="x", linestyle="--", alpha=0.4)
 
     for bar, (_, row) in zip(bars, df_plot.iterrows()):
@@ -3624,11 +3311,7 @@ def plotar_veiculos_publicacao(df_veiculos: pd.DataFrame) -> None:
 
 
 def plotar_autores_recorrentes(df_autores: pd.DataFrame) -> None:
-    """Gera gráfico horizontal dos Top 15 autores mais produtivos no corpus.
-
-    Args:
-        df_autores: DataFrame produzido por ``analisar_autores_recorrentes``.
-    """
+    """Gera gráfico horizontal dos autores mais produtivos no corpus."""
     if df_autores.empty:
         return
     df_plot = df_autores.head(15).iloc[::-1]
@@ -3640,7 +3323,7 @@ def plotar_autores_recorrentes(df_autores: pd.DataFrame) -> None:
     ]
     bars = ax.barh(labels, df_plot["obras"], color="#2F5597", height=0.6)
     ax.set_xlabel("Número de Obras no Corpus")
-    ax.set_title("Top 15 Autores Mais Recorrentes na Base Completa (Família 01)")
+    ax.set_title("Autores Mais Recorrentes na Base Completa (Família 01)")
     ax.grid(axis="x", linestyle="--", alpha=0.4)
 
     for bar, (_, row) in zip(bars, df_plot.iterrows()):
@@ -3660,11 +3343,7 @@ def plotar_autores_recorrentes(df_autores: pd.DataFrame) -> None:
 
 
 def plotar_palavras_chave(df_kw: pd.DataFrame) -> None:
-    """Gera gráfico horizontal das 15 palavras-chave/descritores mais frequentes.
-
-    Args:
-        df_kw: DataFrame produzido por ``extrair_top_palavras_chave``.
-    """
+    """Gera gráfico horizontal das 15 palavras-chave/descritores mais frequentes."""
     if df_kw.empty:
         return
     df_top = df_kw.head(15).iloc[::-1]
@@ -3716,6 +3395,7 @@ def gerar_relatorio_markdown(
     stats_diag_qualidade: dict[str, float | int],
     df_tipologia_veiculo: pd.DataFrame,
     stats_tipologia_veiculo: dict[str, float | int],
+    caminho_saida: Path,
 ) -> None:
     """Consolida todas as tabelas e estatísticas em ``report/analise_familia_01.md``."""
     total_bruto = len(df_bruta)
@@ -3999,12 +3679,12 @@ def gerar_relatorio_markdown(
             "## 4. Artefatos Gerados",
             "- `dados/resumo_01_prisma_bases.csv`",
             "- `dados/resumo_01_rendimento_strings.csv`",
+            "- `dados/resumo_01_completude.csv`",
             "- `dados/resumo_01_veiculos_publicacao.csv`",
             "- `dados/resumo_01_distribuicao_anual.csv`",
             "- `dados/resumo_01_autores_recorrentes.csv`",
             "- `dados/resumo_01_strings_por_base.csv`",
             "- `dados/resumo_01_autores_multiplas_obras.csv`",
-            "- `figuras/01_strings_por_base.png`",
             "- `dados/resumo_01_palavras_titulos.csv`",
             "- `dados/resumo_01_palavras_resumos.csv`",
             "- `dados/resumo_01_anos_por_string.csv`",
@@ -4017,6 +3697,7 @@ def gerar_relatorio_markdown(
             "- `dados/resumo_01_perfil_coautoria.csv`",
             "- `dados/resumo_01_diagnostico_qualidade_metadados.csv`",
             "- `dados/resumo_01_tipologia_por_veiculo.csv`",
+            "- `figuras/01_strings_por_base.png`",
             "- `figuras/01_tipologia_por_veiculo.png`",
             "- `figuras/01_diagnostico_qualidade_metadados.png`",
             "- `figuras/01_perfil_coautoria.png`",
@@ -4041,11 +3722,25 @@ def gerar_relatorio_markdown(
         ]
     )
 
-    salvar_texto_atomico("\n".join(linhas) + "\n", PASTA_REPORT / "analise_familia_01.md")
+    salvar_texto_atomico("\n".join(linhas) + "\n", caminho_saida)
 
 
-def main() -> None:
-    """Executa o fluxo completo de análise, exportação de CSVs, figuras e relatório."""
+def executar(
+    config: ConfigGlobal = CONFIG,
+    dry_run: bool = False,
+) -> ResultadoEtapa:
+    """Executa a análise bibliométrica e PRISMA da Família 01 seguindo ``EtapaPipeline``."""
+    resultado = ResultadoEtapa(
+        etapa="analisar_identificacao",
+        familia="01",
+        dry_run=dry_run,
+    )
+
+    ano_minimo = config.get_int("ANO_MINIMO_VALIDO", ANO_MINIMO_PADRAO)
+    ano_maximo = config.get_int("ANO_MAXIMO_VALIDO", ANO_MAXIMO_PADRAO)
+    top_n_padrao = config.get_int("ANALISE_TOP_N_PADRAO", 15)
+    top_n_lexico = config.get_int("ANALISE_TOP_N_LEXICO", 20)
+
     dados = carregar_dados()
 
     df_bases, stats_bases = calcular_metricas_bases(dados)
@@ -4061,24 +3756,34 @@ def main() -> None:
         dados["completa"], ("tipo_documento", "tipo", "type"), top_n=10
     )
     df_veiculos, stats_veiculos = analisar_veiculos_publicacao(
-        dados["completa"], top_n=15
+        dados["completa"], top_n=top_n_padrao
     )
-    df_tempo, stats_tempo = analisar_distribuicao_anual(dados["completa"])
+    df_tempo, stats_tempo = analisar_distribuicao_anual(
+        dados["completa"], ano_minimo=ano_minimo, ano_maximo=ano_maximo
+    )
     df_autores, df_autores_multiplas, stats_autores = (
-        analisar_autores_recorrentes(dados["completa"], top_n=15)
+        analisar_autores_recorrentes(dados["completa"], top_n=top_n_padrao)
     )
-    df_kw = extrair_top_palavras_chave(dados["completa"], top_n=20)
+    df_kw = extrair_top_palavras_chave(dados["completa"], top_n=top_n_lexico)
     df_str_base = analisar_strings_por_base(dados)
     df_titulos_kw = analisar_frequencia_palavras_titulos(
-        dados["completa"], top_n=20
+        dados["completa"], top_n=top_n_lexico
     )
     df_resumos_kw = analisar_frequencia_palavras_resumos(
-        dados["completa"], top_n=20
+        dados["completa"], top_n=top_n_lexico
     )
-    df_ano_str = analisar_anos_por_string(dados)
-    df_ano_base = analisar_anos_por_base(dados)
-    df_veic_str = analisar_veiculos_por_string(dados, top_n_veiculos=15)
-    df_veic_base = analisar_veiculos_por_base(dados, top_n_veiculos=15)
+    df_ano_str = analisar_anos_por_string(
+        dados, ano_minimo=ano_minimo, ano_maximo=ano_maximo
+    )
+    df_ano_base = analisar_anos_por_base(
+        dados, ano_minimo=ano_minimo, ano_maximo=ano_maximo
+    )
+    df_veic_str = analisar_veiculos_por_string(
+        dados, top_n_veiculos=top_n_padrao
+    )
+    df_veic_base = analisar_veiculos_por_base(
+        dados, top_n_veiculos=top_n_padrao
+    )
     df_doi_str = analisar_doi_url_por_string(dados)
     df_doi_base = analisar_doi_url_por_base(dados)
     df_idioma_est, stats_idioma_est = analisar_idioma_estimado_titulos(
@@ -4088,15 +3793,62 @@ def main() -> None:
         dados["completa"]
     )
     df_diag_qualidade, stats_diag_qualidade = (
-        analisar_diagnostico_qualidade_metadados(dados)
+        analisar_diagnostico_qualidade_metadados(
+            dados, ano_minimo=ano_minimo, ano_maximo=ano_maximo
+        )
     )
     df_tipologia_veiculo, stats_tipologia_veiculo = (
         analisar_tipologia_por_veiculo(dados["completa"])
     )
 
+    total_bruto = len(dados["bruta"])
+    total_unico = len(dados["completa"])
+    total_dup = max(total_bruto - total_unico, 0)
+    taxa_dup_global = round((total_dup / max(total_bruto, 1)) * 100, 2)
+
+    resultado.registrar_metrica("registros_brutos", total_bruto)
+    resultado.registrar_metrica("registros_unicos", total_unico)
+    resultado.registrar_metrica("duplicatas_removidas", total_dup)
+    resultado.registrar_metrica("taxa_duplicacao_pct", taxa_dup_global)
+    resultado.registrar_metrica(
+        "obras_multi_base", int(stats_bases.get("obras_multi_base", 0))
+    )
+    resultado.registrar_metrica(
+        "obras_multi_string", int(stats_strings.get("obras_multi_string", 0))
+    )
+    resultado.registrar_metrica(
+        "obras_metadados_integros",
+        int(stats_diag_qualidade.get("obras_metadados_integros", 0)),
+    )
+    resultado.registrar_metrica(
+        "taxa_integridade_plena_pct",
+        float(stats_diag_qualidade.get("taxa_integridade_plena_pct", 0.0)),
+    )
+    resultado.registrar_metrica(
+        "veiculos_distintos", int(stats_veiculos.get("veiculos_distintos", 0))
+    )
+    resultado.registrar_metrica(
+        "autores_distintos", int(stats_autores.get("autores_distintos", 0))
+    )
+
+    pendencias_qualidade = int(
+        stats_diag_qualidade.get("obras_com_alguma_pendencia", 0)
+    )
+    if pendencias_qualidade > 0:
+        resultado.registrar_alerta(
+            f"{pendencias_qualidade} registro(s) apresentam alguma pendência de metadados na auditoria de qualidade."
+        )
+
+    sem_ano = int(stats_tempo.get("sem_ano", 0))
+    if sem_ano > 0:
+        resultado.registrar_alerta(
+            f"{sem_ano} registro(s) estão sem ano válido no intervalo {ano_minimo}–{ano_maximo}."
+        )
+
     saidas_csv: tuple[tuple[str, pd.DataFrame], ...] = (
         ("resumo_01_prisma_bases.csv", df_bases),
         ("resumo_01_rendimento_strings.csv", df_strings),
+        ("resumo_01_completude.csv", df_completude),
         ("resumo_01_veiculos_publicacao.csv", df_veiculos),
         ("resumo_01_distribuicao_anual.csv", df_tempo),
         ("resumo_01_autores_recorrentes.csv", df_autores),
@@ -4116,9 +3868,34 @@ def main() -> None:
         ("resumo_01_tipologia_por_veiculo.csv", df_tipologia_veiculo),
     )
 
-    for nome_arquivo, df_saida in saidas_csv:
-        if nome_arquivo == "resumo_01_prisma_bases.csv" or not df_saida.empty:
-            salvar_csv_atomico(df_saida, PASTA_DADOS / nome_arquivo)
+    csvs_ativos = [
+        (nome_arquivo, df_saida)
+        for nome_arquivo, df_saida in saidas_csv
+        if nome_arquivo == "resumo_01_prisma_bases.csv" or not df_saida.empty
+    ]
+    resultado.registrar_metrica("tabelas_csv_geradas", len(csvs_ativos))
+
+    caminho_relatorio = PASTA_REPORT / "analise_familia_01.md"
+
+    if dry_run:
+        for nome_arquivo, _ in csvs_ativos:
+            resultado.registrar_artefato(PASTA_DADOS / nome_arquivo)
+        resultado.registrar_artefato(caminho_relatorio)
+        resultado.mensagem = (
+            f"Simulação (dry-run) concluída: {total_unico} registros únicos analisados "
+            f"({len(csvs_ativos)} tabelas CSV previstas)."
+        )
+        return resultado
+
+    PASTA_REPORT.mkdir(parents=True, exist_ok=True)
+    PASTA_FIGURAS.mkdir(parents=True, exist_ok=True)
+
+    for nome_arquivo, df_saida in csvs_ativos:
+        destino_csv = PASTA_DADOS / nome_arquivo
+        salvar_csv_atomico(df_saida, destino_csv, criar_backup=False)
+        resultado.registrar_artefato(destino_csv)
+
+    antes_figuras = set(PASTA_FIGURAS.glob("01_*.png"))
 
     plotar_prisma_bases(df_bases)
     plotar_rendimento_strings(df_strings)
@@ -4142,6 +3919,14 @@ def main() -> None:
     plotar_perfil_coautoria(df_coautoria)
     plotar_diagnostico_qualidade_metadados(df_diag_qualidade)
     plotar_tipologia_por_veiculo(df_tipologia_veiculo)
+
+    depois_figuras = sorted(PASTA_FIGURAS.glob("01_*.png"))
+    for fig_path in depois_figuras:
+        resultado.registrar_artefato(fig_path)
+    resultado.registrar_metrica("figuras_geradas", len(depois_figuras))
+    resultado.registrar_metrica(
+        "novas_figuras_criadas", len(set(depois_figuras) - antes_figuras)
+    )
 
     gerar_relatorio_markdown(
         df_bruta=dados["bruta"],
@@ -4181,8 +3966,42 @@ def main() -> None:
         stats_diag_qualidade=stats_diag_qualidade,
         df_tipologia_veiculo=df_tipologia_veiculo,
         stats_tipologia_veiculo=stats_tipologia_veiculo,
+        caminho_saida=caminho_relatorio,
     )
-    print("Análise da Família 01 concluída: report/analise_familia_01.md")
+    resultado.registrar_artefato(caminho_relatorio)
+
+    resultado.mensagem = (
+        f"Análise da Família 01 concluída ({total_unico} registros únicos, "
+        f"{len(csvs_ativos)} tabelas CSV, {len(depois_figuras)} figuras): "
+        f"report/analise_familia_01.md"
+    )
+    return resultado
+
+
+def main() -> None:
+    """Ponto de entrada CLI seguindo o contrato padrão do pipeline."""
+    parser = argparse.ArgumentParser(
+        description="Análise PRISMA, auditoria de qualidade e perfil bibliométrico da Família 01."
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Executa todas as análises em memória sem gravar CSVs, figuras ou relatório.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emite o resultado estruturado da etapa em formato JSON.",
+    )
+    args = parser.parse_args()
+
+    executar_cli_etapa(
+        executar,
+        etapa="analisar_identificacao",
+        familia="01",
+        dry_run=args.dry_run,
+        emitir_json=args.json,
+    )
 
 
 if __name__ == "__main__":

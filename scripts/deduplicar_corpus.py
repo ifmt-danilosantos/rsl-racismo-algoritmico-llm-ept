@@ -6,32 +6,38 @@ Revisão Sistemática da Literatura, eliminando duplicatas intra-base e
 inter-bases antes da etapa de triagem, mantendo rastreabilidade completa dos
 agrupamentos realizados.
 
+Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
+ResultadoEtapa``), emitindo métricas estruturadas, alertas não-bloqueantes
+(código 2), erros bloqueantes (código 1) e suporte completo a execução
+simulada (``--dry-run``) e saída JSON (``--json``).
+
 O fluxo algorítmico de deduplicação compreende:
     1. Blocagem eficiente por DOI normalizado e por prefixo de título sem
        artigos iniciais (evitando comparações quadráticas exaustivas).
     2. Verificação de equivalência em três níveis: DOI exato, combinação de
-       título + ano (±1 ano) + sobrenomes de autoria (similaridade >= 0.90) e
-       título estrito (similaridade >= 0.96) quando faltam autores.
+       título + ano (±1 ano configurável) + sobrenomes de autoria (similaridade
+       >= 0.90) e título estrito (similaridade >= 0.96) quando faltam autores.
     3. Agrupamento transitivo via estrutura de conjuntos disjuntos
        (``UnionFind``) e eleição do registro canônico por escore de completude
        de metadados, herdando campos vazios dos registros duplicados.
-    4. Exportação da base única, do log granular em CSV e do relatório
+    4. Exportação atômica da base única, do log granular em CSV e do relatório
        auditável em Markdown para o fluxograma PRISMA.
 
 Entradas:
     - ``dados/01_identificacao_bruta.csv`` (ou caminho via ``--entrada``)
-    - ``datapackage.json`` (opcional, para resolução dinâmica de caminhos)
+    - ``datapackage.json`` (opcional, para resolução dinâmica de caminhos e esquemas)
 
 Saídas:
-    - ``dados/01_identificacao_unica.csv`` (ou caminho via ``--saida``)
-    - ``dados/01_deduplicacao_log.csv``
-    - ``logs/relatorio_deduplicacao_prisma.md``
+    - ``dados/01_identificacao_unica.csv`` (ou caminho via ``--saida``; omitido em ``--dry-run``)
+    - ``dados/01_deduplicacao_log.csv`` (omitido em ``--dry-run``)
+    - ``logs/relatorio_deduplicacao_prisma.md`` (omitido em ``--dry-run``)
 """
 
 from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 import re
@@ -44,14 +50,20 @@ from base import (
     ARQUIVO_DEDUP_LOG_PADRAO,
     ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO,
     ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
+    CONFIG,
     DIRETORIO_RAIZ,
     PASTA_LOGS,
+    CodigoRetorno,
+    ConfigGlobal,
+    ResultadoEtapa,
     UnionFind,
     calcular_similaridade_titulos,
+    executar_cli_etapa,
     extrair_doi_puro,
     extrair_sobrenomes,
     limpar_texto_bibliografico,
     normalizar_ano,
+    obter_esquema_datapackage,
     pontuar_completude_registro,
     remover_acentos,
     resolver_recurso_datapackage,
@@ -82,24 +94,37 @@ CAMPOS_HERDAVEIS: tuple[str, ...] = (
 )
 
 
+@dataclass(frozen=True)
+class ParametrosDeduplicacao:
+    """Parâmetros governáveis do algoritmo de deduplicação bibliográfica."""
+
+    limiar_sim_autor: float = 0.90
+    limiar_sim_titulo_estrito: float = 0.96
+    tolerancia_anos: int = 1
+    tamanho_prefixo: int = 18
+    tamanho_minimo_prefixo: int = 12
+
+    @classmethod
+    def a_partir_config(cls, config: ConfigGlobal) -> ParametrosDeduplicacao:
+        """Carrega parâmetros de ``ConfigGlobal`` com fallbacks seguros."""
+        return cls(
+            limiar_sim_autor=config.get_float("DEDUP_SIMILARIDADE_AUTOR", 0.90),
+            limiar_sim_titulo_estrito=config.get_float(
+                "DEDUP_SIMILARIDADE_TITULO_ESTRITO", 0.96
+            ),
+            tolerancia_anos=config.get_int("DEDUP_TOLERANCIA_ANOS", 1),
+            tamanho_prefixo=config.get_int("DEDUP_TAMANHO_PREFIXO", 18),
+            tamanho_minimo_prefixo=config.get_int(
+                "DEDUP_TAMANHO_MINIMO_PREFIXO", 12
+            ),
+        )
+
+
 def resolver_caminhos(
     entrada_cli: str | None = None,
     saida_cli: str | None = None,
 ) -> tuple[Path, Path, Path]:
-    """Resolve caminhos de entrada, saída única e log de deduplicação.
-
-    Consulta ``datapackage.json`` para localizar dinamicamente os recursos
-    ``01_identificacao_bruta``, ``01_identificacao_unica`` e
-    ``01_deduplicacao_log``, usando os caminhos padrão como fallback e
-    respeitando eventuais argumentos fornecidos via CLI.
-
-    Args:
-        entrada_cli: Caminho opcional via linha de comando para o CSV bruto.
-        saida_cli: Caminho opcional via linha de comando para o CSV único.
-
-    Returns:
-        Tupla ``(arq_bruto, arq_unico, arq_log)`` com objetos ``Path``.
-    """
+    """Resolve caminhos de entrada, saída única e log de deduplicação."""
     arq_bruto = resolver_recurso_datapackage(
         "01_identificacao_bruta", ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO
     )
@@ -128,43 +153,22 @@ def _norm_basico(texto: str | None) -> str:
     return re.sub(r"[^a-z0-9\s]", " ", sem_acento).strip()
 
 
-def _chave_prefixo_titulo(titulo: str) -> str:
-    """Gera chave de blocagem removendo artigos iniciais comuns.
-
-    Evita falhas de agrupamento quando uma base indexa o título com artigo
-    definido/indefinido inicial (ex.: ``"The ..."`` ou ``"A ..."``) e outra
-    base o omite.
-
-    Args:
-        titulo: Título da referência bibliográfica.
-
-    Returns:
-        Prefixo normalizado de até 18 caracteres sem artigos iniciais.
-    """
+def _chave_prefixo_titulo(titulo: str, tamanho_prefixo: int = 18) -> str:
+    """Gera chave de blocagem removendo artigos iniciais comuns."""
     norm = re.sub(r"\s+", " ", _norm_basico(titulo))
     norm_sem_artigo = re.sub(
         r"^(?:o|a|os|as|um|uma|the|an|el|la|los|las)\s+", "", norm
     )
-    return norm_sem_artigo[:18]
+    return norm_sem_artigo[:tamanho_prefixo]
 
 
 def extrair_marcadores_seriados(titulo: str) -> set[str]:
-    """Detecta indicadores de partes, volumes, edições ou anos no título.
-
-    Utilizado como barreira de segurança para impedir que partes distintas
-    de uma mesma série (ex.: ``"Parte 1"`` vs. ``"Parte 2"``) sejam fundidas.
-
-    Args:
-        titulo: Título da referência bibliográfica.
-
-    Returns:
-        Conjunto de marcadores seriais normalizados identificados.
-    """
+    """Detecta indicadores de partes, volumes, edições ou anos no título."""
     t = _norm_basico(titulo)
     padroes = (
-        r" (?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+) ",
-        r" ([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao) ",
-        r" (20\d{2}) ",
+        r"\b(?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+)\b",
+        r"\b([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao)\b",
+        r"\b(20\d{2})\b",
     )
     marcadores: set[str] = set()
     for padrao in padroes:
@@ -174,24 +178,11 @@ def extrair_marcadores_seriados(titulo: str) -> set[str]:
 
 
 def verificar_duplicata(
-    r1: dict[str, str], r2: dict[str, str]
+    r1: dict[str, str],
+    r2: dict[str, str],
+    params: ParametrosDeduplicacao = ParametrosDeduplicacao(),
 ) -> tuple[bool, str, float]:
-    """Avalia se dois registros representam a mesma obra bibliográfica.
-
-    Aplica regras hierárquicas de correspondência:
-        1. ``DOI_EXATO``: ambos possuem DOI válido e idêntico.
-        2. ``TITULO_ANO_AUTOR``: ausência de conflito de série/ano (±1 ano),
-           interseção de sobrenomes e similaridade de título >= ``0.90``.
-        3. ``TITULO_ESTRITO``: quando falta autoria em ao menos um registro,
-           exige similaridade de título >= ``0.96``.
-
-    Args:
-        r1: Primeiro registro bibliográfico.
-        r2: Segundo registro bibliográfico.
-
-    Returns:
-        Tupla ``(eh_duplicata, regra_match, similaridade_titulo)``.
-    """
+    """Avalia se dois registros representam a mesma obra bibliográfica."""
     doi1 = extrair_doi_puro(r1.get("doi_ou_url", ""))
     doi2 = extrair_doi_puro(r2.get("doi_ou_url", ""))
 
@@ -210,11 +201,11 @@ def verificar_duplicata(
     if extrair_marcadores_seriados(t1) != extrair_marcadores_seriados(t2):
         return False, "", 0.0
 
-    # Verificação de ano (±1 ano de tolerância)
+    # Verificação de ano (±tolerancia_anos)
     ano1 = re.sub(r"\D", "", normalizar_ano(r1.get("ano", "")))
     ano2 = re.sub(r"\D", "", normalizar_ano(r2.get("ano", "")))
     if len(ano1) == 4 and len(ano2) == 4:
-        if abs(int(ano1) - int(ano2)) > 1:
+        if abs(int(ano1) - int(ano2)) > params.tolerancia_anos:
             return False, "", 0.0
 
     sim = calcular_similaridade_titulos(t1, t2)
@@ -223,12 +214,12 @@ def verificar_duplicata(
 
     # 2. Match por Título + Autor
     if sob1 and sob2:
-        if sob1.intersection(sob2) and sim >= 0.90:
+        if sob1.intersection(sob2) and sim >= params.limiar_sim_autor:
             return True, "TITULO_ANO_AUTOR", sim
         return False, "", sim
 
     # 3. Match estrito apenas por título (quando falta autor em um dos lados)
-    if sim >= 0.96:
+    if sim >= params.limiar_sim_titulo_estrito:
         return True, "TITULO_ESTRITO", sim
 
     return False, "", sim
@@ -236,16 +227,9 @@ def verificar_duplicata(
 
 def agrupar_duplicatas(
     registros: list[dict[str, str]],
+    params: ParametrosDeduplicacao = ParametrosDeduplicacao(),
 ) -> tuple[dict[int, list[int]], dict[tuple[int, int], tuple[str, float]]]:
-    """Executa blocagem e agrupamento transitivo via ``UnionFind``.
-
-    Args:
-        registros: Lista de dicionários extraídos do CSV bruto.
-
-    Returns:
-        Tupla ``(clusters, pares_detectados)`` mapeando cada raiz de cluster
-        aos índices agrupados e cada par validado à sua regra e similaridade.
-    """
+    """Executa blocagem e agrupamento transitivo via ``UnionFind``."""
     n = len(registros)
     uf = UnionFind(n)
     pares_detectados: dict[tuple[int, int], tuple[str, float]] = {}
@@ -257,8 +241,10 @@ def agrupar_duplicatas(
         doi = extrair_doi_puro(reg.get("doi_ou_url", ""))
         if doi:
             indice_doi[doi].append(i)
-        chave_pref = _chave_prefixo_titulo(reg.get("titulo", ""))
-        if len(chave_pref) >= 12:
+        chave_pref = _chave_prefixo_titulo(
+            reg.get("titulo", ""), params.tamanho_prefixo
+        )
+        if len(chave_pref) >= params.tamanho_minimo_prefixo:
             indice_prefixo[chave_pref].append(i)
 
     candidatos_pares: set[tuple[int, int]] = set()
@@ -269,7 +255,9 @@ def agrupar_duplicatas(
                     candidatos_pares.add((grupo[idx_a], grupo[idx_b]))
 
     for i, j in sorted(candidatos_pares):
-        eh_dup, regra, sim = verificar_duplicata(registros[i], registros[j])
+        eh_dup, regra, sim = verificar_duplicata(
+            registros[i], registros[j], params
+        )
         if eh_dup:
             uf.union(i, j)
             pares_detectados[(i, j)] = (regra, sim)
@@ -286,17 +274,7 @@ def consolidar_clusters(
     clusters: dict[int, list[int]],
     pares_detectados: dict[tuple[int, int], tuple[str, float]],
 ) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
-    """Elege o registro canônico de cada cluster, herda campos e gera o log.
-
-    Args:
-        registros: Lista completa dos registros brutos.
-        clusters: Mapeamento ``raiz -> indices`` produzido por
-            ``agrupar_duplicatas``.
-        pares_detectados: Pares diretamente pareados com regra e similaridade.
-
-    Returns:
-        Tupla ``(registros_unicos, logs_duplicatas)``.
-    """
+    """Elege o registro canônico de cada cluster, herda campos e gera o log."""
     registros_unicos: list[dict[str, str]] = []
     logs_duplicatas: list[dict[str, str]] = []
 
@@ -327,10 +305,14 @@ def consolidar_clusters(
             ids_duplicados.append(dup["id_ref"])
 
             for campo in CAMPOS_HERDAVEIS:
-                if not limpar_texto_bibliografico(
-                    canon.get(campo, "")
-                ) and limpar_texto_bibliografico(dup.get(campo, "")):
-                    canon[campo] = dup[campo]
+                val_canon = limpar_texto_bibliografico(canon.get(campo, ""))
+                val_dup = limpar_texto_bibliografico(dup.get(campo, ""))
+                if not val_canon and val_dup:
+                    canon[campo] = (
+                        normalizar_ano(val_dup)
+                        if campo == "ano"
+                        else dup[campo]
+                    )
 
             par_key = (min(idx_canon, idx_dup), max(idx_canon, idx_dup))
             regra_usada, sim_usada = pares_detectados.get(
@@ -369,6 +351,19 @@ def consolidar_clusters(
     return registros_unicos, logs_duplicatas
 
 
+def _alinhar_colunas_datapackage(
+    df: pd.DataFrame, nome_recurso: str, colunas_fallback: list[str]
+) -> pd.DataFrame:
+    """Alinha a ordem de colunas do DataFrame ao esquema declarado em ``datapackage.json``."""
+    esquema = obter_esquema_datapackage(nome_recurso)
+    colunas_alvo = esquema if esquema else colunas_fallback
+    for col in colunas_alvo:
+        if col not in df.columns:
+            df[col] = ""
+    extras = [c for c in df.columns if c not in colunas_alvo]
+    return df[colunas_alvo + extras]
+
+
 def gerar_relatorio_markdown(
     df_bruto: pd.DataFrame,
     df_unico: pd.DataFrame,
@@ -376,6 +371,7 @@ def gerar_relatorio_markdown(
     logs_duplicatas: list[dict[str, str]],
     arq_bruto: Path,
     arq_unico: Path,
+    caminho_relatorio: Path = ARQUIVO_RELATORIO_MD,
 ) -> None:
     """Gera o relatório auditável de deduplicação em Markdown para o PRISMA."""
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -438,11 +434,130 @@ def gerar_relatorio_markdown(
     else:
         linhas_md.append("| _Nenhuma duplicata detectada_ | 0 |")
 
-    salvar_texto_atomico("\n".join(linhas_md) + "\n", ARQUIVO_RELATORIO_MD)
+    salvar_texto_atomico("\n".join(linhas_md) + "\n", caminho_relatorio)
+
+
+def executar(
+    config: ConfigGlobal = CONFIG,
+    dry_run: bool = False,
+    *,
+    entrada: str | None = None,
+    saida: str | None = None,
+    criar_backup: bool = True,
+) -> ResultadoEtapa:
+    """Executa a deduplicação do corpus bruto seguindo ``EtapaPipeline``."""
+    resultado = ResultadoEtapa(
+        etapa="deduplicar_corpus",
+        familia="01",
+        dry_run=dry_run,
+    )
+
+    params = ParametrosDeduplicacao.a_partir_config(config)
+    arq_bruto, arq_unico, arq_log_csv = resolver_caminhos(entrada, saida)
+
+    if not arq_bruto.exists():
+        resultado.registrar_erro(
+            f"Arquivo bruto de identificação não encontrado: `{arq_bruto}`."
+        )
+        resultado.mensagem = (
+            "Deduplicação abortada: arquivo `01_identificacao_bruta.csv` ausente."
+        )
+        return resultado
+
+    try:
+        df = pd.read_csv(
+            arq_bruto, sep=",", encoding="utf-8", dtype=str
+        ).fillna("")
+    except Exception as exc:
+        resultado.registrar_erro(
+            f"Falha ao ler `{arq_bruto.name}` (verifique UTF-8 e delimitadores): {exc}"
+        )
+        resultado.mensagem = (
+            "Deduplicação abortada por erro de leitura na base bruta."
+        )
+        return resultado
+
+    if "id_ref" in df.columns:
+        df["id_ref"] = df["id_ref"].str.strip()
+
+    if df.empty:
+        resultado.registrar_alerta(
+            f"A base `{arq_bruto.name}` está vazia (0 registros identificados)."
+        )
+
+    colunas_base = list(df.columns)
+    for col_extra in ("bases_encontradas", "ids_duplicados_agrupados"):
+        if col_extra not in colunas_base:
+            colunas_base.append(col_extra)
+
+    registros: list[dict[str, str]] = df.to_dict(orient="records")
+    clusters, pares_detectados = agrupar_duplicatas(registros, params)
+    registros_unicos, logs_duplicatas = consolidar_clusters(
+        registros, clusters, pares_detectados
+    )
+
+    df_unico = _alinhar_colunas_datapackage(
+        pd.DataFrame(registros_unicos, columns=colunas_base),
+        "01_identificacao_unica",
+        colunas_base,
+    )
+    df_log = _alinhar_colunas_datapackage(
+        pd.DataFrame(logs_duplicatas, columns=COLUNAS_LOG_DEDUP),
+        "01_deduplicacao_log",
+        list(COLUNAS_LOG_DEDUP),
+    )
+
+    qtd_intra = sum(
+        1 for x in logs_duplicatas if x["tipo_duplicata"] == "INTRA_BASE"
+    )
+    qtd_inter = sum(
+        1 for x in logs_duplicatas if x["tipo_duplicata"] == "INTER_BASES"
+    )
+    qtd_sem_doi = sum(
+        1 for r in registros if not extrair_doi_puro(r.get("doi_ou_url", ""))
+    )
+
+    if qtd_sem_doi > 0:
+        resultado.registrar_alerta(
+            f"{qtd_sem_doi} registro(s) bruto(s) não possuem DOI válido e dependeram de matching lexical por título/autoria."
+        )
+
+    if not dry_run:
+        salvar_csv_atomico(df_unico, arq_unico, criar_backup=criar_backup)
+        salvar_csv_atomico(df_log, arq_log_csv, criar_backup=criar_backup)
+        gerar_relatorio_markdown(
+            df_bruto=df,
+            df_unico=df_unico,
+            df_log=df_log,
+            logs_duplicatas=logs_duplicatas,
+            arq_bruto=arq_bruto,
+            arq_unico=arq_unico,
+            caminho_relatorio=ARQUIVO_RELATORIO_MD,
+        )
+        resultado.registrar_artefato(arq_unico)
+        resultado.registrar_artefato(arq_log_csv)
+        resultado.registrar_artefato(ARQUIVO_RELATORIO_MD)
+
+    resultado.registrar_metrica("registros_brutos", len(df))
+    resultado.registrar_metrica("registros_unicos", len(df_unico))
+    resultado.registrar_metrica("duplicatas_removidas", len(df_log))
+    resultado.registrar_metrica("duplicatas_inter_bases", qtd_inter)
+    resultado.registrar_metrica("duplicatas_intra_base", qtd_intra)
+    resultado.registrar_metrica("registros_brutos_sem_doi", qtd_sem_doi)
+
+    if resultado.avisos:
+        resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
+
+    modo = "Simulação (dry-run)" if dry_run else "Deduplicação"
+    resultado.mensagem = (
+        f"{modo} concluída: {len(df)} brutos -> {len(df_unico)} únicos "
+        f"({len(df_log)} duplicatas removidas: {qtd_inter} inter-bases, {qtd_intra} intra-base)."
+    )
+    return resultado
 
 
 def main() -> None:
-    """Orquestra a deduplicação do corpus bruto e gera artefatos PRISMA."""
+    """Ponto de entrada CLI seguindo o contrato padrão do pipeline."""
     parser = argparse.ArgumentParser(
         description=(
             "Deduplica 01_identificacao_bruta.csv gerando "
@@ -467,50 +582,35 @@ def main() -> None:
             "(padrão: dados/01_identificacao_unica.csv)."
         ),
     )
+    parser.add_argument(
+        "--sem-backup",
+        action="store_true",
+        help="Não gera cópias de segurança (.bak) antes de sobrescrever os CSVs.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Executa toda a deduplicação em memória sem gravar CSVs ou relatórios.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emite o resultado estruturado da etapa em formato JSON.",
+    )
     args = parser.parse_args()
 
-    arq_bruto, arq_unico, arq_log_csv = resolver_caminhos(
-        args.entrada, args.saida
-    )
-    if not arq_bruto.exists():
-        raise FileNotFoundError(f"Arquivo bruto não encontrado: {arq_bruto}")
-
-    df = pd.read_csv(arq_bruto, sep=",", encoding="utf-8", dtype=str).fillna("")
-    if "id_ref" in df.columns:
-        df["id_ref"] = df["id_ref"].str.strip()
-
-    colunas_base = list(df.columns)
-    for col_extra in ("bases_encontradas", "ids_duplicados_agrupados"):
-        if col_extra not in colunas_base:
-            colunas_base.append(col_extra)
-
-    registros: list[dict[str, str]] = df.to_dict(orient="records")
-    clusters, pares_detectados = agrupar_duplicatas(registros)
-    registros_unicos, logs_duplicatas = consolidar_clusters(
-        registros, clusters, pares_detectados
-    )
-
-    df_unico = pd.DataFrame(registros_unicos, columns=colunas_base)
-    salvar_csv_atomico(df_unico, arq_unico)
-
-    df_log = pd.DataFrame(logs_duplicatas, columns=COLUNAS_LOG_DEDUP)
-    salvar_csv_atomico(df_log, arq_log_csv)
-
-    gerar_relatorio_markdown(
-        df_bruto=df,
-        df_unico=df_unico,
-        df_log=df_log,
-        logs_duplicatas=logs_duplicatas,
-        arq_bruto=arq_bruto,
-        arq_unico=arq_unico,
-    )
-
-    print(
-        f"Deduplicação concluída: {len(df)} brutos -> {len(df_unico)} únicos "
-        f"({len(df_log)} duplicatas removidas)."
-    )
-    print(
-        f"Arquivos gerados: - {arq_unico} - {arq_log_csv} - {ARQUIVO_RELATORIO_MD}"
+    executar_cli_etapa(
+        lambda config, dry_run: executar(
+            config=config,
+            dry_run=dry_run,
+            entrada=args.entrada,
+            saida=args.saida,
+            criar_backup=not args.sem_backup,
+        ),
+        etapa="deduplicar_corpus",
+        familia="01",
+        dry_run=args.dry_run,
+        emitir_json=args.json,
     )
 
 

@@ -71,6 +71,14 @@ from .manifesto_execucao import (
     coletar_inventario_arquivos,
 )
 from .http_client import ClienteHTTPResiliente
+from .etapa_protocolo import (
+    CodigoRetorno,
+    EtapaPipeline,
+    FuncaoEtapa,
+    ResultadoEtapa,
+    executar_cli_etapa,
+    invocar_etapa_segura,
+)
 
 __all__: list[str] = [
     "ARQUIVO_BLACKLIST_ENRIQUECIMENTO",

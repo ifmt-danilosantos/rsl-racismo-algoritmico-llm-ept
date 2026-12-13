@@ -6,22 +6,30 @@ normalização, deduplicação, enriquecimento, extração de resumos, verifica�
 de links, auditoria e análise exploratória da Família 01, protegidas por
 portões de validação (*quality gates*) antes e depois do processamento.
 
+Consume diretamente o contrato padrão ``EtapaPipeline`` (``executar(config,
+dry_run) -> ResultadoEtapa``) de cada módulo, preservando métricas estruturadas,
+artefatos gerados e a semântica uniforme de códigos de retorno:
+    - ``0`` (`SUCESSO`): Execução concluída sem erros ou pendências.
+    - ``1`` (`ERRO`): Falha bloqueante em etapa crítica ou erro de I/O.
+    - ``2`` (`ALERTA_NAO_BLOQUEANTE`): Concluído com pendências/avisos
+      documentados nos relatórios de auditoria.
+
 Fluxo padrão de execução:
-    1. ``validar_dados.py --familia 01`` (Portão de entrada)
-    2. ``normalizar_csv.py`` (Padronização estrutural e encoding UTF-8)
-    3. ``deduplicar_identificacao.py`` (Deduplicação intra e inter-bases)
-    4. ``enriquecer_metadados.py`` (Enriquecimento via OpenAlex/Crossref/etc.)
-    5. ``extrair_resumos_palavras_chave.py`` (Extração de abstracts e keywords)
-    6. ``verificar_links.py`` (Auditoria HTTP/DOI concorrente)
-    7. ``auditar_falsos_positivos.py`` (Auditoria semântica e de colisões)
-    8. ``deduplicar_corpus.py`` (Verificação residual de duplicatas)
-    9. ``analisar_identificacao.py`` (Geração de métricas e gráficos PRISMA)
-    10. ``validar_dados.py --familia 01 --pos-enriquecimento`` (Portão final)
+    1. ``validar_dados.py`` (`familia="01"`) — Portão de entrada
+    2. ``normalizar_csv.py`` (`familia="01"`) — Padronização estrutural e UTF-8
+    3. ``deduplicar_identificacao.py`` — Deduplicação intra e inter-bases
+    4. ``enriquecer_metadados.py`` — Enriquecimento via OpenAlex/Crossref/etc.
+    5. ``extrair_resumos_palavras_chave.py`` — Extração de abstracts e keywords
+    6. ``verificar_links.py`` — Auditoria HTTP/DOI concorrente
+    7. ``auditar_falsos_positivos.py`` — Auditoria semântica e de colisões
+    8. ``deduplicar_corpus.py`` — Verificação residual de duplicatas
+    9. ``analisar_identificacao.py`` — Geração de métricas e gráficos PRISMA
+    10. ``validar_dados.py`` (`familia="01"`, `pos_enriquecimento=True`) — Portão final
 
 Saídas:
-    - Artefatos gerados por cada etapa em ``dados/`` e ``logs/``.
+    - Artefatos gerados por cada etapa em ``dados/`` e ``logs/`` (omitidos em ``--dry-run``).
     - ``logs/relatorio_pipeline_01.md``: Resumo executivo dos tempos, códigos
-      de retorno e status de cada etapa.
+      de retorno, métricas e alertas de cada etapa (omitido em ``--dry-run``).
     - ``logs/manifesto_execucao.json``: Manifesto de linhagem com hashes
       SHA-256 de entrada/saída, ambiente Python e snapshot de configuração.
 """
@@ -29,25 +37,31 @@ Saídas:
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import importlib
 from pathlib import Path
-import subprocess
 import sys
 import time
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from base import (
     ARQUIVO_CONFIG_GLOBAL,
+    ARQUIVO_DEDUP_LOG_PADRAO,
     ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO,
     ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO,
     ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
     ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
     ARQUIVO_MANIFESTO_PADRAO,
-    DIRETORIO_RAIZ,
+    CONFIG,
+    CodigoRetorno,
+    ConfigGlobal,
     ManifestoExecucao,
     PASTA_DADOS,
     PASTA_LOGS,
+    ResultadoEtapa,
+    executar_cli_etapa,
     salvar_texto_atomico,
 )
 
@@ -56,91 +70,171 @@ RELATORIO_ORQUESTRADOR: Path = PASTA_LOGS / "relatorio_pipeline_01.md"
 
 
 @dataclass(frozen=True)
-class EtapaPipeline:
-    """Representa uma etapa executável na pipeline da Família 01."""
+class EspecificacaoEtapa01:
+    """Define a especificação declarativa de uma etapa da Família 01."""
 
     chave: str
     nome: str
-    script: str
-    args: tuple[str, ...] = ()
+    modulo: str
+    kwargs: dict[str, Any] = field(default_factory=dict)
+    aceita_forcar_reconsulta: bool = False
     requer_rede: bool = False
     critica: bool = True
 
+    @property
+    def script(self) -> str:
+        """Retorna o nome do arquivo ``.py`` correspondente ao módulo."""
+        return f"{self.modulo}.py"
 
-ETAPAS_FAMILIA_01: tuple[EtapaPipeline, ...] = (
-    EtapaPipeline(
+
+ETAPAS_FAMILIA_01: tuple[EspecificacaoEtapa01, ...] = (
+    EspecificacaoEtapa01(
         chave="validar_entrada",
         nome="1. Portão de Validação Inicial",
-        script="validar_dados.py",
-        args=("--familia", "01"),
+        modulo="validar_dados",
+        kwargs={"familia": "01"},
         critica=True,
     ),
-    EtapaPipeline(
+    EspecificacaoEtapa01(
         chave="normalizar",
         nome="2. Normalização Estrutural CSV",
-        script="normalizar_csv.py",
+        modulo="normalizar_csv",
+        kwargs={"familia": "01"},
         critica=True,
     ),
-    EtapaPipeline(
+    EspecificacaoEtapa01(
         chave="deduplicar_id",
         nome="3. Deduplicação da Identificação",
-        script="deduplicar_identificacao.py",
+        modulo="deduplicar_identificacao",
         critica=True,
     ),
-    EtapaPipeline(
+    EspecificacaoEtapa01(
         chave="enriquecer",
         nome="4. Enriquecimento de Metadados via APIs",
-        script="enriquecer_metadados.py",
+        modulo="enriquecer_metadados",
+        aceita_forcar_reconsulta=True,
         requer_rede=True,
         critica=True,
     ),
-    EtapaPipeline(
+    EspecificacaoEtapa01(
         chave="extrair_resumos",
         nome="5. Extração de Resumos e Palavras-Chave",
-        script="extrair_resumos_palavras_chave.py",
+        modulo="extrair_resumos_palavras_chave",
+        aceita_forcar_reconsulta=True,
         requer_rede=True,
         critica=True,
     ),
-    EtapaPipeline(
+    EspecificacaoEtapa01(
         chave="verificar_links",
         nome="6. Auditoria Concorrente de Links e DOIs",
-        script="verificar_links.py",
+        modulo="verificar_links",
         requer_rede=True,
         critica=False,
     ),
-    EtapaPipeline(
+    EspecificacaoEtapa01(
         chave="auditar_fp",
         nome="7. Auditoria de Falsos Positivos",
-        script="auditar_falsos_positivos.py",
+        modulo="auditar_falsos_positivos",
         critica=False,
     ),
-    EtapaPipeline(
+    EspecificacaoEtapa01(
         chave="deduplicar_corpus",
         nome="8. Deduplicação Residual do Corpus",
-        script="deduplicar_corpus.py",
+        modulo="deduplicar_corpus",
         critica=True,
     ),
-    EtapaPipeline(
+    EspecificacaoEtapa01(
         chave="analisar",
         nome="9. Análise Quantitativa da Identificação",
-        script="analisar_identificacao.py",
+        modulo="analisar_identificacao",
         critica=False,
     ),
-    EtapaPipeline(
+    EspecificacaoEtapa01(
         chave="validar_final",
         nome="10. Portão de Validação Pós-Enriquecimento",
-        script="validar_dados.py",
-        args=("--familia", "01", "--pos-enriquecimento"),
+        modulo="validar_dados",
+        kwargs={"familia": "01", "pos_enriquecimento": True},
         critica=True,
     ),
 )
 
 
+def _formatar_chamada(
+    spec: EspecificacaoEtapa01,
+    kwargs_efetivos: dict[str, Any],
+    dry_run: bool,
+) -> str:
+    """Formata a assinatura equivalente da invocação para auditoria."""
+    partes = [f"dry_run={dry_run}"]
+    for k, v in kwargs_efetivos.items():
+        partes.append(f"{k}={v!r}")
+    return f"{spec.modulo}.executar({', '.join(partes)})"
+
+
+def invocar_etapa_modulo(
+    spec: EspecificacaoEtapa01,
+    config: ConfigGlobal,
+    dry_run: bool = False,
+    forcar_reconsulta: bool = False,
+) -> tuple[ResultadoEtapa, float, str]:
+    """Importa o módulo da etapa e executa ``executar(config, dry_run)``."""
+    kwargs_efetivos = dict(spec.kwargs)
+    if forcar_reconsulta and spec.aceita_forcar_reconsulta:
+        kwargs_efetivos["forcar_reconsulta"] = True
+
+    assinatura = _formatar_chamada(spec, kwargs_efetivos, dry_run)
+    inicio = time.perf_counter()
+
+    try:
+        mod = importlib.import_module(spec.modulo)
+        fn_executar = getattr(mod, "executar", None)
+        if not callable(fn_executar):
+            res_erro = ResultadoEtapa(
+                etapa=spec.modulo,
+                familia="01",
+                dry_run=dry_run,
+            )
+            res_erro.registrar_erro(
+                f"Módulo `{spec.modulo}` não expõe a função padrão `executar(config, dry_run)`."
+            )
+            res_erro.mensagem = f"Contrato EtapaPipeline ausente em `{spec.script}`."
+            return res_erro, time.perf_counter() - inicio, assinatura
+
+        res = fn_executar(config=config, dry_run=dry_run, **kwargs_efetivos)
+        if not isinstance(res, ResultadoEtapa):
+            res_erro = ResultadoEtapa(
+                etapa=spec.modulo,
+                familia="01",
+                dry_run=dry_run,
+            )
+            res_erro.registrar_erro(
+                f"`{spec.modulo}.executar()` retornou `{type(res).__name__}` em vez de `ResultadoEtapa`."
+            )
+            res_erro.mensagem = "Tipo de retorno inválido no contrato EtapaPipeline."
+            return res_erro, time.perf_counter() - inicio, assinatura
+
+        return res, time.perf_counter() - inicio, assinatura
+
+    except Exception as exc:
+        res_exc = ResultadoEtapa(
+            etapa=spec.modulo,
+            familia="01",
+            dry_run=dry_run,
+        )
+        res_exc.registrar_erro(
+            f"Exceção não tratada em `{spec.script}`: {type(exc).__name__}: {exc}"
+        )
+        res_exc.mensagem = f"Falha interna ao executar `{spec.script}`."
+        return res_exc, time.perf_counter() - inicio, assinatura
+
+
 def gerar_relatorio_orquestracao(
-    resultados: list[dict[str, str]],
+    linhas_etapas: list[dict[str, str]],
+    detalhes_alertas: list[str],
     tempo_total_s: float,
     status_geral: str,
     execucao_id: str | None = None,
+    caminho_relatorio: Path = RELATORIO_ORQUESTRADOR,
 ) -> None:
     """Grava relatório consolidado da execução em ``logs/relatorio_pipeline_01.md``."""
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -156,60 +250,271 @@ def gerar_relatorio_orquestracao(
             f"- **Status Geral:** **{status_geral}**",
             f"- **Tempo Total:** `{tempo_total_s:.2f}s`",
             "",
-            "| Etapa | Script | Status | Duração | Comando |",
-            "| :--- | :--- | :---: | :---: | :--- |",
+            "## 1. Resumo das Etapas Executadas",
+            "",
+            "| Etapa | Script | Status | Cód. | Duração | Síntese / Métricas |",
+            "| :--- | :--- | :---: | :---: | :---: | :--- |",
         ]
     )
 
-    for r in resultados:
+    for r in linhas_etapas:
+        resumo_limpo = r["resumo"].replace("|", "\\|")
         linhas.append(
             f"| {r['nome']} | `{r['script']}` | {r['status']} | "
-            f"`{r['duracao']}` | `{r['comando']}` |"
+            f"`{r['codigo']}` | `{r['duracao']}` | {resumo_limpo} |"
         )
 
-    salvar_texto_atomico("\n".join(linhas) + "\n", RELATORIO_ORQUESTRADOR)
-    print(f"[LOG] Relatório da orquestração salvo em: {RELATORIO_ORQUESTRADOR}")
+    if detalhes_alertas:
+        linhas.extend(
+            [
+                "",
+                "## 2. Alertas e Pendências Registrados (Código 2)",
+                "",
+            ]
+        )
+        for alerta in detalhes_alertas:
+            linhas.append(f"- {alerta}")
+
+    salvar_texto_atomico("\n".join(linhas) + "\n", caminho_relatorio)
 
 
-def executar_etapa(
-    etapa: EtapaPipeline,
-    forcar_reconsulta: bool = False,
+def executar(
+    config: ConfigGlobal = CONFIG,
     dry_run: bool = False,
-) -> tuple[bool, int, float, str]:
-    """Executa uma etapa via subprocesso isolado usando o mesmo interpretador Python."""
-    caminho_script = SCRIPTS_DIR / etapa.script
-    cmd = [sys.executable, str(caminho_script), *etapa.args]
-
-    if forcar_reconsulta and etapa.chave in {"enriquecer", "extrair_resumos"}:
-        cmd.append("--forcar-reconsulta")
-
-    cmd_str = " ".join(
-        Path(p).name if p == sys.executable else p for p in cmd
+    *,
+    inicio_etapa: str | None = None,
+    pular: list[str] | tuple[str, ...] | None = None,
+    offline: bool = False,
+    forcar_reconsulta: bool = False,
+    silencioso: bool = False,
+) -> ResultadoEtapa:
+    """Executa a pipeline da Família 01 implementando ``EtapaPipeline``."""
+    resultado_global = ResultadoEtapa(
+        etapa="executar_pipeline_01",
+        familia="01",
+        dry_run=dry_run,
     )
 
-    if dry_run:
-        print(f"[DRY-RUN] {etapa.nome}: {cmd_str}")
-        return True, 0, 0.0, cmd_str
+    chaves_disponiveis = [e.chave for e in ETAPAS_FAMILIA_01]
+    chave_inicial = inicio_etapa or chaves_disponiveis[0]
+    if chave_inicial not in chaves_disponiveis:
+        resultado_global.registrar_erro(
+            f"Chave de início inválida: `{chave_inicial}`. "
+            f"Opções válidas: {', '.join(chaves_disponiveis)}."
+        )
+        resultado_global.mensagem = "Orquestração abortada: etapa inicial inválida."
+        return resultado_global
 
-    if not caminho_script.exists():
-        print(f"[ERRO] Script não encontrado: {caminho_script}")
-        return False, 127, 0.0, cmd_str
+    idx_inicio = chaves_disponiveis.index(chave_inicial)
+    etapas_selecionadas = ETAPAS_FAMILIA_01[idx_inicio:]
+    etapas_puladas = set(pular or ())
 
-    print(f"\n{'=' * 72}")
-    print(f"EXECUTANDO: {etapa.nome}")
-    print(f"COMANDO:    {cmd_str}")
-    print(f"{'=' * 72}")
+    manifesto: ManifestoExecucao | None = None
+    if not dry_run:
+        manifesto = ManifestoExecucao(
+            familia="01",
+            orquestrador="scripts/executar_pipeline_01.py",
+            argumentos_cli={
+                "inicio_etapa": chave_inicial,
+                "pular": sorted(etapas_puladas),
+                "offline": offline,
+                "forcar_reconsulta": forcar_reconsulta,
+                "dry_run": dry_run,
+            },
+        )
+        manifesto.registrar_entradas(
+            [
+                ARQUIVO_CONFIG_GLOBAL,
+                PASTA_DADOS / "00_base_busca.csv",
+                PASTA_DADOS / "00_string_busca.csv",
+                PASTA_DADOS / "00_criterios_inclusao_exclusao.csv",
+                ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO,
+            ]
+        )
 
-    inicio = time.perf_counter()
-    proc = subprocess.run(cmd, cwd=str(DIRETORIO_RAIZ), check=False)
-    duracao = time.perf_counter() - inicio
+    linhas_relatorio: list[dict[str, str]] = []
+    artefatos_acumulados: list[Path] = []
+    etapas_concluidas = 0
+    etapas_com_alerta = 0
+    etapas_puladas_qtd = 0
+    falha_bloqueante = False
 
-    sucesso = proc.returncode == 0
-    return sucesso, proc.returncode, duracao, cmd_str
+    inicio_global = time.perf_counter()
+
+    for spec in etapas_selecionadas:
+        if spec.chave in etapas_puladas or (offline and spec.requer_rede):
+            motivo = (
+                "Pulado (--offline)"
+                if (offline and spec.requer_rede)
+                else "Pulado (--pular)"
+            )
+            etapas_puladas_qtd += 1
+            if not silencioso:
+                print(f"[SKIP] {spec.nome} -> {motivo}")
+
+            linhas_relatorio.append(
+                {
+                    "nome": spec.nome,
+                    "script": spec.script,
+                    "status": f"⏭️ {motivo}",
+                    "codigo": "0",
+                    "duracao": "0.00s",
+                    "resumo": motivo,
+                }
+            )
+            if manifesto is not None:
+                manifesto.registrar_etapa(
+                    chave=spec.chave,
+                    nome=spec.nome,
+                    status="PULADA",
+                    codigo_retorno=0,
+                    duracao_segundos=0.0,
+                )
+            continue
+
+        if not silencioso:
+            prefixo = "[DRY-RUN] " if dry_run else ""
+            print(f"\n{'=' * 72}")
+            print(f"{prefixo}EXECUTANDO: {spec.nome} ({spec.script})")
+            print(f"{'=' * 72}")
+
+        res_etapa, duracao, _ = invocar_etapa_modulo(
+            spec=spec,
+            config=config,
+            dry_run=dry_run,
+            forcar_reconsulta=forcar_reconsulta,
+        )
+        cod = int(res_etapa.codigo_retorno)
+
+        for k_met, v_met in res_etapa.metricas.items():
+            resultado_global.registrar_metrica(f"{spec.chave}.{k_met}", v_met)
+
+        for aviso in res_etapa.avisos:
+            resultado_global.registrar_alerta(f"[{spec.chave}] {aviso}")
+
+        for art in res_etapa.artefatos:
+            p_art = Path(art)
+            if p_art not in artefatos_acumulados:
+                artefatos_acumulados.append(p_art)
+
+        if cod == int(CodigoRetorno.SUCESSO):
+            etapas_concluidas += 1
+            status_item = "🔍 Dry-Run OK" if dry_run else "✅ OK"
+            status_manifesto = "DRY_RUN" if dry_run else "CONCLUIDA"
+        elif cod == int(CodigoRetorno.ALERTA_NAO_BLOQUEANTE):
+            etapas_concluidas += 1
+            etapas_com_alerta += 1
+            status_item = "⚠️ Alerta (Cód. 2)"
+            status_manifesto = "CONCLUIDA_COM_ALERTA"
+        elif spec.critica:
+            status_item = "❌ Falha Crítica"
+            status_manifesto = "FALHA_CRITICA"
+            for erro in res_etapa.erros or [res_etapa.mensagem]:
+                resultado_global.registrar_erro(f"[{spec.chave}] {erro}")
+        else:
+            status_item = "⚠️ Falha Não-Crítica"
+            status_manifesto = "FALHA_NAO_CRITICA"
+            for erro in res_etapa.erros or [res_etapa.mensagem]:
+                resultado_global.registrar_alerta(
+                    f"[{spec.chave}] Etapa não-crítica falhou: {erro}"
+                )
+
+        if not silencioso:
+            print(f"-> Status: {status_item} ({duracao:.2f}s) | {res_etapa.mensagem}")
+
+        linhas_relatorio.append(
+            {
+                "nome": spec.nome,
+                "script": spec.script,
+                "status": status_item,
+                "codigo": str(cod),
+                "duracao": f"{duracao:.2f}s",
+                "resumo": res_etapa.mensagem or "—",
+            }
+        )
+
+        if manifesto is not None:
+            manifesto.registrar_etapa(
+                chave=spec.chave,
+                nome=spec.nome,
+                status=status_manifesto,
+                codigo_retorno=cod,
+                duracao_segundos=duracao,
+            )
+
+        if cod == int(CodigoRetorno.ERRO) and spec.critica:
+            falha_bloqueante = True
+            if not silencioso:
+                print(
+                    f"\n[ABORTADO] Etapa crítica '{spec.nome}' retornou erro bloqueante (código 1). "
+                    "Pipeline interrompida para preservar integridade."
+                )
+            break
+
+    tempo_total = time.perf_counter() - inicio_global
+
+    if falha_bloqueante:
+        resultado_global.codigo_retorno = CodigoRetorno.ERRO
+        status_geral = "REPROVADO (ERRO BLOQUEANTE)"
+        status_manifesto_geral = "REPROVADO"
+    elif resultado_global.avisos:
+        resultado_global.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
+        status_geral = (
+            "SIMULAÇÃO COM ALERTAS (DRY-RUN)"
+            if dry_run
+            else "CONCLUÍDO COM ALERTAS (CÓD. 2)"
+        )
+        status_manifesto_geral = "SUCESSO_COM_ALERTAS"
+    else:
+        resultado_global.codigo_retorno = CodigoRetorno.SUCESSO
+        status_geral = (
+            "SIMULAÇÃO (DRY-RUN)" if dry_run else "CONCLUÍDO COM SUCESSO"
+        )
+        status_manifesto_geral = "SUCESSO"
+
+    if not dry_run:
+        execucao_id = manifesto.execucao_id if manifesto is not None else None
+        gerar_relatorio_orquestracao(
+            linhas_etapas=linhas_relatorio,
+            detalhes_alertas=resultado_global.avisos,
+            tempo_total_s=tempo_total,
+            status_geral=status_geral,
+            execucao_id=execucao_id,
+            caminho_relatorio=RELATORIO_ORQUESTRADOR,
+        )
+        resultado_global.registrar_artefato(RELATORIO_ORQUESTRADOR)
+
+        for art in artefatos_acumulados:
+            resultado_global.registrar_artefato(art)
+
+        if manifesto is not None:
+            saidas_manifesto = [
+                ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
+                ARQUIVO_DEDUP_LOG_PADRAO,
+                ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
+                ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO,
+                RELATORIO_ORQUESTRADOR,
+            ]
+            manifesto.registrar_saidas(saidas_manifesto)
+            manifesto.finalizar_e_salvar(status_geral=status_manifesto_geral)
+            resultado_global.registrar_artefato(ARQUIVO_MANIFESTO_PADRAO)
+
+    resultado_global.registrar_metrica("etapas_selecionadas", len(etapas_selecionadas))
+    resultado_global.registrar_metrica("etapas_concluidas", etapas_concluidas)
+    resultado_global.registrar_metrica("etapas_com_alerta", etapas_com_alerta)
+    resultado_global.registrar_metrica("etapas_puladas", etapas_puladas_qtd)
+    resultado_global.registrar_metrica("tempo_total_segundos", round(tempo_total, 3))
+
+    modo = "Simulação (dry-run)" if dry_run else "Pipeline Família 01"
+    resultado_global.mensagem = (
+        f"{modo}: {status_geral} em {tempo_total:.2f}s "
+        f"({etapas_concluidas} concluída(s), {etapas_com_alerta} com alerta, {etapas_puladas_qtd} pulada(s))."
+    )
+    return resultado_global
 
 
 def main() -> None:
-    """Interpreta argumentos CLI e coordena o ciclo de vida da pipeline."""
+    """Ponto de entrada CLI seguindo o contrato padrão do pipeline."""
     chaves_disponiveis = [e.chave for e in ETAPAS_FAMILIA_01]
 
     parser = argparse.ArgumentParser(
@@ -241,159 +546,30 @@ def main() -> None:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Exibe a ordem e os comandos das etapas sem executá-los.",
+        help="Executa todas as etapas em modo simulado (sem gravar CSVs, relatórios ou manifesto).",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emite o resultado consolidado da pipeline em formato JSON.",
     )
     args = parser.parse_args()
 
-    idx_inicio = chaves_disponiveis.index(args.inicio_etapa)
-    etapas_selecionadas = ETAPAS_FAMILIA_01[idx_inicio:]
-    etapas_puladas = set(args.pular)
-
-    manifesto: ManifestoExecucao | None = None
-    if not args.dry_run:
-        manifesto = ManifestoExecucao(
-            familia="01",
-            orquestrador="scripts/executar_pipeline_01.py",
-            argumentos_cli=vars(args),
-        )
-        manifesto.registrar_entradas(
-            [
-                ARQUIVO_CONFIG_GLOBAL,
-                PASTA_DADOS / "00_base_busca.csv",
-                PASTA_DADOS / "00_string_busca.csv",
-                PASTA_DADOS / "00_criterios_inclusao_exclusao.csv",
-                ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO,
-            ]
-        )
-
-    resultados: list[dict[str, str]] = []
-    inicio_global = time.perf_counter()
-    falha_critica = False
-    erro_interno = False
-
-    try:
-        for etapa in etapas_selecionadas:
-            if etapa.chave in etapas_puladas or (
-                args.offline and etapa.requer_rede
-            ):
-                motivo = (
-                    "Pulado (--offline)"
-                    if (args.offline and etapa.requer_rede)
-                    else "Pulado (--pular)"
-                )
-                print(f"[SKIP] {etapa.nome} -> {motivo}")
-                resultados.append(
-                    {
-                        "nome": etapa.nome,
-                        "script": etapa.script,
-                        "status": f"⏭️ {motivo}",
-                        "duracao": "0.00s",
-                        "comando": "—",
-                    }
-                )
-                if manifesto is not None:
-                    manifesto.registrar_etapa(
-                        chave=etapa.chave,
-                        nome=etapa.nome,
-                        status="PULADA",
-                        codigo_retorno=0,
-                        duracao_segundos=0.0,
-                    )
-                continue
-
-            sucesso, codigo_ret, duracao, cmd_str = executar_etapa(
-                etapa=etapa,
-                forcar_reconsulta=args.forcar_reconsulta,
-                dry_run=args.dry_run,
-            )
-
-            if args.dry_run:
-                status_item = "🔍 Dry-Run"
-                status_manifesto = "DRY_RUN"
-            elif sucesso:
-                status_item = "✅ OK"
-                status_manifesto = "CONCLUIDA"
-            elif etapa.critica:
-                status_item = "❌ Falha Crítica"
-                status_manifesto = "FALHA_CRITICA"
-            else:
-                status_item = "⚠️ Falha Não-Crítica"
-                status_manifesto = "FALHA_NAO_CRITICA"
-
-            resultados.append(
-                {
-                    "nome": etapa.nome,
-                    "script": etapa.script,
-                    "status": status_item,
-                    "duracao": f"{duracao:.2f}s",
-                    "comando": cmd_str,
-                }
-            )
-
-            if manifesto is not None:
-                manifesto.registrar_etapa(
-                    chave=etapa.chave,
-                    nome=etapa.nome,
-                    status=status_manifesto,
-                    codigo_retorno=codigo_ret,
-                    duracao_segundos=duracao,
-                )
-
-            if not sucesso and etapa.critica:
-                falha_critica = True
-                print(
-                    f"\n[ABORTADO] Etapa crítica '{etapa.nome}' falhou. "
-                    "Pipeline interrompida para preservar integridade."
-                )
-                break
-    except Exception:
-        erro_interno = True
-        raise
-    finally:
-        tempo_total = time.perf_counter() - inicio_global
-        status_geral = (
-            "SIMULAÇÃO (DRY-RUN)"
-            if args.dry_run
-            else (
-                "ERRO INTERNO"
-                if erro_interno
-                else ("REPROVADO" if falha_critica else "CONCLUÍDO COM SUCESSO")
-            )
-        )
-
-        if not args.dry_run:
-            execucao_id = (
-                manifesto.execucao_id if manifesto is not None else None
-            )
-            gerar_relatorio_orquestracao(
-                resultados, tempo_total, status_geral, execucao_id=execucao_id
-            )
-
-            if manifesto is not None:
-                manifesto.registrar_saidas(
-                    [
-                        ARQUIVO_IDENTIFICACAO_UNICA_PADRAO,
-                        PASTA_DADOS / "01_deduplicacao_log.csv",
-                        ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO,
-                        ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO,
-                        RELATORIO_ORQUESTRADOR,
-                    ]
-                )
-                status_manifesto_geral = (
-                    "ERRO_INTERNO"
-                    if erro_interno
-                    else ("REPROVADO" if falha_critica else "SUCESSO")
-                )
-                registro = manifesto.finalizar_e_salvar(
-                    status_geral=status_manifesto_geral
-                )
-                print(
-                    f"[AUDITORIA] Manifesto salvo em '{ARQUIVO_MANIFESTO_PADRAO}' "
-                    f"(ID: {registro['execucao_id']})."
-                )
-
-    if falha_critica:
-        sys.exit(1)
+    executar_cli_etapa(
+        lambda config, dry_run: executar(
+            config=config,
+            dry_run=dry_run,
+            inicio_etapa=args.inicio_etapa,
+            pular=args.pular,
+            offline=args.offline,
+            forcar_reconsulta=args.forcar_reconsulta,
+            silencioso=args.json,
+        ),
+        etapa="executar_pipeline_01",
+        familia="01",
+        dry_run=args.dry_run,
+        emitir_json=args.json,
+    )
 
 
 if __name__ == "__main__":
