@@ -1,214 +1,195 @@
-"""Módulo utilitário de cache negativo para consultas a APIs bibliográficas.
+"""Gerenciamento de cache negativo persistente com política de expiração (TTL).
 
-Evita a duplicação de lógica e requisições redundantes entre etapas do pipeline
-(como enriquecimento de metadados e extração de resumos/palavras-chave). O cache
-armazena assinaturas determinísticas (hashes SHA-256 truncados) de registros que
-não retornaram resultados em consultas anteriores, suportando expiração por TTL
-(Time-To-Live) e escrita atômica em disco.
+Evita reconsultas redundantes a APIs externas para registros bibliográficos
+que já falharam anteriormente, mas permite reavaliação periódica automática
+após ``CACHE_NEGATIVO_TTL_DIAS`` dias para capturar artigos recentemente
+indexados pelas bases acadêmicas.
 """
 
-from datetime import datetime, timezone
-import hashlib
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
+import tempfile
 from typing import Any
 
-DIRETORIO_RAIZ: Path = Path(__file__).resolve().parent.parent
-ARQUIVO_CACHE_NEGATIVO: Path = (
-    DIRETORIO_RAIZ / "logs" / ".cache_consultas_sem_retorno.json"
+from .constantes import (
+    CACHE_NEGATIVO_TTL_DIAS,
+    PASTA_LOGS,
 )
-FORMATO_DATA_UTC: str = "%Y-%m-%d %H:%M:%S UTC"
 
 
-def gerar_assinatura_registro(campos: dict[str, str]) -> str:
-    """Gera um hash SHA-256 determinístico dos metadados usados na busca.
+def _agora_utc() -> datetime:
+    """Retorna o instante atual em UTC com timezone explícito."""
+    return datetime.now(timezone.utc)
 
-    Ordena as chaves do dicionário e normaliza valores (remoção de espaços
-    nas extremidades e conversão para minúsculas) antes de calcular o digest,
-    garantindo que pequenas variações de formatação não invalidem o cache.
 
-    Args:
-        campos: Dicionário mapeando nomes de campos aos seus respectivos valores
-            utilizados como parâmetros de busca (ex.: título, DOI, autores).
-
-    Returns:
-        str: Primeiros 16 caracteres hexadecimais do hash SHA-256 resultante.
-    """
-    conteudo = "|".join(
-        f"{k}:{str(v or '').strip().lower()}" for k, v in sorted(campos.items())
-    )
-    return hashlib.sha256(conteudo.encode("utf-8")).hexdigest()[:16]
+def _interpretar_timestamp_utc(valor: str | None) -> datetime | None:
+    """Converte string ISO-8601 em ``datetime`` UTC (ou ``None`` se inválida)."""
+    if not valor or not isinstance(valor, str):
+        return None
+    texto = valor.strip()
+    if not texto:
+        return None
+    if texto.endswith("Z"):
+        texto = f"{texto[:-1]}+00:00"
+    try:
+        dt = datetime.fromisoformat(texto)
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except ValueError:
+        return None
 
 
 class CacheNegativo:
-    """Gerencia o histórico de registros consultados sem retorno nas APIs.
-
-    Isola entradas por ``etapa`` dentro de um arquivo JSON compartilhado,
-    permitindo invalidação automática caso os metadados do registro sejam
-    alterados (via comparação de assinatura) ou caso o tempo de vida (TTL)
-    configure expiração.
-
-    Attributes:
-        etapa: Identificador do estágio do pipeline (namespace no JSON).
-        ativo: Indica se a verificação de cache deve bloquear novas consultas.
-        ttl_dias: Tempo máximo de validade de uma entrada em dias. Se ``None``,
-            as entradas nunca expiram por tempo.
-        dados: Mapeamento em memória de ``id_ref`` para seus metadados de falha.
-    """
+    """Cache persistente em JSON por etapa do pipeline com expiração (TTL)."""
 
     def __init__(
         self,
         etapa: str,
         ativo: bool = True,
         ttl_dias: int | None = None,
+        arquivo_cache: Path | None = None,
     ) -> None:
-        """Inicializa a instância e carrega o cache existente do disco.
-
-        Args:
-            etapa: Nome da etapa do fluxo de processamento (ex.: ``"metadados"``).
-            ativo: Se ``False``, ``deve_pular`` sempre retornará ``False``, mas
-                novas falhas ainda podem ser registradas.
-            ttl_dias: Número de dias até que um registro sem retorno seja
-                elegível para nova tentativa. ``None`` desativa a expiração.
-        """
-        self.etapa: str = etapa
+        self.etapa: str = etapa.strip()
         self.ativo: bool = ativo
-        self.ttl_dias: int | None = ttl_dias
-        self.dados: dict[str, dict[str, Any]] = self._carregar()
-        self._alterado: bool = False
+        self.ttl_dias: int = (
+            ttl_dias if ttl_dias is not None else CACHE_NEGATIVO_TTL_DIAS
+        )
+        self.arquivo_cache: Path = (
+            arquivo_cache
+            if arquivo_cache is not None
+            else PASTA_LOGS / f".cache_negativo_{self.etapa}.json"
+        )
+        self._registros: dict[str, dict[str, Any]] = {}
+        self._sujo: bool = False
+        self._carregar()
 
-    def _carregar(self) -> dict[str, dict[str, Any]]:
-        """Carrega os dados da etapa atual a partir do arquivo JSON de cache.
-
-        Returns:
-            dict[str, dict[str, Any]]: Dicionário indexado por ``id_ref`` ou
-            dicionário vazio caso o arquivo não exista ou esteja inválido.
-        """
-        if not ARQUIVO_CACHE_NEGATIVO.exists():
-            return {}
+    def _carregar(self) -> None:
+        """Carrega entradas persistidas em disco."""
+        if not self.arquivo_cache.exists():
+            self._registros = {}
+            return
         try:
-            bruto = json.loads(ARQUIVO_CACHE_NEGATIVO.read_text(encoding="utf-8"))
-            etapa_dados = bruto.get(self.etapa, {})
-            return etapa_dados if isinstance(etapa_dados, dict) else {}
-        except (OSError, json.JSONDecodeError, AttributeError):
-            return {}
+            conteudo = json.loads(
+                self.arquivo_cache.read_text(encoding="utf-8")
+            )
+            if isinstance(conteudo, dict):
+                # Suporta tanto estrutura envelopada {"registros": {...}} quanto mapa plano
+                bruto = conteudo.get("registros", conteudo)
+                if isinstance(bruto, dict):
+                    self._registros = {
+                        str(k): (
+                            v
+                            if isinstance(v, dict)
+                            else {"assinatura": str(v), "timestamp": ""}
+                        )
+                        for k, v in bruto.items()
+                    }
+        except Exception:
+            self._registros = {}
 
-    def _expirou(self, entrada: dict[str, Any]) -> bool:
-        """Verifica se uma entrada do cache ultrapassou o limite ``ttl_dias``.
-
-        Args:
-            entrada: Dicionário de metadados associado a um ``id_ref``.
-
-        Returns:
-            bool: ``True`` se o registro expirou ou possui timestamp inválido;
-            ``False`` caso contrário ou se ``ttl_dias`` for ``None``.
-        """
-        if self.ttl_dias is None:
+    def _esta_expirado(
+        self, entrada: dict[str, Any], referencia: datetime | None = None
+    ) -> bool:
+        """Indica se o registro de falha ultrapassou o ``ttl_dias`` configurado."""
+        if self.ttl_dias <= 0:
             return False
-        data_str = entrada.get("ultima_tentativa", "")
-        if not data_str:
+
+        dt_registro = _interpretar_timestamp_utc(entrada.get("timestamp"))
+        if dt_registro is None:
+            # Entradas legadas sem timestamp são reavaliadas para ganhar carimbo UTC
             return True
-        try:
-            dt_tentativa = datetime.strptime(
-                data_str, FORMATO_DATA_UTC
-            ).replace(tzinfo=timezone.utc)
-            idade_dias = (
-                datetime.now(timezone.utc) - dt_tentativa
-            ).total_seconds() / 86400.0
-            return idade_dias >= self.ttl_dias
-        except ValueError:
-            return True
+
+        agora = referencia if referencia is not None else _agora_utc()
+        return (agora - dt_registro) >= timedelta(days=self.ttl_dias)
 
     def deve_pular(self, id_ref: str, assinatura: str) -> bool:
-        """Avalia se a consulta para um registro deve ser ignorada.
-
-        Args:
-            id_ref: Identificador único da referência bibliográfica.
-            assinatura: Hash gerado por ``gerar_assinatura_registro`` para os
-                metadados atuais do registro.
-
-        Returns:
-            bool: ``True`` se o cache estiver ativo, a assinatura coincidir com
-            a tentativa anterior e o TTL não tiver expirado.
-        """
+        """Retorna ``True`` se a falha ainda está válida dentro do TTL e assinatura."""
         if not self.ativo:
             return False
-        entrada = self.dados.get(id_ref)
-        if not entrada or entrada.get("assinatura") != assinatura:
+
+        entrada = self._registros.get(id_ref)
+        if not entrada:
             return False
-        return not self._expirou(entrada)
+
+        if str(entrada.get("assinatura", "")) != assinatura:
+            return False
+
+        if self._esta_expirado(entrada):
+            return False
+
+        return True
 
     def registrar_falha(
         self,
         id_ref: str,
         assinatura: str,
-        motivo: str = "sem_retorno_api",
+        motivo: str = "nao_encontrado",
+        timestamp_utc: datetime | None = None,
     ) -> None:
-        """Registra ou atualiza uma falha de consulta no cache negativo.
-
-        Incrementa o contador de tentativas caso a assinatura seja idêntica à
-        anterior ou reinicia a contagem em 1 se os metadados mudaram.
-
-        Args:
-            id_ref: Identificador único da referência bibliográfica.
-            assinatura: Hash determinístico dos metadados consultados.
-            motivo: Código descritivo da falha (padrão: ``"sem_retorno_api"``).
-        """
-        anterior = self.dados.get(id_ref, {})
-        tentativas = (
-            int(anterior.get("tentativas", 0)) + 1
-            if anterior.get("assinatura") == assinatura
-            else 1
-        )
-        self.dados[id_ref] = {
+        """Registra ou renova uma falha com carimbo temporal UTC."""
+        agora = timestamp_utc if timestamp_utc is not None else _agora_utc()
+        self._registros[id_ref] = {
             "assinatura": assinatura,
             "motivo": motivo,
-            "tentativas": tentativas,
-            "ultima_tentativa": datetime.now(timezone.utc).strftime(
-                FORMATO_DATA_UTC
-            ),
+            "timestamp": agora.strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
-        self._alterado = True
+        self._sujo = True
 
     def limpar_registro(self, id_ref: str) -> None:
-        """Remove o identificador do cache negativo após uma consulta bem-sucedida.
+        """Remove o registro do cache negativo após sucesso na recuperação."""
+        if id_ref in self._registros:
+            del self._registros[id_ref]
+            self._sujo = True
 
-        Args:
-            id_ref: Identificador único da referência a ser removida.
-        """
-        if id_ref in self.dados:
-            del self.dados[id_ref]
-            self._alterado = True
+    def purgar_expirados(self) -> int:
+        """Remove do dicionário em memória todos os registros vencidos pelo TTL."""
+        if self.ttl_dias <= 0:
+            return 0
+        agora = _agora_utc()
+        expirados = [
+            id_ref
+            for id_ref, entrada in self._registros.items()
+            if self._esta_expirado(entrada, referencia=agora)
+        ]
+        for id_ref in expirados:
+            del self._registros[id_ref]
+        if expirados:
+            self._sujo = True
+        return len(expirados)
 
     def salvar(self) -> None:
-        """Persiste o cache negativo em disco de forma atômica se houve alterações.
-
-        Relê o arquivo completo antes de gravar para preservar dados de outras
-        etapas concorrentes, escreve em um arquivo temporário ``.tmp`` e usa
-        ``os.replace`` para evitar corrupção em caso de interrupção.
-        """
-        if not self._alterado:
+        """Persiste o cache em JSON de forma atômica caso haja modificações."""
+        if not self._sujo:
             return
-        ARQUIVO_CACHE_NEGATIVO.parent.mkdir(parents=True, exist_ok=True)
-        completo: dict[str, Any] = {}
-        if ARQUIVO_CACHE_NEGATIVO.exists():
-            try:
-                completo = json.loads(
-                    ARQUIVO_CACHE_NEGATIVO.read_text(encoding="utf-8")
-                )
-                if not isinstance(completo, dict):
-                    completo = {}
-            except (OSError, json.JSONDecodeError):
-                completo = {}
 
-        completo[self.etapa] = dict(sorted(self.dados.items()))
-        tmp_path = ARQUIVO_CACHE_NEGATIVO.with_suffix(
-            f"{ARQUIVO_CACHE_NEGATIVO.suffix}.tmp"
+        self.arquivo_cache.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "etapa": self.etapa,
+            "ttl_dias": self.ttl_dias,
+            "atualizado_em": _agora_utc().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "registros": dict(sorted(self._registros.items())),
+        }
+
+        fd, temp_path_str = tempfile.mkstemp(
+            dir=str(self.arquivo_cache.parent),
+            prefix=f".{self.arquivo_cache.stem}_",
+            suffix=".tmp",
         )
-        tmp_path.write_text(
-            json.dumps(completo, indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
-        os.replace(tmp_path, ARQUIVO_CACHE_NEGATIVO)
-        self._alterado = False
+        temp_path = Path(temp_path_str)
+        try:
+            os.close(fd)
+            temp_path.write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            os.replace(temp_path, self.arquivo_cache)
+            self._sujo = False
+        except Exception:
+            if temp_path.exists():
+                temp_path.unlink(missing_ok=True)
+            raise
