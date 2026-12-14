@@ -75,9 +75,10 @@ Preprint - AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre ra
 │       ├── importar_bibliografia.md                   # Guia do utilitário importar_bibliografia.py
 │       └── mesclar_planilhas_busca.md                 # Guia do utilitário mesclar_planilhas_busca.py
 ├── figuras/                                           # Figuras analíticas em alta resolução (300 DPI) geradas via script
-├── logs/                                              # Relatórios diagnósticos, caches e logs de auditoria
+├── logs/                                              # Relatórios diagnósticos, caches, manifestos e logs de auditoria
 │   ├── .cache_consultas_sem_retorno.json              # Cache negativo persistente (SHA-256) para evitar reconsultas
-│   ├── falsos_positivos_blacklist.json                # Lista de bloqueio automática contra correspondências errôneas
+│   ├── falsos_positivos_blacklist.json                # Lista de bloqueio contra correspondências errôneas
+│   ├── manifesto_execucao.json                        # Manifesto de execução e linhagem FAIR (SHA-256 e ambiente)
 │   ├── relatorio_deduplicacao_prisma.md               # Balanço de deduplicação intra-base e inter-bases (PRISMA)
 │   ├── relatorio_validacao.md                         # Auditoria de codificação UTF-8 e integridade referencial
 │   ├── relatorio_normalizacao.md                      # Diagnóstico de padronização de caracteres e DOIs
@@ -94,9 +95,11 @@ Preprint - AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre ra
 │   ├── strings_busca.md                               # Protocolo de Busca e Estratégia de Recuperação (PRISMA)
 │   └── v1.0.0 - fluxograma_prisma                     # Fluxograma da execução do protocolo
 ├── report/                                            # Relatórios analíticos, sínteses temáticas e exportações bibliométricas
-└── scripts/                                           # Scripts modulares de processamento, auditoria e visualização
-    ├── normalizacao_campos.py                         # Biblioteca compartilhada de sanitização de strings, anos e DOIs
-    ├── cache_negativo.py                              # Gerenciador de cache negativo com hash SHA-256, TTL e escrita atômica
+└── scripts/                                           # Scripts modulares de processamento, auditoria, orquestração e testes
+    ├── base/                                          # Infraestrutura compartilhada do pipeline (protocolo, I/O, HTTP, cache, log)
+    ├── exec/                                          # Orquestradores de execução por família/etapa
+    ├── tests/                                         # Suíte de testes automatizados (pytest) e subpasta .old/ de legado
+    ├── utilitarios/                                   # Ferramentas auxiliares para coleta, importação e consolidação
     ├── deduplicar_identificacao.py                    # Deduplicação pré-triagem via Union-Find com log PRISMA auditável
     ├── validar_dados.py                               # Portão de entrada/saída: codificação, esquemas e integridade referencial
     ├── normalizar_csv.py                              # Higienização UTF-8, espaços, formatos e DOIs
@@ -106,18 +109,15 @@ Preprint - AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre ra
     ├── auditar_falsos_positivos.py                    # Validação cruzada Título × Resumo para bloquear correspondências errôneas
     ├── deduplicar_corpus.py                           # Auditoria de duplicatas ocultas e conflitos no corpus enriquecido
     ├── sincronizar_metadados_derivados.py             # Propaga metadados enriquecidos para as tabelas derivadas sem alterar análises
+    ├── migrar_estrutura_dados.py                      # Migra estrutura tabular para o modelo relacional normalizado
+    ├── analisar_identificacao.py                      # Análise PRISMA, auditoria de qualidade e perfil bibliométrico da Família 01
     ├── gerar_graficos.py                              # Gera as figuras PRISMA em 300 DPI na pasta figuras/
     ├── gerar_bibtex.py                                # Exporta referências BibTeX a partir do corpus final
     ├── analise_bibliometrica_bruta.py                 # Gera relatório de análise bibliométrica dos dados brutos
     ├── analise_palavras_chave.py                      # Mapeia frequência e coocorrência de palavras-chave
     ├── exportar_matriz_sintese.py                     # Agrupa estudos por eixo temático e exporta síntese em report/
     ├── gerar_relatorio_analise_dados_brutos.py        # Relatório descritivo de 01_identificacao_bruta.csv
-    ├── gerar_relatorio_resumo.py                      # Estatísticas descritivas consolidadas do protocolo PRISMA
-    └── utilitarios/                                   # Ferramentas auxiliares para coleta e importação manual
-        ├── buscar_apis_abertas.py                     # Consulta obras em bases com APIs públicas
-        ├── gerar_relatorio_busca.py                   # Gera relatório diagnóstico de cada sessão de busca
-        ├── importar_bibliografia.py                   # Importa referências externas para a tabela de dados brutos
-        └── mesclar_planilhas_busca.py                 # Consolida múltiplas planilhas de exportação de bases
+    └── gerar_relatorio_resumo.py                      # Estatísticas descritivas consolidadas do protocolo PRISMA
 ```
 
 ---
@@ -126,28 +126,30 @@ Preprint - AÇÕES AFIRMATIVAS E CULTURA DIGITAL: revisão sistemática sobre ra
 
 Para permitir contribuições colaborativas sem perda de trabalho acumulado ou inconsistência entre tabelas, o repositório separa dados primários de artefatos derivados reproduzíveis:
 
-**Edição pela comunidade:** Novos registros devem ser inseridos exclusivamente em `dados/01_identificacao_bruta.csv` (e as decisões qualitativas em `dados/02_triagem_decisao.csv`, `dados/03_elegibilidade_eixos_tematicos.csv` e `dados/04_corpus_final_extracao.csv`).
+**Edição pela comunidade:** Novos registros devem ser inseridos exclusivamente em `dados/01_identificacao_bruta.csv`d (e as decisões qualitativas em `ddados/02_triagem_decisao.csv`, `dados/03_elegibilidade_eixos_tematicos.csv` e `dados/04_corpus_final_extracao.csv`).
 
-**Geração automática, incremental e atômica:** Os arquivos `01_identificacao_unica.csv`, `01_deduplicacao_log.csv`, `01_identificacao_bruta_enriquecido.csv` e `01_identificacao_completa.csv` são gerados automaticamente pelo workflow `.github/workflows/prisma-pipeline.yaml`, utilizando persistência atômica (`.tmp` via `os.replace`) e cache negativo (`logs/.cache_consultas_sem_retorno.json`) para consultar APIs apenas para registros novos ou com metadados alterados.
+**Infraestrutura modular (scripts/base/):** As etapas compartilham o contrato EtapaPipeline (executar, ResultadoEtapa e CodigoRetorno), leitura de configurações em `dados/00_config_global.csv` (`ConfigGlobal`), resolução de recursos via `datapackage.json`, escrita atômica com snapshots em `dados/.historico/`, cliente HTTP resiliente (`ClienteHTTPResiliente`), cache negativo com TTL (`CacheNegativo`), logging unificado e manifesto de execução (`ManifestoExecucao`).
+
+**Geração automática, incremental e atômica:** Os arquivos `01_identificacao_unica.csv`, `01_deduplicacao_log.csv`, `01_identificacao_bruta_enriquecido.csv` e `01_identificacao_completa.csv` são gerados automaticamente pelo workflow `.github/workflows/prisma-pipeline.yaml`, utilizando persistência atômica e cache negativo (`logs/.cache_consultas_sem_retorno.json`) para consultar APIs apenas para registros novos ou com metadados alterados.
 
 ---
 
 ## Sequência de Execução do Pipeline de Dados
 | Etapa | Script / Ferramenta | Função no Pipeline | Log / Artefato Gerado |
 | :--- | :--- | :--- | :--- |
-| 1	| deduplicar_identificacao.py	| Agrupa duplicatas intra-base e inter-bases (Union-Find) e elege o registro canônico	| dados/01_identificacao_unica.csv, dados/01_deduplicacao_log.csv, logs/relatorio_deduplicacao_prisma.md |
-| 2	| validar_dados.py	| Portão de entrada: valida UTF-8, colunas, chaves primárias e estrangeiras	| logs/relatorio_validacao.md |
-| 3	| normalizar_csv.py	| Padroniza codificação, espaços, formatação e estrutura de DOIs	| logs/relatorio_normalizacao.md |
-| 4	| verificar_links.py	| Testa acessibilidade HTTP das URLs com fallback de resolução via Crossref	| logs/relatorio_links.md |
-| 5	| enriquecer_metadados.py	| Preenche anos (XXXX), veículos e DOIs via Crossref, OpenAlex, Semantic Scholar e CORE	| dados/01_identificacao_bruta_enriquecido.csv, logs/relatorio_enriquecimento.md |
-| 6	| extrair_resumos_palavras_chave.py	| Extrai abstracts e palavras-chave via OpenAlex, Crossref e meta tags (OJS/SciELO/DSpace)	| dados/01_identificacao_completa.csv, logs/relatorio_resumos.md |
-| 7	| auditar_falsos_positivos.py	| Compara radicais trilíngues (PT/EN/ES) entre título e resumo com salvaguarda bilíngue	| logs/relatorio_falsos_positivos.md, logs/falsos_positivos_blacklist.json | 
-| 8	| deduplicar_corpus.py	| Audita duplicatas ocultas pós-enriquecimento e conflitos ativos entre registros aprovados	|logs/relatorio_duplicatas.md |
-| 9	| sincronizar_metadados_derivados.py	| Propaga ano, veiculo_publicacao e doi_ou_url corrigidos para tabelas derivadas	| logs/relatorio_sincronizacao.md |
-| 10	| validar_dados.py --pos-enriquecimento	| Portão de saída: revalida sincronismo completo após enriquecimento	| logs/relatorio_validacao.md |
-| 11	| frictionless validate datapackage.json	| Valida conformidade estrutural e relacional FAIR contra o contrato datapackage.json	| logs/relatorio_frictionless.json |
-| 12	| gerar_graficos.py	| Gera as figuras analíticas do protocolo PRISMA em 300 DPI	| figuras/*.png |
-| 13	| gerar_bibtex.py	| Exporta referências bibliográficas padronizadas em BibTeX	| corpus_final.bib |
+| 1 | deduplicar_identificacao.py   | Agrupa duplicatas intra-base e inter-bases (Union-Find) e elege o registro canônico   | dados/01_identificacao_unica.csv, dados/01_deduplicacao_log.csv, logs/relatorio_deduplicacao_prisma.md |
+| 2 | validar_dados.py  | Portão de entrada: valida UTF-8, colunas, chaves primárias e estrangeiras | logs/relatorio_validacao.md |
+| 3 | normalizar_csv.py | Padroniza codificação, espaços, formatação e estrutura de DOIs    | logs/relatorio_normalizacao.md |
+| 4 | verificar_links.py    | Testa acessibilidade HTTP das URLs com fallback de resolução via Crossref | logs/relatorio_links.md |
+| 5 | enriquecer_metadados.py   | Preenche anos (XXXX), veículos e DOIs via Crossref, OpenAlex, Semantic Scholar e CORE | dados/01_identificacao_bruta_enriquecido.csv, logs/relatorio_enriquecimento.md |
+| 6 | extrair_resumos_palavras_chave.py | Extrai abstracts e palavras-chave via OpenAlex, Crossref e meta tags (OJS/SciELO/DSpace)  | dados/01_identificacao_completa.csv, logs/relatorio_resumos.md |
+| 7 | auditar_falsos_positivos.py   | Compara radicais trilíngues (PT/EN/ES) entre título e resumo com salvaguarda bilíngue | logs/relatorio_falsos_positivos.md, logs/falsos_positivos_blacklist.json | 
+| 8 | deduplicar_corpus.py  | Audita duplicatas ocultas pós-enriquecimento e conflitos ativos entre registros aprovados |logs/relatorio_duplicatas.md |
+| 9 | sincronizar_metadados_derivados.py    | Propaga ano, veiculo_publicacao e doi_ou_url corrigidos para tabelas derivadas    | logs/relatorio_sincronizacao.md |
+| 10    | validar_dados.py --pos-enriquecimento | Portão de saída: revalida sincronismo completo após enriquecimento    | logs/relatorio_validacao.md |
+| 11    | frictionless validate datapackage.json    | Valida conformidade estrutural e relacional FAIR contra o contrato datapackage.json   | logs/relatorio_frictionless.json |
+| 12    | gerar_graficos.py | Gera as figuras analíticas do protocolo PRISMA em 300 DPI | figuras/*.png |
+| 13    | gerar_bibtex.py   | Exporta referências bibliográficas padronizadas em BibTeX | corpus_final.bib |
 
 ---
 
@@ -159,10 +161,10 @@ Para permitir contribuições colaborativas sem perda de trabalho acumulado ou i
 * **Idiomas:** Português, Inglês e Espanhol.
 * **Bases de dados:** Portal de Periódicos da CAPES (via CAFe), SciELO e Google Scholar.
 * **Fluxo quantitativo (PRISMA):**
-        1. **Identificação:** registros recuperados nas bases de dados e deduplicados antes da triagem (01_identificacao_bruta.csv $\to$ 01_identificacao_unica.csv).
-        2. **Triagem:** avaliação de título e resumo vinculada formalmente aos critérios CI/CE (02_triagem_decisao.csv).
-        3. **Elegibilidade:** classificação temática, filtro interseccional e avaliação de resolutividade operacional (03_elegibilidade_eixos_tematicos.csv).
-        4. **Inclusão:** estudos consolidados no corpus final para leitura integral e extração analítica (04_corpus_final_extracao.csv).
+        1. **Identificação:** registros recuperados nas bases de dados e deduplicados antes da triagem (`01_identificacao_bruta.csv` $\to$ `01_identificacao_unica.csv`).
+        2. **Triagem:** avaliação de título e resumo vinculada formalmente aos critérios CI/CE (`02_triagem_decisao.csv`).
+        3. **Elegibilidade:** classificação temática, filtro interseccional e avaliação de resolutividade operacional (`03_elegibilidade_eixos_tematicos.csv`).
+        4. **Inclusão:** estudos consolidados no corpus final para leitura integral e extração analítica (`04_corpus_final_extracao.csv`).
 
 ---
 
@@ -274,13 +276,13 @@ Para auditar os conjuntos de dados, regenerar os gráficos ou exportar as refer�
 
 ### Passo a Passo
 
-1. **Clone o repositório e acesse a pasta do projeto:**
+**1. Clone o repositório e acesse a pasta do projeto:**
    ```bash
    git clone https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept.git
    cd rsl-racismo-algoritmico-llm-ept
    ```
 
-2. **Crie e ative um ambiente virtual (recomendado):**
+**2. Crie e ative um ambiente virtual (recomendado):**
    ```bash
    # No Linux/macOS:
    python3 -m venv venv
@@ -291,12 +293,12 @@ Para auditar os conjuntos de dados, regenerar os gráficos ou exportar as refer�
    venv\Scripts\activate
    ```
 
-3. **Instale as dependências:**
+**3. Instale as dependências:**
    ```bash
    pip install -r requirements.txt
    ```
 
-4. **Execute o pipeline completo de auditoria, enriquecimento e artefatos:**
+**4. Execute o pipeline completo de auditoria, enriquecimento e artefatos:**
     ```bash
     # Etapa 1 a 4: Deduplicação PRISMA, validação inicial, normalização e auditoria de links
     python scripts/deduplicar_identificacao.py
@@ -319,7 +321,16 @@ Para auditar os conjuntos de dados, regenerar os gráficos ou exportar as refer�
     python scripts/gerar_graficos.py
     python scripts/gerar_bibtex.py
     ```
-   Os relatórios detalhados de cada etapa serão gravados na pasta logs/.
+
+Os relatórios detalhados de cada etapa serão gravados na pasta `logs/`.
+
+**5. Execute a suíte de testes automatizados:**
+
+    ```bash
+    python -m pytest scripts/test
+    ```
+
+Testes legados baseados em `unittest` foram isolados em `scripts/tests/.old/`.
    
 ---
 

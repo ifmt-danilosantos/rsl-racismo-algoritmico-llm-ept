@@ -1,176 +1,174 @@
 # Scripts do Pipeline da Revisão Sistemática da Literatura (PRISMA)
 
-Esta pasta reúne os módulos Python responsáveis pela orquestração, migração relacional, higienização, deduplicação, enriquecimento bibliográfico, sincronização, auditoria técnica, visualização gráfica e exportação acadêmica da Revisão Sistemática da Literatura (RSL), alinhados ao contrato FAIR (`datapackage.json`) e à arquitetura tabular `00`–`04`.
+Esta pasta reúne os **36 módulos Python** responsáveis pela infraestrutura compartilhada (`base/`), orquestração (`exec/` e `executar_pipeline.py`), migração relacional, higienização, deduplicação, enriquecimento bibliográfico, sincronização, auditoria técnica, visualização gráfica e exportação acadêmica da Revisão Sistemática da Literatura (RSL), alinhados ao contrato FAIR (`datapackage.json`) e à arquitetura tabular `00`–`04`.
+
+
+
+## Organização da Pasta \`scripts/\`
+
+* **`base/` (11 arquivos):** infraestrutura compartilhada do pipeline — `constantes.py`, `config_global.py`, `etapa_protocolo.py` (`EtapaPipeline`, `ResultadoEtapa`, `CodigoRetorno`), `io_datapackage.py` (leitura de `datapackage.json`, *snapshots* em `dados/.historico/` e escrita atômica), `http_client.py` (`ClienteHTTPResiliente`), `cache_negativo.py` (`CacheNegativo` com TTL), `logger.py`, `manifesto_execucao.py` (`ManifestoExecucao`), `matching_bibliografico.py`, `normalizacao_campos.py` e `__init__.py`.  
+* **`exec/` (2 arquivos):** orquestradores modulares da arquitetura atual — `executar_pipeline_01.py` (pipeline da Família `01` com manifesto de execução e relatório em `logs/relatorio_pipeline_01.md`) e `executar_pipeline.py.py` (orquestrador por família `01`–`04`/`todas` ou etapa isolada).  
+* **`utilitarios/` (4 arquivos):** scripts CLI/auxiliares de coleta e importação — `buscar_apis_abertas.py`, `importar_bibliografia.py` (`.bib` e `.ris`), `mesclar_planilhas_busca.py` (`.csv`, `.xlsx` e `.xls`) e `gerar_relatorio_busca.py`.  
+* **Raiz de `scripts/` (19 arquivos):** etapas executáveis do pipeline (`executar` + `main`), módulos utilitários/analíticos e o orquestrador sequencial legado `executar_pipeline.py`.  
+* **`tests/`:** suíte de testes automatizados (`pytest`), incluindo a subpasta `.old/` para testes legados.
 
 ---
 
 ## Fluxo Validado da Família `01` (Identificação PRISMA)
 
-O fluxo operacional consistente e alinhado à arquitetura atual (`00`–`04`) para o processamento completo da etapa de **Identificação (Família `01`)** segue a sequência abaixo:
+Você pode executar as etapas individualmente ou usar o orquestrador da Família `01` (`scripts/exec/executar_pipeline_01.py`):
 
-```bash
-# 1. Portão de entrada e saneamento inicial
-python scripts/validar_dados.py --familia 01
-python scripts/normalizar_csv.py
+```bash  
+# Execução via orquestrador da Família 01  
+python scripts/exec/executar_pipeline_01.py
 
-# 2. Deduplicação intra e inter-bases (pré-triagem)
-python scripts/deduplicar_identificacao.py
-
-# 3. Enriquecimento multi-fonte e verificação de acessibilidade
-python scripts/enriquecer_metadados.py
-python scripts/verificar_links.py
-python scripts/extrair_resumos_palavras_chave.py
-
-# 4. Auditoria pós-enriquecimento e diagnóstico bibliométrico
-python scripts/auditar_falsos_positivos.py
-python scripts/deduplicar_corpus.py
+# Ou execução etapa a etapa na raiz de scripts/  
+python scripts/validar_dados.py --familia 01  
+python scripts/normalizar_csv.py  
+python scripts/deduplicar_identificacao.py  
+python scripts/enriquecer_metadados.py  
+python scripts/verificar_links.py  
+python scripts/extrair_resumos_palavras_chave.py  
+python scripts/auditar_falsos_positivos.py  
+python scripts/deduplicar_corpus.py  
+python scripts/sincronizar_metadados_derivados.py  
+python scripts/validar_dados.py --familia 01 --pos-enriquecimento  
 python scripts/analisar_identificacao.py
 ```
 
----
+## Visão Geral dos Scripts na Raiz de `scripts/` (19 módulos)
 
-## Visão Geral dos Scripts (20 módulos)
+| Script | Papel | Entradas Principais | Saídas Principais |
+| :---- | :---- | :---- | :---- |
+| validar\_dados.py | Etapa do pipeline (executar \+ main) — Auditoria estrutural, referencial e FAIR | datapackage.json, dados/00\_\*.csv a 04\_\*.csv | logs/relatorio\_validacao.md, ResultadoEtapa (CodigoRetorno) |
+| normalizar\_csv.py | Etapa do pipeline (executar \+ main) — Higienização e padronização 00–04 | datapackage.json, dados/00\_\*.csv a 04\_\*.csv | CSVs atualizados atomicamente em UTF-8, logs/relatorio\_normalizacao.md |
+| deduplicar\_identificacao.py | Etapa do pipeline (executar \+ main) — Deduplicação pré-triagem (UnionFind) | dados/01\_identificacao\_bruta.csv, datapackage.json | dados/01\_identificacao\_unica.csv, dados/01\_deduplicacao\_log.csv, logs/relatorio\_deduplicacao\_prisma.md |
+| enriquecer\_metadados.py | Etapa do pipeline (executar \+ main) — Enriquecimento via cascata de APIs | dados/01\_identificacao\_unica.csv, protocolo/blacklist\_enriquecimento.json | dados/01\_identificacao\_bruta\_enriquecido.csv, logs/relatorio\_enriquecimento.md |
+| verificar\_links.py | Etapa do pipeline (executar \+ main) — Auditoria concorrente de URLs e DOIs | dados/01\_identificacao\_\*.csv, dados/02\_triagem\_decisao.csv | logs/relatorio\_links.md |
+| extrair\_resumos\_palavras\_chave.py | Etapa do pipeline (executar \+ main) — Extração incremental de resumos e keywords | dados/01\_identificacao\_bruta\_enriquecido.csv, protocolo/blacklist\_enriquecimento.json | dados/01\_identificacao\_completa.csv, logs/relatorio\_resumos.md |
+| auditar\_falsos\_positivos.py | Etapa do pipeline (executar \+ main) — Coerência lexical Título × Resumo | dados/01\_identificacao\_completa.csv, dados/02\_triagem\_decisao.csv, protocolo/blacklist\_enriquecimento.json | logs/relatorio\_falsos\_positivos.md |
+| deduplicar\_corpus.py | Etapa do pipeline (executar \+ main) — Auditoria de duplicatas pós-enriquecimento | dados/01\_identificacao\_bruta.csv / 01\_identificacao\_unica.csv, datapackage.json | dados/01\_identificacao\_unica.csv, logs/relatorio\_deduplicacao\_prisma.md |
+| analisar\_identificacao.py | Etapa do pipeline (executar \+ main) — Análise PRISMA, qualidade e bibliometria da Família 01 | Artefatos da Família 01 resolvidos via datapackage.json | report/analise\_familia\_01.md, figuras em figuras/ |
+| sincronizar\_metadados\_derivados.py | Script utilitário / CLI — Sincronização entre tabelas 00–04 | dados/01\_identificacao\_completa.csv, dados/00\_criterios\_inclusao\_exclusao.csv, tabelas 02–04 | Tabelas derivadas sincronizadas, logs/relatorio\_sincronizacao.md |
+| migrar\_estrutura\_dados.py | Módulo utilitário / funções — Migração para o modelo relacional 00–04 | dados/01\_identificacao\_bruta.csv e bases anteriores | Backup em dados/backup\_pre\_migracao/, tabelas normalizadas 00–04 |
+| executar\_pipeline.py | Orquestrador de pipeline — Execução sequencial via subprocessos | Scripts do pipeline na pasta scripts/ | Execução cronometrada das etapas configuradas |
+| analise\_palavras\_chave.py | Módulo utilitário / funções — Frequência e nuvens de palavras-chave | dados/01\_identificacao\_completa.csv | figuras/fig6\_nuvem\_palavras\_chave\_geral.png, figuras/fig7\_nuvem\_palavras\_chave\_aprovados.png, report/relatorio\_palavras\_chave.md |
+| analise\_bibliometrica\_bruta.py | Módulo utilitário / funções — Análises bibliométricas da base bruta | dados/01\_identificacao\_bruta.csv, dados/03\_corpus\_final\_extracao.csv | report/analise\_bibliometrica\_bruta.md |
+| gerar\_relatorio\_analise\_dados\_brutos.py | Módulo utilitário / funções — Relatório analítico completo da identificação bruta | dados/01\_identificacao\_bruta.csv (com fallback remoto) | report/relatorio\_identificacao\_bruta.md |
+| gerar\_relatorio\_resumo.py | Módulo utilitário / funções — Relatório consolidado de métricas PRISMA | dados/01\_identificacao\_bruta.csv, dados/02\_triagem\_eixos\_tematicos.csv, dados/03\_corpus\_final\_extracao.csv | report/relatorio\_metricas.md |
+| gerar\_graficos.py | Módulo utilitário / funções — Gráficos analíticos e bibliométricos em 300 DPI | CSVs em dados/ | Figuras em figuras/ (fig1\_\*.png a fig5\_\*.png) |
+| gerar\_bibtex.py | Módulo utilitário / funções — Exportação de referências em BibTeX | dados/03\_corpus\_final\_extracao.csv, dados/01\_identificacao\_bruta.csv | report/corpus\_final.bib |
+| exportar\_matriz\_sintese.py | Módulo utilitário / funções — Matriz de síntese por eixo temático | dados/03\_corpus\_final\_extracao.csv | Arquivos de síntese em report/ (Markdown, LaTeX e .docx) |
 
-| Script | Status / Escopo | Papel no Pipeline | Entradas Principais | Saídas Principais |
-| :--- | :---: | :--- | :--- | :--- |
-| `validar_dados_3.py` | **Estável (Família 01)** | **Auditoria e Quality Gate** | `datapackage.json`, `dados/00_*.csv` a `04_*.csv` | `logs/relatorio_validacao.md` (exit code `0` ou `1`) |
-| `normalizar_csv_3.py` | **Estável (Família 01)** | **Padronização Estrutural** | `datapackage.json`, `dados/00_*.csv` a `04_*.csv` | CSVs sobrescritos atomicamente em `UTF-8`, `logs/relatorio_normalizacao.md` |
-| `deduplicar_identificacao.py` | **Estável (Família 01)** | **Deduplicação Pré-Triagem** | `dados/01_identificacao_bruta.csv`, `datapackage.json` | `dados/01_identificacao_unica.csv`, `01_deduplicacao_log.csv`, `logs/relatorio_deduplicacao_prisma.md` |
-| `enriquecer_metadados.py` | **Estável (Família 01)** | **Enriquecimento Bibliográfico** | `dados/01_identificacao_unica.csv`, `protocolo/blacklist_enriquecimento.json` | `dados/01_identificacao_bruta_enriquecido.csv`, `logs/relatorio_enriquecimento.md` |
-| `verificar_links_3.py` | **Estável (Família 01)** | **Auditoria HTTP / DOI** | `dados/01_identificacao_*.csv`, `dados/02_triagem_decisao.csv` | `logs/relatorio_links.md` |
-| `extrair_resumos_palavras_chave_3.py` | **Estável (Família 01)** | **Enriquecimento Textual** | `dados/01_identificacao_bruta_enriquecido.csv`, `protocolo/blacklist_enriquecimento.json` | `dados/01_identificacao_completa.csv`, `logs/relatorio_resumos.md` |
-| `auditar_falsos_positivos.py` | **Estável (Família 01)** | **Auditoria Semântica (Título × Resumo)** | `dados/01_identificacao_completa.csv`, `02_triagem_decisao.csv`, `blacklist_enriquecimento.json` | `logs/relatorio_falsos_positivos.md` |
-| `deduplicar_corpus.py` | **Estável (Família 01)** | **Auditoria de Duplicatas Pós-Enriq.** | `dados/01_identificacao_completa.csv`, `dados/02_triagem_decisao.csv` | `logs/relatorio_duplicatas.md` |
-| `analisar_identificacao_3.py` | **Estável (Família 01)** | **Análise PRISMA e Bibliometria** | `dados/00_*.csv`, `dados/01_identificacao_bruta.csv`, `dados/01_identificacao_completa.csv` | `report/analise_familia_01.md`, `dados/resumo_01_*.csv` (20), `figuras/01_*.png` (22) |
-| `normalizacao_campos_3.py` | **Biblioteca Base** | **Higienização Pura de Strings** | Strings brutas (títulos, resumos, DOIs, anos) | Metadados canonicalizados (`https://doi.org/...`, `YYYY`) |
-| `executar_pipeline_3.py` | **Orquestrador** | **Execução Encadeada (7 Etapas)** | Scripts auxiliares do pipeline | Execução cronometrada com interrupção em erro |
-| `migrar_estrutura_dados_3.py` | **Migração** | **Migração Relacional (`00`–`04`)** | `dados/01_identificacao_bruta.csv`, `02_*`, `03_*` | `dados/backup_pre_migracao/`, `00_*.csv`, `02_triagem_decisao.csv` |
-| `sincronizar_metadados_derivados_3.py` | **Sincronização** | **Propagação Relacional (`00`–`04`)** | `dados/01_identificacao_completa.csv`, `dados/00_criterios_inclusao_exclusao.csv` | `dados/02_*.csv`, `03_*.csv`, `04_*.csv`, `logs/relatorio_sincronizacao.md` |
-| `analise_palavras_chave.py` | **Análise Complementar** | **Nuvens de Palavras-Chave** | `dados/01_identificacao_completa.csv` | `figuras/fig6_*.png`, `figuras/fig7_*.png`, `report/relatorio_palavras_chave.md` |
-| `gerar_relatorio_analise_dados_brutos_3.py` | *Em revisão* | **Análise Exploratória Bruta (28 seções)** | `dados/01_identificacao_bruta.csv` | `report/relatorio_identificacao_bruta.md` |
-| `analise_bibliometrica_bruta.py` | *Em revisão* | **Análise Bibliométrica Bruta (4 Eixos)** | `dados/01_identificacao_bruta.csv`, `dados/03_corpus_final_extracao.csv` | `report/analise_bibliometrica_bruta.md` |
-| `gerar_relatorio_resumo_3.py` | *Em revisão* | **Relatório Consolidado PRISMA** | `dados/01_*.csv`, `02_*.csv`, `03_*.csv` | `report/relatorio_metricas.md` |
-| `gerar_graficos_3.py` | *Em revisão* | **Visualização Científica (300 DPI)** | `dados/01_*.csv`, `02_*.csv`, `03_*.csv` | `figuras/fig1_*.png` a `fig5_*.png` (5 figuras) |
-| `gerar_bibtex_3.py` | *Em revisão* | **Exportação de Referências LaTeX** | `dados/03_corpus_final_extracao.csv`, `dados/01_identificacao_bruta.csv` | `report/corpus_final.bib` |
-| `exportar_matriz_sintese_3.py` | *Em revisão* | **Exportação da Matriz de Síntese** | `dados/03_corpus_final_extracao.csv` | `report/matriz_sintese.md`, `.tex`, `.docx` |
+## **Detalhamento das Principais Etapas e Orquestradores**
 
-> **Nota sobre compatibilidade:** Os módulos marcados como *Em revisão* ainda referenciam a nomenclatura anterior das tabelas de elegibilidade e extração (`02_triagem_eixos_tematicos.csv` e `03_corpus_final_extracao.csv`) ou colunas legadas de triagem na base bruta, devendo ser atualizados para as Famílias `03` e `04` em ciclos futuros.
+### **`validar_dados.py`**
 
----
+Portão de qualidade (*quality gate*) e auditoria pós-enriquecimento que verifica aderência a `datapackage.json`, unicidade de chaves primárias, integridade referencial entre famílias `00`–`04`, consistência da deduplicação e qualidade textual.
 
-## Detalhamento por Grupo Funcional
+Bash
 
-### 1. Fluxo Consistente da Família `01` (Identificação)
-
-#### `validar_dados_3.py`
-Portão de qualidade (*quality gate*) e auditoria pós-enriquecimento que verifica esquemas contra `datapackage.json`, unicidade de chaves primárias, integridade referencial, partição da deduplicação e ausência de resíduos textuais.
-```bash
+```
 python scripts/validar_dados.py
 python scripts/validar_dados.py --familia 01 --pos-enriquecimento
 ```
 
-#### `normalizar_csv_3.py`
-Padroniza todas as tabelas CSV (`00` a `04`) com leitura resiliente (`UTF-8`, `UTF-8-SIG`, `Latin-1`, `CP1252`), remoção de HTML/JATS e *mojibake*, alinhamento com `datapackage.json`, formatação canônica de chaves (`REFXXX`, `CIXX`, `CEXX`), anos (`YYYY`/`XXXX`), DOIs e gravação atômica.
-```bash
+### **`normalizar_csv.py`**
+
+Padroniza os arquivos CSV das famílias `00`–`04` com leitura resiliente de codificação e separador, higienização de *mojibake* e tags HTML/JATS, alinhamento ao esquema de `datapackage.json`, padronização de chaves (`REFXXX`, `CFGXXX`, `CIXX`/`CEXX`), anos (`YYYY`/`XXXX`), DOIs e gravação atômica.
+
+Bash
+
+```
 python scripts/normalizar_csv.py
 ```
 
-#### `deduplicar_identificacao.py`
-Deduplica registros intra-base e inter-bases antes da triagem utilizando blocagem por DOI e prefixo de título, correspondência em três níveis (`DOI_EXATO`, `TITULO_ANO_AUTOR` com similaridade $\ge 0,90$, `TITULO_ESTRITO` com similaridade $\ge 0,96$) e agrupamento transitivo via `UnionFind`, elegendo o registro canônico por completude e herdando campos vazios.
-```bash
+### **`deduplicar_identificacao.py` e `deduplicar_corpus.py`**
+
+* `deduplicar_identificacao.py`: agrupa duplicatas intra-base e inter-bases antes da triagem com blocagem por DOI e prefixo de título, agrupamento transitivo via `UnionFind`, eleição do registro canônico por completude, herança de campos faltantes e geração do log em `dados/01_deduplicacao_log.csv` e `logs/relatorio_deduplicacao_prisma.md`.  
+* `deduplicar_corpus.py`: executa o agrupamento e a consolidação de registros duplicados/candidatos com geração de relatório em `logs/relatorio_deduplicacao_prisma.md`.
+
+Bash
+
+```
 python scripts/deduplicar_identificacao.py
-python scripts/deduplicar_identificacao.py --entrada dados/01_identificacao_bruta.csv --saida dados/01_identificacao_unica.csv
+python scripts/deduplicar_corpus.py
 ```
 
-#### `enriquecer_metadados.py`
-Preenche incrementalmente lacunas de `veiculo_publicacao`, `doi_ou_url` e `ano` por meio de cascata de APIs (Crossref por DOI, OpenAlex, Crossref por título/autor, Semantic Scholar e CORE v3), com validação cruzada de marcadores seriados/ano/sobrenomes, salvamento atômico a cada 20 registros e cache negativo.
-```bash
+### **`enriquecer_metadados.py`**
+
+Preenche incrementalmente metadados faltantes (`ano`, `veiculo_publicacao`, `doi_ou_url`) em cascata via Crossref (por DOI e por título/autor), OpenAlex, Semantic Scholar e CORE, com validação bibliográfica (`validar_match_bibliografico`), salvamento em lote (`BATCH_SALVAMENTO_ENRIQUECIMENTO`) e `CacheNegativo`.
+
+Bash
+
+```
 python scripts/enriquecer_metadados.py
 python scripts/enriquecer_metadados.py --entrada dados/01_identificacao_unica.csv --forcar-reconsulta
 ```
-* **Variáveis de ambiente opcionais:** `EMAIL_CONTATO` (*polite pool* da OpenAlex/Crossref) e `CORE_API_KEY` (token Bearer para API v3 do CORE).
 
-#### `verificar_links_3.py`
-Audita concorrentemente (`ThreadPoolExecutor`, 12 *workers*, timeout global de 180s) a disponibilidade HTTP de URLs e DOIs, detectando *soft-404* e validando DOIs ativos via Crossref/OpenAlex.
-```bash
+*   
+  **Variáveis de ambiente opcionais:** `EMAIL_CONTATO` (identificação no *polite pool* das APIs) e `CORE_API_KEY` (chave para consultas na API do CORE).
+
+### **`verificar_links.py`**
+
+Audita concorrentemente (`MAX_WORKERS_VERIFICACAO_LINKS` workers, com *timeout* por requisição e *timeout* global) a acessibilidade HTTP de URLs e DOIs via `ClienteHTTPResiliente`, com fallback de resolução via Crossref/OpenAlex e relatório em `logs/relatorio_links.md`.
+
+Bash
+
+```
 python scripts/verificar_links.py
 python scripts/verificar_links.py --apenas-aprovados
 ```
 
-#### `extrair_resumos_palavras_chave_3.py`
-Recupera incrementalmente resumos (*abstracts*) e palavras-chave faltantes via cascata multi-fonte (OpenAlex, CrossRef e *scraping* HTML leve em OJS/SciELO/DSpace), respeitando `blacklist_enriquecimento.json` e o `CacheNegativo`.
-```bash
+### **`extrair_resumos_palavras_chave.py`**
+
+Recupera incrementalmente resumos (*abstracts*) e palavras-chave via OpenAlex, Crossref e extração HTML de páginas acadêmicas, respeitando `protocolo/blacklist_enriquecimento.json`, o cache da saída existente e o `CacheNegativo`.
+
+Bash
+
+```
 python scripts/extrair_resumos_palavras_chave.py
-python scripts/extrair_resumos_palavras_chave.py --entrada dados/01_identificacao_unica.csv --forcar-reconsulta
+python scripts/extrair_resumos_palavras_chave.py --entrada dados/01_identificacao_bruta_enriquecido.csv --forcar-reconsulta
 ```
 
-#### `auditar_falsos_positivos.py`
-Avalia a coerência lexical por radicais trilíngues (PT/EN/ES) entre títulos e resumos recuperados, detectando textos genéricos de dossiês/expedientes, distinguindo obras bilíngues e gerando um bloco JSON pronto para `protocolo/blacklist_enriquecimento.json`.
-```bash
+### **`auditar_falsos_positivos.py`**
+
+Avalia a compatibilidade lexical entre títulos e resumos recuperados usando radicais lexicais trilíngues (PT/EN/ES), identificando obras com baixa compatibilidade, distinguindo possíveis casos bilíngues e gerando `logs/relatorio_falsos_positivos.md`.
+
+Bash
+
+```
 python scripts/auditar_falsos_positivos.py
 python scripts/auditar_falsos_positivos.py --limiar 0.25
 ```
 
-#### `deduplicar_corpus.py`
-Audita duplicatas remanescentes após o enriquecimento em `01_identificacao_completa.csv` cruzando DOI exato, URL canônica e similaridade lexical de título (padrão `0.88`), destacando conflitos críticos em que ambos os pares constam como `"Aprovado"` em `02_triagem_decisao.csv`.
-```bash
-python scripts/deduplicar_corpus.py
-python scripts/deduplicar_corpus.py --limiar 0.90
-```
+### **`analisar_identificacao.py`**
 
-#### `analisar_identificacao_3.py`
-Gera o diagnóstico completo da Família `01` (Identificação), produzindo 20 tabelas estatísticas em CSV (`dados/resumo_01_*.csv`), 22 gráficos em 300 DPI (`figuras/01_*.png`) e o relatório técnico `report/analise_familia_01.md`.
-```bash
+Executa a análise PRISMA, auditoria de qualidade dos metadados e perfil bibliométrico da Família `01` (bases, strings, coautoria, cobertura DOI/URL, evolução anual, veículos, idiomas, palavras-chave e frequência lexical), gerando o relatório em `report/analise_familia_01.md` e as figuras em `figuras/`.
+
+Bash
+
+```
 python scripts/analisar_identificacao.py
 ```
 
----
+### **`exec/executar_pipeline_01.py`, `exec/executar_pipeline.py.py` e `executar_pipeline.py`**
 
-### 2. Infraestrutura, Orquestração e Sincronização (`00`–`04`)
+* `exec/executar_pipeline_01.py`: orquestrador da Família `01` compatível com `EtapaPipeline`, registrando métricas, alertas, relatório consolidado (`logs/relatorio_pipeline_01.md`) e linhagem no manifesto de execução (`logs/manifesto_execucao.json`).  
+* `exec/executar_pipeline.py.py`: orquestrador por família (`01`–`04` ou `todas`) ou etapa isolada.  
+* `executar_pipeline.py`: orquestrador sequencial por subprocesso para execução encadeada das etapas.
 
-#### `normalizacao_campos_3.py`
-Biblioteca interna importada pelos demais scripts (`reparar_mojibake`, `limpar_texto_bibliografico`, `extrair_doi_puro`, `normalizar_doi_ou_url`, `normalizar_ano`). Não possui CLI própria.
+### **`migrar_estrutura_dados.py` e `sincronizar_metadados_derivados.py`**
 
-#### `executar_pipeline_3.py`
-Ponto de entrada único que encadeia e cronometra as 7 etapas do pipeline (`normalizar_csv`, `deduplicar_identificacao`, `enriquecer_metadados`, `extrair_resumos_palavras_chave`, pós-saneamento, `sincronizar_metadados_derivados` e `validar_dados --pos-enriquecimento`), interrompendo imediatamente em caso de erro.
-* `--forcar-reconsulta`: Ignora o cache negativo nas etapas de API.
-* `--pular-apis`: Executa apenas as etapas locais sem chamadas externas.
-* `--pular-deduplicacao`: Omite a etapa de deduplicação intra/inter-bases.
+* `migrar_estrutura_dados.py`: migra a estrutura tabular anterior para o modelo relacional `00`–`04` com backup prévio em `dados/backup_pre_migracao/`.  
+* `sincronizar_metadados_derivados.py`: propaga metadados e chaves relacionais entre as famílias `00`–`04` e registra o log em `logs/relatorio_sincronizacao.md`.
 
-#### `migrar_estrutura_dados_3.py`
-Executa a migração única e idempotente da arquitetura tabular plana para o modelo relacional normalizado (`00`–`04`), gerando backup automático em `dados/backup_pre_migracao/`, criando `00_criterios_inclusao_exclusao.csv` e `02_triagem_decisao.csv`, deslocando as tabelas temáticas/extração (`02 -> 03`, `03 -> 04`) e limpando colunas redundantes da Família `01`.
-```bash
-python scripts/migrar_estrutura_dados.py
-```
+## **Utilitários em `scripts/utilitarios/` e Análises Complementares**
 
-#### `sincronizar_metadados_derivados_3.py`
-Propaga novos registros da base mestre (`01_identificacao_completa.csv`) para `02_triagem_decisao.csv` com status `"Pendente"`, atualiza rótulos de critérios (`00_criterios_inclusao_exclusao.csv`) e sincroniza metadados bibliográficos nas tabelas `03` e `04`.
-```bash
-python scripts/sincronizar_metadados_derivados.py
-python scripts/sincronizar_metadados_derivados.py --remover-avaliados
-```
+* `utilitarios/buscar_apis_abertas.py`: consulta automatizada nas APIs abertas (OpenAlex e Crossref), deduplicação inicial, atribuição de `REFxxx` e registro em `logs/historico_buscas_prisma.json`.  
+* `utilitarios/importar_bibliografia.py`: importa arquivos locais nos formatos `.bib` e `.ris` para a base de identificação bruta.  
+* `utilitarios/mesclar_planilhas_busca.py`: consolida planilhas `.csv`, `.xlsx` e `.xls` mapeando colunas para o esquema da Família `01`.  
+* `utilitarios/gerar_relatorio_busca.py`: audita os dados brutos e gera relatório metodológico da busca em `report/resumo_estrategia_busca.md`.  
+* `analise_palavras_chave.py`: contabiliza descritores em `dados/01_identificacao_completa.csv`, gera nuvens de palavras (`figuras/fig6_nuvem_palavras_chave_geral.png` e `figuras/fig7_nuvem_palavras_chave_aprovados.png`) e salva `report/relatorio_palavras_chave.md`.  
+* `analise_bibliometrica_bruta.py`, `gerar_relatorio_analise_dados_brutos.py`, `gerar_relatorio_resumo.py`, `gerar_graficos.py`, `gerar_bibtex.py` e `exportar_matriz_sintese.py`: módulos de análise descritiva, visualização gráfica, exportação BibTeX e exportação da matriz de síntese.
 
----
-
-### 3. Análises Complementares e Módulos em Revisão (Famílias `03` e `04`)
-
-#### `analise_palavras_chave.py`
-Higieniza descritores de `01_identificacao_completa.csv` (removendo ruídos do OJS/Crossref e fichas catalográficas), contabiliza frequências normalizadas e gera as nuvens de palavras em 300 DPI (`figuras/fig6_nuvem_palavras_chave_geral.png` e `figuras/fig7_nuvem_palavras_chave_aprovados.png`) junto com `report/relatorio_palavras_chave.md`.
-
-#### `gerar_relatorio_analise_dados_brutos_3.py` *(Em revisão)*
-Gera o relatório exploratório detalhado em 28 seções (`report/relatorio_identificacao_bruta.md`) sobre `01_identificacao_bruta.csv` (com fallback remoto no GitHub).
-
-#### `analise_bibliometrica_bruta.py` *(Em revisão)*
-Consolida 4 eixos bibliométricos e metodológicos sobre `01_identificacao_bruta.csv` cruzado com o corpus final em `report/analise_bibliometrica_bruta.md`.
-
-#### `gerar_relatorio_resumo_3.py` *(Em revisão)*
-Consolida as métricas quantitativas das etapas de identificação, triagem temática e extração final em `report/relatorio_metricas.md`.
-
-#### `gerar_graficos_3.py` *(Em revisão)*
-Produz 5 gráficos analíticos em 300 DPI (`figuras/fig1_distribuicao_bases_strings.png` a `fig5_dimensoes_analiticas_corpus.png`) com `matplotlib`.
-
-#### `gerar_bibtex_3.py` *(Em revisão)*
-Gera o arquivo de referências `report/corpus_final.bib` em UTF-8 cruzando o corpus final e `01_identificacao_bruta.csv`.
-
-#### `exportar_matriz_sintese_3.py` *(Em revisão)*
-Exporta a matriz de síntese analítica do corpus final agrupada por eixo temático e 4 dimensões operacionais em Markdown (`report/matriz_sintese.md`), LaTeX (`report/matriz_sintese.tex`) e Word em paisagem (`report/matriz_sintese.docx`).
