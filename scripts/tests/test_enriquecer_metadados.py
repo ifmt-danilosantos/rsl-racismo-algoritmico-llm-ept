@@ -1,3 +1,5 @@
+"""Testes unitários e integrados para enriquecimento de metadados em cascata."""
+
 import importlib.util
 from pathlib import Path
 import sys
@@ -37,6 +39,7 @@ class TestEnriquecerMetadadosCascataEValidacao(unittest.TestCase):
     """Suíte offline e determinística para cascata de APIs e validação cruzada."""
 
     def setUp(self):
+        """Inicializa *mock* HTTP, parâmetros padrão, dados alvo e *fixtures*."""
         self.http_mock = MagicMock()
         self.params_padrao = em.ParametrosEnriquecimento(
             limiar_similaridade=0.80,
@@ -144,6 +147,7 @@ class TestEnriquecerMetadadosCascataEValidacao(unittest.TestCase):
     # ------------------------------------------------------------------
 
     def test_validacao_aceita_match_com_autor_e_ano_dentro_tolerancia(self):
+        """Aceita correspondência com autoria compatível e ano na tolerância."""
         valido = em.validar_match_bibliografico(
             titulo_local=self.titulo_alvo,
             titulo_api=self.titulo_alvo,
@@ -156,6 +160,7 @@ class TestEnriquecerMetadadosCascataEValidacao(unittest.TestCase):
         self.assertTrue(valido)
 
     def test_validacao_rejeita_colisao_homonimo_por_divergencia_autor(self):
+        """Rejeita correspondência quando os autores divergem do registro local."""
         valido = em.validar_match_bibliografico(
             titulo_local=self.titulo_alvo,
             titulo_api=self.titulo_alvo,
@@ -168,6 +173,7 @@ class TestEnriquecerMetadadosCascataEValidacao(unittest.TestCase):
         self.assertFalse(valido)
 
     def test_validacao_rejeita_ano_fora_da_tolerancia(self):
+        """Rejeita correspondência quando a diferença de anos excede a tolerância."""
         valido = em.validar_match_bibliografico(
             titulo_local=self.titulo_alvo,
             titulo_api=self.titulo_alvo,
@@ -180,6 +186,7 @@ class TestEnriquecerMetadadosCascataEValidacao(unittest.TestCase):
         self.assertFalse(valido)
 
     def test_validacao_rejeita_marcadores_seriados_distintos(self):
+        """Rejeita títulos semelhantes com partes ou volumes seriados distintos."""
         valido = em.validar_match_bibliografico(
             titulo_local="Systematic Mapping Study - Part 1",
             titulo_api="Systematic Mapping Study - Part 2",
@@ -192,6 +199,7 @@ class TestEnriquecerMetadadosCascataEValidacao(unittest.TestCase):
         self.assertFalse(valido)
 
     def test_validacao_exige_limiar_mais_rigido_quando_sem_autor(self):
+        """Rejeita similaridade abaixo de ``limiar_sem_autor`` sem autoria."""
         # Similaridade 0.85 (>= 0.80 base, mas < 0.92 sem autor) deve falhar
         rejeitado = em.validar_match_bibliografico(
             titulo_local=self.titulo_alvo,
@@ -237,6 +245,7 @@ class TestEnriquecerMetadadosCascataEValidacao(unittest.TestCase):
         """OpenAlex entrega apenas veículo; cascata deve acionar Crossref para completar o DOI."""
 
         def roteador_get_json(url, **kwargs):
+            """Retorna *fixture* conforme o domínio da API consultada."""
             if "api.openalex.org" in url:
                 return self.fixture_openalex_parcial_sem_doi
             if "api.crossref.org" in url:
@@ -271,6 +280,7 @@ class TestEnriquecerMetadadosCascataEValidacao(unittest.TestCase):
         """OpenAlex retorna homônimo de outro autor; validação bloqueia e Crossref resolve."""
 
         def roteador_get_json(url, **kwargs):
+            """Simula colisão de autoria no OpenAlex e match válido no Crossref."""
             if "api.openalex.org" in url:
                 return self.fixture_openalex_autor_errado
             if "api.crossref.org" in url:
@@ -302,6 +312,7 @@ class TestEnriquecerMetadadosCascataEValidacao(unittest.TestCase):
         """Quando OpenAlex lança RequestException e Crossref vem vazio, Semantic Scholar preenche."""
 
         def roteador_get_json(url, **kwargs):
+            """Simula falha HTTP no OpenAlex, vazio no Crossref e match no Semantic Scholar."""
             if "api.openalex.org" in url:
                 raise requests.RequestException("Timeout simulado OpenAlex")
             if "api.crossref.org" in url:
@@ -338,7 +349,12 @@ class TestEnriquecerMetadadosCascataEValidacao(unittest.TestCase):
 
     @patch.object(em.ClienteHTTPResiliente, "obter_instancia")
     def test_executar_dry_run_enriquece_sem_alterar_disco(self, mock_obter_http):
-        """Valida o contrato EtapaPipeline.executar(..., dry_run=True) com fixture CSV temporária."""
+        """Valida o contrato EtapaPipeline.executar(..., dry_run=True) com fixture CSV temporária.
+
+        Args:
+            mock_obter_http: *Mock* do método de classe ``obter_instancia`` de
+                ``ClienteHTTPResiliente``.
+        """
         self.http_mock.get_json.return_value = self.fixture_openalex_completa
         mock_obter_http.return_value = self.http_mock
 
