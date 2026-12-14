@@ -76,6 +76,7 @@ def _isolar_escrita_e_schema(
     pasta_historico = tmp_path / "dados" / ".historico"
 
     def _resolver_recurso(nome: str, fallback: Path | None = None, **_: Any) -> Path:
+        """Resolve caminhos de recursos para arquivos temporários em ``tmp_path``."""
         mapeamento = {
             "01_identificacao_bruta": tmp_path / "01_identificacao_bruta.csv",
             "01_identificacao_unica": tmp_path / "01_identificacao_unica.csv",
@@ -86,6 +87,7 @@ def _isolar_escrita_e_schema(
     def _salvar_csv(
         df: pd.DataFrame, destino: Path, criar_backup: bool = True
     ) -> None:
+        """Persiste o DataFrame em CSV e cria snapshot opcional em histórico."""
         destino.parent.mkdir(parents=True, exist_ok=True)
         if criar_backup and destino.exists():
             pasta_historico.mkdir(parents=True, exist_ok=True)
@@ -96,6 +98,7 @@ def _isolar_escrita_e_schema(
     def _salvar_texto(
         conteudo: str, destino: Path, encoding: str = "utf-8"
     ) -> None:
+        """Persiste conteúdo textual no caminho de destino em ``tmp_path``."""
         destino.parent.mkdir(parents=True, exist_ok=True)
         destino.write_text(conteudo, encoding=encoding)
 
@@ -114,6 +117,7 @@ def _isolar_escrita_e_schema(
 
 
 def test_parametros_a_partir_config_carrega_valores_customizados() -> None:
+    """Verifica leitura de parâmetros de deduplicação a partir de ``ConfigGlobal``."""
     # Arrange
     cfg = ConfigGlobal.de_dicionario(
         {
@@ -137,6 +141,7 @@ def test_parametros_a_partir_config_carrega_valores_customizados() -> None:
 
 
 def test_verificar_duplicata_dois_exatos_retorna_verdadeiro() -> None:
+    """Verifica correspondência exata por DOI normalizado independentemente do título."""
     # Arrange
     r1 = _criar_registro("REF001", doi_ou_url="https://doi.org/10.1234/ABC.1")
     r2 = _criar_registro(
@@ -155,6 +160,7 @@ def test_verificar_duplicata_dois_exatos_retorna_verdadeiro() -> None:
 
 
 def test_verificar_duplicata_dois_distintos_bloqueia_match() -> None:
+    """Verifica que DOIs distintos impedem duplicação mesmo com títulos iguais."""
     # Arrange
     r1 = _criar_registro("REF001", doi_ou_url="https://doi.org/10.1234/doi-a")
     r2 = _criar_registro("REF002", doi_ou_url="https://doi.org/10.1234/doi-b")
@@ -169,6 +175,7 @@ def test_verificar_duplicata_dois_distintos_bloqueia_match() -> None:
 
 
 def test_verificar_duplicata_marcadores_seriados_distintos_nao_duplica() -> None:
+    """Verifica bloqueio de duplicata quando títulos têm partes seriadas distintas."""
     # Arrange
     r1 = _criar_registro(
         "REF001",
@@ -199,6 +206,7 @@ def test_verificar_duplicata_marcadores_seriados_distintos_nao_duplica() -> None
 def test_verificar_duplicata_tolerancia_anos_com_autor_compartilhado(
     ano1: str, ano2: str, esperado: bool
 ) -> None:
+    """Verifica aplicação da tolerância de anos quando há autoria compartilhada."""
     # Arrange
     r1 = _criar_registro(
         "REF001",
@@ -226,6 +234,7 @@ def test_verificar_duplicata_tolerancia_anos_com_autor_compartilhado(
 
 
 def test_consolidar_clusters_desempata_por_menor_indice_em_completude_igual() -> None:
+    """Verifica desempate pelo primeiro registro em caso de completude idêntica."""
     # Arrange
     resumo_comum = "Resumo com tamanho identico para desempate por indice."
     primeiro = _criar_registro(
@@ -265,6 +274,7 @@ def test_consolidar_clusters_desempata_por_menor_indice_em_completude_igual() ->
 
 
 def test_agrupar_duplicatas_agrupa_transitivamente_e_consolida_canonico() -> None:
+    """Verifica agrupamento transitivo, eleição do canônico e agregação de bases."""
     # Arrange
     incompleto = _criar_registro(
         "REF001",
@@ -318,6 +328,7 @@ def test_agrupar_duplicatas_agrupa_transitivamente_e_consolida_canonico() -> Non
 def test_executar_arquivo_ausente_retorna_erro_bloqueante(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    """Verifica retorno de ``ERRO_BLOQUEANTE`` quando o CSV de entrada inexiste."""
     # Arrange
     caminhos = _isolar_escrita_e_schema(monkeypatch, tmp_path)
     cfg = ConfigGlobal.de_dicionario({})
@@ -340,6 +351,7 @@ def test_executar_arquivo_ausente_retorna_erro_bloqueante(
 def test_executar_csv_vazio_retorna_alerta_nao_bloqueante(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    """Verifica retorno de ``ALERTA_NAO_BLOQUEANTE`` em ``dry_run`` com CSV vazio."""
     # Arrange
     caminhos = _isolar_escrita_e_schema(monkeypatch, tmp_path)
     _escrever_csv_bruto(caminhos["bruto"], [])
@@ -365,6 +377,7 @@ def test_executar_csv_vazio_retorna_alerta_nao_bloqueante(
 def test_executar_fluxo_completo_persiste_csvs_e_relatorio_markdown(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    """Verifica persistência de CSVs e relatório Markdown no fluxo completo."""
     # Arrange
     caminhos = _isolar_escrita_e_schema(monkeypatch, tmp_path)
     reg_a = _criar_registro(
@@ -421,6 +434,7 @@ def test_executar_fluxo_completo_persiste_csvs_e_relatorio_markdown(
 def test_executar_cria_snapshot_quando_criar_backup_ativo(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    """Verifica criação de *snapshot* anterior quando ``criar_backup=True``."""
     # Arrange
     caminhos = _isolar_escrita_e_schema(monkeypatch, tmp_path)
     caminhos["unico"].write_text(
@@ -455,6 +469,7 @@ def test_main_emite_json_via_cli(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """Verifica execução pela CLI com ``--json`` e encerramento com código 0."""
     # Arrange
     caminhos = _isolar_escrita_e_schema(monkeypatch, tmp_path)
     _escrever_csv_bruto(
