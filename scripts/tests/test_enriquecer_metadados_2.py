@@ -30,6 +30,7 @@ class _FakeHTTP(ClienteHTTPResiliente):
     """Cliente HTTP em memória para testes determinísticos sem rede."""
 
     def __init__(self, respostas: list[dict[str, Any] | Exception]) -> None:
+        """Inicializa a fila de respostas ou exceções simuladas e o histórico."""
         self._respostas = list(respostas)
         self.chamadas: list[tuple[str, dict[str, Any] | None]] = []
 
