@@ -26,7 +26,15 @@ SENTINELAS_NULAS: frozenset[str] = frozenset(
 
 
 def reparar_mojibake(texto: str) -> str:
-    """Reverte dupla codificação UTF-8 interpretada como Latin-1/CP1252."""
+    """Reverte dupla codificação UTF-8 interpretada como Latin-1/CP1252.
+
+    Args:
+        texto: String possivelmente afetada por *mojibake*.
+
+    Returns:
+        Texto decodificado em UTF-8 quando o reparo é bem-sucedido, ou o
+        texto original em caso de ausência de padrão ou falha de decodificação.
+    """
     if not texto or not PADRAO_MOJIBAKE.search(texto):
         return texto
     try:
@@ -41,7 +49,15 @@ def reparar_mojibake(texto: str) -> str:
 
 
 def limpar_texto_bibliografico(texto: Any) -> str:
-    """Sanitiza metadados textuais removendo HTML/JATS, mojibake e ruídos."""
+    """Sanitiza metadados textuais removendo HTML/JATS, mojibake e ruídos.
+
+    Args:
+        texto: Valor textual ou escalar bruto a ser higienizado.
+
+    Returns:
+        Texto limpo com espaços normalizados, ou string vazia se nulo,
+        vazio ou correspondente a uma sentinela nula.
+    """
     if texto is None:
         return ""
     s = str(texto).strip()
@@ -60,7 +76,16 @@ def limpar_texto_bibliografico(texto: Any) -> str:
 def reconstruir_abstract_openalex(
     inverted_index: dict[str, list[int]] | None,
 ) -> str:
-    """Reconstrói o texto contínuo do resumo a partir do índice invertido OpenAlex."""
+    """Reconstrói o texto contínuo do resumo a partir do índice invertido OpenAlex.
+
+    Args:
+        inverted_index: Mapeamento de palavras para suas posições inteiras no
+            resumo retornado pela API da OpenAlex, ou ``None``.
+
+    Returns:
+        Resumo reconstruído e higienizado via ``limpar_texto_bibliografico``,
+        ou string vazia se ``inverted_index`` for inválido ou vazio.
+    """
     if not inverted_index or not isinstance(inverted_index, dict):
         return ""
     palavras_pos: list[tuple[int, str]] = [
@@ -74,7 +99,16 @@ def reconstruir_abstract_openalex(
 
 
 def extrair_doi_puro(valor: Any) -> str:
-    """Extrai o identificador DOI canônico em letras minúsculas."""
+    """Extrai o identificador DOI canônico em letras minúsculas.
+
+    Args:
+        valor: String contendo DOI isolado, prefixo ``doi:``, URL
+            ``doi.org`` ou valor nulo.
+
+    Returns:
+        Identificador DOI normalizado em minúsculas sem pontuação final
+        espúria, ou string vazia se não encontrado.
+    """
     if valor is None:
         return ""
     s = str(valor).strip()
@@ -88,7 +122,16 @@ def extrair_doi_puro(valor: Any) -> str:
 
 
 def normalizar_doi_ou_url(valor: Any) -> str:
-    """Canonicaliza DOIs para ``https://doi.org/...`` preservando URLs comuns."""
+    """Canonicaliza DOIs para ``https://doi.org/...`` preservando URLs comuns.
+
+    Args:
+        valor: DOI bruto, URL com DOI ou endereço web genérico.
+
+    Returns:
+        URI ``https://doi.org/<doi>`` quando um DOI é identificado em formato
+        de DOI ou ``doi.org``; caso contrário, retorna a string aparada ou
+        ``""`` se nula/vazia.
+    """
     if valor is None:
         return ""
     s = str(valor).strip()
@@ -105,7 +148,15 @@ def normalizar_doi_ou_url(valor: Any) -> str:
 
 
 def normalizar_ano(valor: Any) -> str:
-    """Padroniza o ano de publicação no formato ``YYYY`` ou ``XXXX``."""
+    """Padroniza o ano de publicação no formato ``YYYY`` ou ``XXXX``.
+
+    Args:
+        valor: Ano numérico, texto com data ou marcador de ausência.
+
+    Returns:
+        Ano de quatro dígitos (``19xx`` ou ``20xx``) quando extraído, ou
+        ``"XXXX"`` quando ausente ou inválido.
+    """
     if valor is None:
         return "XXXX"
     s = str(valor).strip()
