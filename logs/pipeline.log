@@ -1722,3 +1722,114 @@ ValueError: Coluna obrigatória inexistente
 2026-12-14 04:18:42 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
 2026-12-14 04:18:42 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
 2026-12-14 04:18:42 UTC | ERROR    | rsl.01.analisar_identificacao      | MainThread | Arquivo obrigatório ausente: /tmp/pytest-of-danilo/pytest-40/test_executar_arquivo_obrigato0/ausente_bases.csv
+2026-12-14 04:31:06 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Falha HTTP ao consultar DOI '10.1000/falha' no Crossref: timeout simulado
+2026-12-14 04:33:05 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Falha HTTP ao consultar DOI '10.1000/falha' no Crossref: timeout simulado
+2026-12-14 04:33:05 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:33:05 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:33:05 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:33:05 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='base.csv', saida='01_identificacao_bruta_enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:33:05 UTC | ERROR    | rsl.01.enriquecer_metadados        | MainThread | Base de entrada para enriquecimento não encontrada: `/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/caminho/inexistente/base.csv`.
+2026-12-14 04:34:16 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Falha HTTP ao consultar DOI '10.1000/falha' no Crossref: timeout simulado
+2026-12-14 04:34:16 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:34:16 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:34:16 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:34:16 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='base.csv', saida='01_identificacao_bruta_enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:34:16 UTC | ERROR    | rsl.01.enriquecer_metadados        | MainThread | Base de entrada para enriquecimento não encontrada: `/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/caminho/inexistente/base.csv`.
+2026-12-14 04:35:10 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Falha HTTP ao consultar DOI '10.1000/falha' no Crossref: timeout simulado
+2026-12-14 04:35:10 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:35:10 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:35:10 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:35:10 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='base.csv', saida='01_identificacao_bruta_enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:35:10 UTC | ERROR    | rsl.01.enriquecer_metadados        | MainThread | Base de entrada para enriquecimento não encontrada: `/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/caminho/inexistente/base.csv`.
+2026-12-14 04:35:10 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:35:10 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:35:10 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:35:10 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='entrada.csv', saida='enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:35:10 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Base carregada (1 registros); blacklist=0 item(ns); triagem_mapeada=0.
+2026-12-14 04:35:10 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Simulação (dry-run) concluído: 0/0 registros enriquecidos (0 pulados via cache negativo; 0 pendentes).
+2026-12-14 04:35:10 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:35:10 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:35:10 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:35:10 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='entrada.csv', saida='enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:35:10 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Base carregada (1 registros); blacklist=0 item(ns); triagem_mapeada=0.
+2026-12-14 04:35:10 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Artefatos salvos: '/tmp/pytest-of-danilo/pytest-44/test_executar_enriquece_regist0/enriquecido.csv' e '/tmp/pytest-of-danilo/pytest-44/test_executar_enriquece_regist0/relatorio.md'.
+2026-12-14 04:35:10 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Enriquecimento concluído: 0/0 registros enriquecidos (0 pulados via cache negativo; 0 pendentes).
+2026-12-14 04:36:11 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Falha HTTP ao consultar DOI '10.1000/falha' no Crossref: timeout simulado
+2026-12-14 04:36:11 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:36:11 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:36:11 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:36:11 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='base.csv', saida='01_identificacao_bruta_enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:36:11 UTC | ERROR    | rsl.01.enriquecer_metadados        | MainThread | Base de entrada para enriquecimento não encontrada: `/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/caminho/inexistente/base.csv`.
+2026-12-14 04:36:11 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:36:11 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:36:11 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:36:11 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='entrada.csv', saida='enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:36:11 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Base carregada (1 registros); blacklist=0 item(ns); triagem_mapeada=0.
+2026-12-14 04:36:11 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Simulação (dry-run) concluído: 0/0 registros enriquecidos (0 pulados via cache negativo; 0 pendentes).
+2026-12-14 04:36:11 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:36:11 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:36:11 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:36:11 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='entrada.csv', saida='enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:36:11 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Base carregada (1 registros); blacklist=0 item(ns); triagem_mapeada=0.
+2026-12-14 04:36:11 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Artefatos salvos: '/tmp/pytest-of-danilo/pytest-45/test_executar_enriquece_regist0/enriquecido.csv' e '/tmp/pytest-of-danilo/pytest-45/test_executar_enriquece_regist0/relatorio.md'.
+2026-12-14 04:36:11 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Enriquecimento concluído: 0/0 registros enriquecidos (0 pulados via cache negativo; 0 pendentes).
+2026-12-14 04:37:38 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Falha HTTP ao consultar DOI '10.1000/falha' no Crossref: timeout simulado
+2026-12-14 04:37:38 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:37:38 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:37:38 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:37:38 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='base.csv', saida='01_identificacao_bruta_enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:37:38 UTC | ERROR    | rsl.01.enriquecer_metadados        | MainThread | Base de entrada para enriquecimento não encontrada: `/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/caminho/inexistente/base.csv`.
+2026-12-14 04:37:38 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:37:38 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:37:38 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:37:38 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='entrada.csv', saida='enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:37:38 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Base carregada (1 registros); blacklist=0 item(ns); triagem_mapeada=0.
+2026-12-14 04:37:38 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Simulação (dry-run) concluído: 0/0 registros enriquecidos (0 pulados via cache negativo; 0 pendentes).
+2026-12-14 04:37:38 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:37:38 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:37:38 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:37:38 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='entrada.csv', saida='enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:37:38 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Base carregada (1 registros); blacklist=0 item(ns); triagem_mapeada=0.
+2026-12-14 04:37:38 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Artefatos salvos: '/tmp/pytest-of-danilo/pytest-46/test_executar_enriquece_regist0/enriquecido.csv' e '/tmp/pytest-of-danilo/pytest-46/test_executar_enriquece_regist0/relatorio.md'.
+2026-12-14 04:37:38 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Enriquecimento concluído: 0/0 registros enriquecidos (0 pulados via cache negativo; 0 pendentes).
+2026-12-14 04:39:13 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Falha HTTP ao consultar DOI '10.1000/falha' no Crossref: timeout simulado
+2026-12-14 04:39:13 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:39:13 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:39:13 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:39:13 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='base.csv', saida='01_identificacao_bruta_enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:39:13 UTC | ERROR    | rsl.01.enriquecer_metadados        | MainThread | Base de entrada para enriquecimento não encontrada: `/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/caminho/inexistente/base.csv`.
+2026-12-14 04:39:13 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:39:13 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:39:13 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:39:13 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='entrada.csv', saida='enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:39:13 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Base carregada (1 registros); blacklist=0 item(ns); triagem_mapeada=0.
+2026-12-14 04:39:13 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Simulação (dry-run) concluído: 0/0 registros enriquecidos (0 pulados via cache negativo; 0 pendentes).
+2026-12-14 04:39:13 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:39:13 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:39:13 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:39:13 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='entrada.csv', saida='enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:39:13 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Base carregada (1 registros); blacklist=0 item(ns); triagem_mapeada=0.
+2026-12-14 04:39:13 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Artefatos salvos: '/tmp/pytest-of-danilo/pytest-47/test_executar_enriquece_regist0/enriquecido.csv' e '/tmp/pytest-of-danilo/pytest-47/test_executar_enriquece_regist0/relatorio.md'.
+2026-12-14 04:39:13 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Enriquecimento concluído: 0/0 registros enriquecidos (0 pulados via cache negativo; 0 pendentes).
+2026-12-14 04:40:08 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Falha HTTP ao consultar DOI '10.1000/falha' no Crossref: timeout simulado
+2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:40:08 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='base.csv', saida='01_identificacao_bruta_enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:40:08 UTC | ERROR    | rsl.01.enriquecer_metadados        | MainThread | Base de entrada para enriquecimento não encontrada: `/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/caminho/inexistente/base.csv`.
+2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:40:08 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='entrada.csv', saida='enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:40:08 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Base carregada (1 registros); blacklist=0 item(ns); triagem_mapeada=0.
+2026-12-14 04:40:08 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | [ID_CACHE] Pulado via cache negativo.
+2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Simulação (dry-run) concluído: 0/0 registros enriquecidos (1 pulados via cache negativo; 0 pendentes).
+2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Enriquecimento Automático de Metadados via APIs
+2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 04:40:08 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='entrada.csv', saida='enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 04:40:08 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Base carregada (1 registros); blacklist=0 item(ns); triagem_mapeada=0.
+2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [ID_OK] Consultando metadados (veículo,DOI/link,ano): Automated Literature Screening in Python
+2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [ID_OK] Enriquecido via OpenAlex (sim=100.0%): Veículo: N/A → SoftwareX ; Link: https://doi.org/10.1016/j.softx.2025.001 ; Ano: 2025
+2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Artefatos salvos: '/tmp/pytest-of-danilo/pytest-48/test_executar_enriquece_regist0/enriquecido.csv' e '/tmp/pytest-of-danilo/pytest-48/test_executar_enriquece_regist0/relatorio.md'.
+2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Enriquecimento concluído: 1/1 registros enriquecidos (0 pulados via cache negativo; 0 pendentes).

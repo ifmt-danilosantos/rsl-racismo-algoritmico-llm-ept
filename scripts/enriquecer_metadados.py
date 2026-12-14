@@ -104,7 +104,9 @@ ARQUIVO_LOG: Path = PASTA_LOGS / "relatorio_enriquecimento.md"
 LIMIAR_SIMILARIDADE: float = 0.80
 
 VEICULOS_INSUFICIENTES: frozenset[str] = (
-    VEICULOS_GENERICOS | SENTINELAS_NULAS | frozenset({"não informado", "nao informado"})
+    frozenset(item.strip().lower() for item in VEICULOS_GENERICOS) 
+    | frozenset(item.strip().lower() for item in SENTINELAS_NULAS)
+    | frozenset({"não informado", "nao informado"})
 )
 
 
