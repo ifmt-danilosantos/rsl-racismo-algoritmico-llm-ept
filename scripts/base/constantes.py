@@ -3,7 +3,7 @@
 Define a estrutura de diretórios do repositório, os caminhos padrão dos
 artefatos CSV e JSON das famílias ``00`` a ``02`` e as tuplas ordenadas de
 colunas utilizadas como *fallback* quando ``datapackage.json`` não está
-disponível.
+disponível, além de limiares, *stopwords* e sentinelas de normalização.
 
 Attributes:
     DIRETORIO_RAIZ (Path): Raiz do repositório resolvido a partir de
@@ -14,6 +14,10 @@ Attributes:
     PASTA_LOGS (Path): Diretório ``logs/`` para relatórios de auditoria.
     PASTA_PROTOCOLO (Path): Diretório ``protocolo/`` com parâmetros do
         protocolo da revisão.
+    PASTA_FIGURAS (Path): Diretório ``figuras/`` para gráficos gerados.
+    PASTA_REPORT (Path): Diretório ``report/`` para artefatos de relatório.
+    ARQUIVO_CONFIG_GLOBAL (Path): Caminho de ``dados/00_config_global.csv``.
+    CONFIG (ConfigGlobal): Instância em cache da configuração global.
     ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO (Path): Caminho padrão de
         ``dados/01_identificacao_bruta.csv``.
     ARQUIVO_IDENTIFICACAO_UNICA_PADRAO (Path): Caminho padrão de
@@ -34,6 +38,19 @@ Attributes:
         colunas da tabela ``01_identificacao_bruta_enriquecido.csv``.
     COLUNAS_IDENTIFICACAO_COMPLETA (tuple[str, ...]): Esquema padrão de
         colunas da tabela ``01_identificacao_completa.csv``.
+    PASTA_HISTORICO_DADOS (Path): Diretório ``dados/.historico/`` para
+        snapshots de backup pré-escrita.
+    ARQUIVO_DEDUP_LOG_PADRAO (Path): Caminho padrão de
+        ``logs/01_deduplicacao_log.csv``.
+    STOPWORDS_PT_ES (frozenset[str]): Stopwords em português e espanhol.
+    STOPWORDS_EN (frozenset[str]): Stopwords em inglês.
+    STOPWORDS_TRILINGUES (frozenset[str]): União normalizada de stopwords em
+        português, espanhol e inglês.
+    SENTINELAS_NULAS (list[str]): Marcadores textuais tratados como ausência
+        de dado.
+    VEICULOS_GENERICOS (list[str]): Bases ou rótulos genéricos de veículo.
+    VEICULOS_INSUFICIENTES (frozenset[str]): Conjunto normalizado de veículos
+        genéricos e sentinelas nulas.
 """
 
 from __future__ import annotations
@@ -42,6 +59,7 @@ from pathlib import Path
 
 from .config_global import ConfigGlobal
 
+# Diretórios principais e arquivos de referência do repositório
 DIRETORIO_RAIZ: Path = Path(__file__).resolve().parent.parent.parent
 DATAPACKAGE_PATH: Path = DIRETORIO_RAIZ / "datapackage.json"
 PASTA_DADOS: Path = DIRETORIO_RAIZ / "dados"
@@ -54,7 +72,7 @@ PASTA_REPORT: Path = DIRETORIO_RAIZ / "report"
 ARQUIVO_CONFIG_GLOBAL: Path = PASTA_DADOS / "00_config_global.csv"
 CONFIG: ConfigGlobal = ConfigGlobal.obter_instancia(ARQUIVO_CONFIG_GLOBAL)
 
-# Caminhos padrão dos datasets
+# Caminhos padrão dos datasets e listas de controle
 ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO: Path = (
     PASTA_DADOS / "01_identificacao_bruta.csv"
 )
@@ -104,6 +122,7 @@ EXTENSAO_MINIMA_RESUMO_AUDITORIA: int = CONFIG.get_int(
 DIFERENCA_MAXIMA_ANOS_DUPLICATA: int = CONFIG.get_int(
     "DIFERENCA_MAXIMA_ANOS_DUPLICATA", 1
 )
+# Parâmetros operacionais de lote, rede, concorrência e cache negativo
 BATCH_SALVAMENTO_ENRIQUECIMENTO: int = CONFIG.get_int(
     "BATCH_SALVAMENTO_ENRIQUECIMENTO", 20
 )
@@ -147,6 +166,7 @@ COLUNAS_IDENTIFICACAO_COMPLETA: tuple[str, ...] = (
 )
 PASTA_HISTORICO_DADOS: Path = PASTA_DADOS / ".historico"
 
+# Configuração de backup pré-escrita e retenção do cache negativo
 BACKUP_PRE_ESCRITA_ATIVO: bool = CONFIG.get_bool(
     "BACKUP_PRE_ESCRITA_ATIVO", True
 )
