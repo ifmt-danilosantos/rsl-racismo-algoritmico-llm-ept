@@ -38,7 +38,14 @@ from .matching_bibliografico import remover_acentos
 
 
 def _hash_rapido(caminho: Path) -> str:
-    """Calcula SHA-256 de um arquivo existente para evitar snapshots duplicados."""
+    """Calcula SHA-256 de um arquivo existente para evitar snapshots duplicados.
+
+    Args:
+        caminho: Caminho do arquivo em disco a ser lido em blocos.
+
+    Returns:
+        Digest hexadecimal SHA-256 em letras minúsculas.
+    """
     h = hashlib.sha256()
     with caminho.open("rb") as f:
         for bloco in iter(lambda: f.read(65536), b""):
@@ -60,6 +67,20 @@ def criar_snapshot_pre_escrita(
     Aplica retenção automática mantendo apenas os ``max_versoes`` snapshots mais
     recentes para o arquivo alvo e ignora a criação caso o último snapshot já
     possua conteúdo idêntico (mesmo SHA-256).
+
+    Args:
+        destino: Caminho do arquivo que será sobrescrito.
+        pasta_historico: Diretório onde os snapshots são armazenados.
+        max_versoes: Número máximo de versões mantidas para o mesmo arquivo.
+        pasta_dados: Diretório base esperado para ``destino``; se ``None``,
+            utiliza ``PASTA_DADOS``.
+        ativo: Sobrescreve ``BACKUP_PRE_ESCRITA_ATIVO`` quando informado.
+        arquivos_permitidos: Conjunto de nomes de arquivo elegíveis para
+            snapshot; se ``None``, utiliza ``BACKUP_PRE_ESCRITA_ARQUIVOS``.
+
+    Returns:
+        Caminho do snapshot criado, ou ``None`` quando desabilitado, não
+        elegível, inexistente ou sem alteração de conteúdo.
     """
     habilitado = BACKUP_PRE_ESCRITA_ATIVO if ativo is None else ativo
     if not habilitado or max_versoes <= 0:
@@ -124,7 +145,14 @@ def salvar_csv_atomico(
     destino: Path,
     criar_backup: bool = True,
 ) -> None:
-    """Persiste DataFrame em CSV UTF-8 de forma atômica, com snapshot pré-escrita."""
+    """Persiste DataFrame em CSV UTF-8 de forma atômica, com snapshot pré-escrita.
+
+    Args:
+        df: DataFrame a ser serializado sem coluna de índice.
+        destino: Caminho final do arquivo CSV de saída.
+        criar_backup: Se ``True``, tenta gerar snapshot pré-escrita antes da
+            substituição atômica.
+    """
     destino.parent.mkdir(parents=True, exist_ok=True)
 
     if criar_backup:
@@ -151,7 +179,13 @@ def salvar_texto_atomico(
     destino: Path,
     encoding: str = "utf-8",
 ) -> None:
-    """Persiste conteúdo textual (Markdown, JSON, logs) de forma atômica."""
+    """Persiste conteúdo textual (Markdown, JSON, logs) de forma atômica.
+
+    Args:
+        conteudo: Texto completo a ser gravado no arquivo de destino.
+        destino: Caminho final do arquivo textual.
+        encoding: Codificação de caracteres utilizada na escrita.
+    """
     destino.parent.mkdir(parents=True, exist_ok=True)
 
     fd, temp_path_str = tempfile.mkstemp(
@@ -174,7 +208,15 @@ def listar_snapshots(
     nome_arquivo: str,
     pasta_historico: Path = PASTA_HISTORICO_DADOS,
 ) -> list[Path]:
-    """Lista os snapshots disponíveis de um dataset ordenados do mais antigo ao mais recente."""
+    """Lista os snapshots disponíveis de um dataset ordenados do mais antigo ao mais recente.
+
+    Args:
+        nome_arquivo: Nome do arquivo de referência (ex.: ``01_identificacao_bruta.csv``).
+        pasta_historico: Diretório onde os snapshots são pesquisados.
+
+    Returns:
+        Lista de caminhos de snapshots ordenados por ``st_mtime`` ascendente.
+    """
     p = Path(nome_arquivo)
     if not pasta_historico.exists():
         return []
@@ -189,7 +231,20 @@ def restaurar_ultimo_snapshot(
     pasta_dados: Path = PASTA_DADOS,
     pasta_historico: Path = PASTA_HISTORICO_DADOS,
 ) -> Path:
-    """Restaura a cópia mais recente de ``dados/.historico/`` para ``dados/``."""
+    """Restaura a cópia mais recente de ``dados/.historico/`` para ``dados/``.
+
+    Args:
+        nome_arquivo: Nome do arquivo a ser restaurado no diretório de dados.
+        pasta_dados: Diretório de destino para restauração.
+        pasta_historico: Diretório de origem dos snapshots.
+
+    Returns:
+        Caminho do arquivo de snapshot utilizado na restauração.
+
+    Raises:
+        FileNotFoundError: Quando não há snapshots disponíveis para
+            ``nome_arquivo`` em ``pasta_historico``.
+    """
     snapshots = listar_snapshots(nome_arquivo, pasta_historico)
     if not snapshots:
         raise FileNotFoundError(
@@ -207,7 +262,18 @@ def restaurar_ultimo_snapshot(
 
 
 def carregar_datapackage(datapackage_path: Path | None = None) -> dict[str, Any]:
-    """Carrega e interpreta o arquivo ``datapackage.json`` do projeto."""
+    """Carrega e interpreta o arquivo ``datapackage.json`` do projeto.
+
+    Args:
+        datapackage_path: Caminho opcional para o ``datapackage.json``; se
+            ``None``, utiliza ``DATAPACKAGE_PATH``.
+
+    Returns:
+        Dicionário decodificado do descritor JSON.
+
+    Raises:
+        FileNotFoundError: Quando o arquivo ``datapackage.json`` não existe.
+    """
     caminho = datapackage_path or DATAPACKAGE_PATH
     if not caminho.exists():
         raise FileNotFoundError(f"Arquivo datapackage.json não encontrado: {caminho}")
@@ -219,7 +285,15 @@ def obter_recurso_datapackage(
     nome_recurso: str,
     datapackage_path: Path | None = None,
 ) -> dict[str, Any] | None:
-    """Retorna o bloco de definição de um recurso específico em ``datapackage.json``."""
+    """Retorna o bloco de definição de um recurso específico em ``datapackage.json``.
+
+    Args:
+        nome_recurso: Identificador ``name`` do recurso em ``resources``.
+        datapackage_path: Caminho opcional para o ``datapackage.json``.
+
+    Returns:
+        Dicionário do recurso correspondente, ou ``None`` se não encontrado.
+    """
     dp = carregar_datapackage(datapackage_path)
     return next(
         (r for r in dp.get("resources", []) if r.get("name") == nome_recurso),
@@ -233,7 +307,23 @@ def resolver_recurso_datapackage(
     datapackage_path: Path | None = None,
     diretorio_raiz: Path | None = None,
 ) -> Path:
-    """Resolve o caminho absoluto no sistema de arquivos para um recurso do ``datapackage.json``."""
+    """Resolve o caminho absoluto no sistema de arquivos para um recurso do ``datapackage.json``.
+
+    Args:
+        nome_recurso: Nome do recurso declarado no ``datapackage.json``.
+        fallback: Caminho alternativo usado quando o recurso não está no
+            descritor ou quando ``datapackage.json`` não é encontrado.
+        datapackage_path: Caminho opcional para o ``datapackage.json``.
+        diretorio_raiz: Diretório base para resolver caminhos relativos do
+            recurso; se ``None``, utiliza ``DIRETORIO_RAIZ``.
+
+    Returns:
+        Caminho ``Path`` resolvido para o recurso.
+
+    Raises:
+        FileNotFoundError: Quando ``datapackage.json`` não existe e nenhum
+            ``fallback`` foi fornecido.
+    """
     raiz = diretorio_raiz or DIRETORIO_RAIZ
     try:
         recurso = obter_recurso_datapackage(nome_recurso, datapackage_path)
@@ -253,7 +343,16 @@ def obter_esquema_datapackage(
     nome_recurso: str,
     datapackage_path: Path | None = None,
 ) -> list[str]:
-    """Retorna a lista ordenada de nomes de colunas declarada no schema do recurso."""
+    """Retorna a lista ordenada de nomes de colunas declarada no schema do recurso.
+
+    Args:
+        nome_recurso: Nome do recurso no ``datapackage.json``.
+        datapackage_path: Caminho opcional para o ``datapackage.json``.
+
+    Returns:
+        Lista de nomes de campos definidos em ``schema.fields``, ou lista
+        vazia se o recurso não existir ou não possuir campos nomeados.
+    """
     recurso = obter_recurso_datapackage(nome_recurso, datapackage_path)
     if not recurso:
         return []
@@ -267,7 +366,14 @@ def obter_esquema_datapackage(
 
 
 def _chave_canonica(texto: str) -> str:
-    """Gera chave normalizada (sem acentos, minúscula e com espaços colapsados)."""
+    """Gera chave normalizada (sem acentos, minúscula e com espaços colapsados).
+
+    Args:
+        texto: String de entrada a ser normalizada.
+
+    Returns:
+        Chave canônica sem acentos, em minúsculas e sem espaços redundantes.
+    """
     limpo = re.sub(r"\s+", " ", str(texto).strip())
     return remover_acentos(limpo).lower()
 
@@ -279,6 +385,14 @@ def obter_restricoes_recurso(
     """Extrai ``constraints`` e metadados de schema de cada campo do recurso.
 
     Retorna um dicionário ``{nome_campo: {"enum": [...], "pattern": "...", ...}}``.
+
+    Args:
+        nome_recurso: Nome do recurso no ``datapackage.json``.
+        datapackage_path: Caminho opcional para o ``datapackage.json``.
+
+    Returns:
+        Mapeamento de nome de campo para dicionário de restrições e metadados
+        (``_type`` e ``_format``, quando presentes).
     """
     recurso = obter_recurso_datapackage(nome_recurso, datapackage_path)
     if not recurso:
@@ -309,6 +423,15 @@ def normalizar_valor_por_enum(
     Aplica correspondência exata, depois insensível a caixa/acentos, e por fim
     consulta ``aliases`` opcionais (ex.: ``{"online": "API"}``). Se não houver
     correspondência, devolve o valor limpo para que ``validar_dados.py`` o sinalize.
+
+    Args:
+        valor: Valor bruto a ser normalizado.
+        valores_permitidos: Sequência de valores canônicos permitidos.
+        aliases: Mapeamento opcional de sinônimos para valores canônicos.
+
+    Returns:
+        Valor canônico correspondente em ``valores_permitidos``, ou o texto
+        limpo (ou ``""`` se nulo/``NaN``) quando não houver correspondência.
     """
     if valor is None or pd.isna(valor):
         return ""
