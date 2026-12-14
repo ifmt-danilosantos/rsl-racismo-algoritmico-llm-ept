@@ -17,24 +17,26 @@ e saída JSON (``--json``).
 from __future__ import annotations
 
 import argparse
+import csv
+from datetime import datetime, timezone
 import logging
+from pathlib import Path
 import re
 import sys
-import csv
-import pandas as pd
-from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
+import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from base import (
+from base import (  # noqa: E402
     CONFIG,
     PASTA_DADOS,
     PASTA_LOGS,
+    SENTINELAS_NULAS,
     CodigoRetorno,
     ConfigGlobal,
     ResultadoEtapa,
+    _e_nulo,
     executar_cli_etapa,
     limpar_texto_bibliografico,
     normalizar_ano,
@@ -68,17 +70,8 @@ ARQUIVOS_CSV: tuple[str, ...] = (
     "04_corpus_final_extracao.csv",
 )
 
-MARCADORES_AUSENTES: frozenset[str] = frozenset(
+_MARCADORES_AUSENTES_RSL: frozenset[str] = frozenset(
     {
-        "",
-        "n/a",
-        "na",
-        "nan",
-        "none",
-        "null",
-        "nil",
-        "-",
-        "—",
         "não informado",
         "nao informado",
         "sem resumo",
@@ -86,6 +79,11 @@ MARCADORES_AUSENTES: frozenset[str] = frozenset(
         "nao disponivel",
     }
 )
+
+# Reaproveita SENTINELAS_NULAS da camada base e adiciona marcadores específicos da RSL.
+MARCADORES_AUSENTES: frozenset[str] = frozenset(
+    item.strip().lower() for item in SENTINELAS_NULAS
+) | _MARCADORES_AUSENTES_RSL
 
 COLUNAS_TEXTUAIS_01: tuple[str, ...] = (
     "string_busca",
@@ -149,6 +147,10 @@ ALIASES_LEGADOS: dict[str, dict[str, str]] = {
     "aprovado_resolutividade": _ALIASES_BINARIOS,
 }
 
+_ANOS_SEM_DATA: frozenset[str] = frozenset(
+    {"XXXX", "S.D.", "S/D", "N/A", "NAN", "NONE"}
+)
+
 
 def carregar_schemas_datapackage(
     arquivos: tuple[str, ...] = ARQUIVOS_CSV,
@@ -211,11 +213,15 @@ def aplicar_regras_schema_df(
                 )
 
         pattern = regras.get("pattern")
-        if isinstance(pattern, str) and pattern.startswith("^"):
-            if "[a-z]" not in pattern and "[A-Z]" in pattern:
-                df_norm[coluna] = df_norm[coluna].apply(
-                    lambda v: str(v).strip().upper() if str(v).strip() else ""
-                )
+        if (
+            isinstance(pattern, str)
+            and pattern.startswith("^")
+            and "[a-z]" not in pattern
+            and "[A-Z]" in pattern
+        ):
+            df_norm[coluna] = df_norm[coluna].apply(
+                lambda v: str(v).strip().upper() if str(v).strip() else ""
+            )
 
     return df_norm
 
@@ -229,13 +235,12 @@ def normalizar_ausente(valor: object) -> str:
     Returns:
         String vazia se for marcador sentinela ou texto aparado caso contrário.
     """
-    if valor is None or pd.isna(valor):
+    if _e_nulo(valor):
         return ""
     texto = str(valor).strip()
     if texto.lower() in MARCADORES_AUSENTES:
         return ""
     return texto
-
 
 
 def ler_csv_robusto(caminho: Path) -> tuple[pd.DataFrame, str]:
@@ -318,7 +323,7 @@ def padronizar_codigo_criterio(cod: str) -> str:
         Código padronizado.
     """
     if not cod or cod.upper() == "N/A":
-        return "N/A" if cod.upper() == "N/A" else ""
+        return "N/A" if cod and cod.upper() == "N/A" else ""
     match = re.match(
         r"^(CI|CE)\s*[-_]?\s*(\d+)$", cod.strip(), flags=re.IGNORECASE
     )
@@ -339,10 +344,36 @@ def padronizar_ano_coluna(valor: str) -> str:
     if not valor:
         return ""
     v = valor.strip().upper()
-    if v in {"XXXX", "S.D.", "S/D", "N/A", "NAN", "NONE"}:
+    if v in _ANOS_SEM_DATA:
         return "XXXX"
     v_sem_float = re.sub(r"\.0+$", "", v)
     return normalizar_ano(v_sem_float)
+
+
+def _ordenar_estavel(df: pd.DataFrame, coluna: str) -> pd.DataFrame:
+    """Ordena o DataFrame de forma estável pela coluna informada, se existir."""
+    if coluna not in df.columns:
+        return df
+    return df.sort_values(by=coluna, kind="mergesort").reset_index(drop=True)
+
+
+def _aplicar_regras_familia_00(
+    nome_arquivo: str, df: pd.DataFrame
+) -> pd.DataFrame:
+    """Aplica padronizações específicas aos arquivos da Família 00."""
+    if nome_arquivo == "00_criterios_inclusao_exclusao.csv":
+        return _ordenar_estavel(df, "codigo_criterio")
+    if nome_arquivo == "00_config_global.csv":
+        if "id_cfg" in df.columns:
+            df["id_cfg"] = df["id_cfg"].apply(padronizar_id_cfg)
+        if "cfg_key" in df.columns:
+            df["cfg_key"] = df["cfg_key"].str.strip().str.upper()
+        return _ordenar_estavel(df, "id_cfg")
+    if nome_arquivo == "00_base_busca.csv":
+        return _ordenar_estavel(df, "base_busca")
+    if nome_arquivo == "00_string_busca.csv":
+        return _ordenar_estavel(df, "string_busca")
+    return df
 
 
 def _aplicar_regras_familia(
@@ -350,55 +381,27 @@ def _aplicar_regras_familia(
 ) -> tuple[pd.DataFrame, int]:
     """Aplica transformações estruturais e ordenação específicas de cada família."""
     dois_corrigidos = 0
+    df = _aplicar_regras_familia_00(nome_arquivo, df)
 
-    if nome_arquivo == "00_criterios_inclusao_exclusao.csv":
-        if "codigo_criterio" in df.columns:
-            df = df.sort_values(
-                by="codigo_criterio", kind="mergesort"
-            ).reset_index(drop=True)
-
-    elif nome_arquivo == "00_config_global.csv":
-        if "id_cfg" in df.columns:
-            df["id_cfg"] = df["id_cfg"].apply(padronizar_id_cfg)
-        if "cfg_key" in df.columns:
-            df["cfg_key"] = df["cfg_key"].str.strip().str.upper()
-        if "id_cfg" in df.columns:
-            df = df.sort_values(by="id_cfg", kind="mergesort").reset_index(
-                drop=True
-            )
-
-    elif nome_arquivo == "00_base_busca.csv":
-        if "base_busca" in df.columns:
-            df = df.sort_values(by="base_busca", kind="mergesort").reset_index(
-                drop=True
-            )
-
-    elif nome_arquivo == "00_string_busca.csv":
-        if "string_busca" in df.columns:
-            df = df.sort_values(
-                by="string_busca", kind="mergesort"
-            ).reset_index(drop=True)
-
-    elif nome_arquivo in ARQUIVOS_FAMILIA_01:
-        if "doi_ou_url" in df.columns:
-            dois_antes = df["doi_ou_url"].copy()
-            df["doi_ou_url"] = df["doi_ou_url"].apply(normalizar_doi_ou_url)
-            dois_corrigidos = int((dois_antes != df["doi_ou_url"]).sum())
-
+    if nome_arquivo in ARQUIVOS_FAMILIA_01 and "doi_ou_url" in df.columns:
+        dois_antes = df["doi_ou_url"].copy()
+        df["doi_ou_url"] = df["doi_ou_url"].apply(normalizar_doi_ou_url)
+        dois_corrigidos = int((dois_antes != df["doi_ou_url"]).sum())
     elif nome_arquivo == "02_triagem_decisao.csv":
         if "status_triagem" in df.columns:
             df["status_triagem"] = df["status_triagem"].replace("", "Pendente")
         if "motivo_triagem" in df.columns and "status_triagem" in df.columns:
-            mask_aprovado_sem_motivo = (
-                df["status_triagem"] == "Aprovado"
-            ) & (df["motivo_triagem"] == "")
+            mask_aprovado_sem_motivo = (df["status_triagem"] == "Aprovado") & (
+                df["motivo_triagem"] == ""
+            )
             df.loc[mask_aprovado_sem_motivo, "motivo_triagem"] = "N/A"
-
-    elif nome_arquivo == "03_elegibilidade_eixos_tematicos.csv":
-        if "motivo_exclusao_qualitativa" in df.columns:
-            df["motivo_exclusao_qualitativa"] = df[
-                "motivo_exclusao_qualitativa"
-            ].replace("", "N/A")
+    elif (
+        nome_arquivo == "03_elegibilidade_eixos_tematicos.csv"
+        and "motivo_exclusao_qualitativa" in df.columns
+    ):
+        df["motivo_exclusao_qualitativa"] = df[
+            "motivo_exclusao_qualitativa"
+        ].replace("", "N/A")
 
     return df, dois_corrigidos
 
@@ -412,11 +415,12 @@ def _detectar_anos_fora_janela(
     fora: list[str] = []
     for idx, row in df.iterrows():
         ano_str = str(row["ano"]).strip()
-        if ano_str.isdigit() and len(ano_str) == 4:
-            ano_int = int(ano_str)
-            if not (ano_minimo <= ano_int <= ano_maximo):
-                id_ref = str(row.get("id_ref", f"linha_{int(idx) + 2}")).strip()
-                fora.append(f"{id_ref}({ano_int})")
+        if not (ano_str.isdigit() and len(ano_str) == 4):
+            continue
+        ano_int = int(ano_str)
+        if not (ano_minimo <= ano_int <= ano_maximo):
+            id_ref = str(row.get("id_ref", f"linha_{int(idx) + 2}")).strip()
+            fora.append(f"{id_ref}({ano_int})")
     return fora
 
 
@@ -424,6 +428,7 @@ def _resolver_caminho_arquivo(nome_arquivo: str, pasta_dados: Path) -> Path:
     """Resolve o caminho do CSV respeitando ``datapackage.json`` na pasta padrão."""
     nome_recurso = Path(nome_arquivo).stem
     fallback = pasta_dados / nome_arquivo
+    # Resolve em tempo de execução para respeitar monkeypatches de PASTA_DADOS.
     if pasta_dados.resolve() == PASTA_DADOS.resolve():
         return resolver_recurso_datapackage(nome_recurso, fallback)
     return fallback
@@ -469,7 +474,9 @@ def _higienizar_e_alinhar_df(
     return df, linhas_vazias_removidas, colunas_adicionadas
 
 
-def _resultado_ausente(nome_arquivo: str, pasta_dados: Path, caminho: Path) -> dict[str, Any]:
+def _resultado_ausente(
+    nome_arquivo: str, pasta_dados: Path, caminho: Path
+) -> dict[str, Any]:
     """Monta o dicionário de retorno padrão para arquivos ausentes."""
     return {
         "arquivo": f"{pasta_dados.name}/{nome_arquivo}",
@@ -540,9 +547,7 @@ def normalizar_arquivo(
     )
     df = aplicar_regras_schema_df(df, Path(nome_arquivo).stem, log)
     df, dois_corrigidos = _aplicar_regras_familia(nome_arquivo, df)
-
-    if "id_ref" in df.columns:
-        df = df.sort_values(by="id_ref", kind="mergesort").reset_index(drop=True)
+    df = _ordenar_estavel(df, "id_ref")
 
     anos_fora = _detectar_anos_fora_janela(df, ano_minimo, ano_maximo)
     log.debug(
@@ -611,6 +616,37 @@ def _selecionar_arquivos_por_familia(familia: str) -> tuple[str, ...]:
     if familia == "all":
         return ARQUIVOS_CSV
     return tuple(arq for arq in ARQUIVOS_CSV if arq.startswith(f"{familia}_"))
+
+
+def _registrar_alertas_arquivo(
+    res_arq: dict[str, Any],
+    ano_minimo: int,
+    ano_maximo: int,
+    resultado: ResultadoEtapa,
+    logger: logging.Logger,
+) -> bool:
+    """Registra alertas de encoding ou janela temporal e retorna se houve encoding legado."""
+    enc_origem = str(res_arq["encoding_origem"])
+    encoding_legado = False
+    if enc_origem.lower() not in {"utf-8", "—"}:
+        encoding_legado = True
+        msg_enc = (
+            f"`{res_arq['arquivo']}` estava codificado em `{enc_origem}` "
+            "e foi convertido para UTF-8."
+        )
+        resultado.registrar_alerta(msg_enc)
+        logger.warning("%s", msg_enc)
+
+    anos_fora = res_arq["anos_fora_janela"]
+    if anos_fora:
+        msg_ano = (
+            f"`{res_arq['arquivo']}` contém {len(anos_fora)} registro(s) com `ano` "
+            f"fora da janela {ano_minimo}–{ano_maximo}: {anos_fora[:10]}"
+        )
+        resultado.registrar_alerta(msg_ano)
+        logger.warning("%s", msg_ano)
+
+    return encoding_legado
 
 
 def executar(
@@ -698,23 +734,10 @@ def executar(
         total_linhas_vazias += int(res_arq["linhas_vazias_removidas"])
         total_dois_corrigidos += int(res_arq["dois_corrigidos"])
 
-        if str(res_arq["encoding_origem"]).lower() not in {"utf-8", "—"}:
+        if _registrar_alertas_arquivo(
+            res_arq, ano_minimo, ano_maximo, resultado, logger
+        ):
             encodings_legados += 1
-            msg_enc = (
-                f"`{res_arq['arquivo']}` estava codificado em `{res_arq['encoding_origem']}` "
-                "e foi convertido para UTF-8."
-            )
-            resultado.registrar_alerta(msg_enc)
-            logger.warning("%s", msg_enc)
-
-        anos_fora = res_arq["anos_fora_janela"]
-        if anos_fora:
-            msg_ano = (
-                f"`{res_arq['arquivo']}` contém {len(anos_fora)} registro(s) com `ano` "
-                f"fora da janela {ano_minimo}–{ano_maximo}: {anos_fora[:10]}"
-            )
-            resultado.registrar_alerta(msg_ano)
-            logger.warning("%s", msg_ano)
 
         if not dry_run:
             resultado.registrar_artefato(res_arq["caminho"])

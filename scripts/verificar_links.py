@@ -32,6 +32,7 @@ from base import (  # noqa: E402
     DIRETORIO_RAIZ,
     MAX_WORKERS_VERIFICACAO_LINKS,
     PASTA_LOGS,
+    SENTINELAS_NULAS,
     TIMEOUT_REQUISICAO_HTTP_SEGUNDOS,
     ClienteHTTPResiliente,
     CodigoRetorno,
@@ -39,6 +40,8 @@ from base import (  # noqa: E402
     ResultadoEtapa,
     executar_cli_etapa,
     extrair_doi_puro,
+    limpar_texto_bibliografico,
+    normalizar_url_canonica,
     obter_logger,
     registrar_separador_etapa,
     resolver_recurso_datapackage,
@@ -64,6 +67,9 @@ MAX_WORKERS: int = MAX_WORKERS_VERIFICACAO_LINKS
 INTERVALO_LOG_PROGRESSO: int = 25
 _STATUS_FALLBACK_GET: frozenset[int] = frozenset({403, 404, 405, 418, 429, 500})
 _STATUS_BLOQUEIO_BOT: frozenset[int] = frozenset({403, 418, 429})
+_SENTINELAS_AUSENCIA: frozenset[str] = frozenset(
+    item.strip().lower() for item in SENTINELAS_NULAS
+) | {"", "n/a", "nan", "none"}
 _PADRAO_HOME_OJS = re.compile(
     r"/index\.php/[^/]+(?:/index)?$", flags=re.IGNORECASE
 )
@@ -113,28 +119,23 @@ def _resolver_caminho_opcional(
     return caminho if caminho.is_absolute() else raiz / caminho
 
 
-def resolver_arquivos_alvo(
-    caminho_customizado: str | Path | None = None,
+def _resolver_arquivo_triagem(
     caminho_triagem_customizado: str | Path | None = None,
-) -> tuple[Path, Path]:
-    """Seleciona o artefato mais atualizado da Família 01 e a tabela de triagem.
-
-    Args:
-        caminho_customizado: Caminho opcional de CSV da Família 01.
-        caminho_triagem_customizado: Caminho opcional de CSV da triagem.
-
-    Returns:
-        Tupla ``(caminho_familia_01, caminho_triagem)``.
-    """
-    arq_triagem = (
-        _resolver_caminho_opcional(caminho_triagem_customizado)
-        if caminho_triagem_customizado
-        else resolver_recurso_datapackage(
-            "02_triagem_decisao", ARQUIVO_TRIAGEM_DECISAO_PADRAO
-        )
+) -> Path:
+    """Resolve o caminho do CSV de triagem via override ou ``datapackage.json``."""
+    if caminho_triagem_customizado:
+        return _resolver_caminho_opcional(caminho_triagem_customizado)
+    return resolver_recurso_datapackage(
+        "02_triagem_decisao", ARQUIVO_TRIAGEM_DECISAO_PADRAO
     )
+
+
+def _selecionar_arquivo_familia_01(
+    caminho_customizado: str | Path | None = None,
+) -> Path:
+    """Seleciona o artefato mais atualizado disponível da Família 01."""
     if caminho_customizado:
-        return _resolver_caminho_opcional(caminho_customizado), arq_triagem
+        return _resolver_caminho_opcional(caminho_customizado)
 
     candidatos_01 = (
         resolver_recurso_datapackage(
@@ -151,8 +152,26 @@ def resolver_arquivos_alvo(
             "01_identificacao_bruta", ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO
         ),
     )
-    arq_01 = next((c for c in candidatos_01 if c.exists()), candidatos_01[-1])
-    return arq_01, arq_triagem
+    return next((c for c in candidatos_01 if c.exists()), candidatos_01[-1])
+
+
+def resolver_arquivos_alvo(
+    caminho_customizado: str | Path | None = None,
+    caminho_triagem_customizado: str | Path | None = None,
+) -> tuple[Path, Path]:
+    """Seleciona o artefato mais atualizado da Família 01 e a tabela de triagem.
+
+    Args:
+        caminho_customizado: Caminho opcional de CSV da Família 01.
+        caminho_triagem_customizado: Caminho opcional de CSV da triagem.
+
+    Returns:
+        Tupla ``(caminho_familia_01, caminho_triagem)``.
+    """
+    return (
+        _selecionar_arquivo_familia_01(caminho_customizado),
+        _resolver_arquivo_triagem(caminho_triagem_customizado),
+    )
 
 
 def verificar_doi_apis(
@@ -171,10 +190,11 @@ def verificar_doi_apis(
         Nome da API que confirmou o DOI (``"Crossref"`` ou ``"OpenAlex"``)
         ou ``None`` se não confirmado.
     """
-    if not doi_puro:
+    doi_limpo = extrair_doi_puro(doi_puro)
+    if not doi_limpo:
         return None
 
-    doi_codificado = quote(doi_puro, safe="")
+    doi_codificado = quote(doi_limpo, safe="")
     endpoints = (
         ("Crossref", f"https://api.crossref.org/works/{doi_codificado}"),
         (
@@ -193,15 +213,28 @@ def verificar_doi_apis(
     return None
 
 
+def _eh_valor_ausente(valor: str) -> bool:
+    """Verifica se uma string representa ausência ou sentinela nula."""
+    return valor.strip().lower() in _SENTINELAS_AUSENCIA
+
+
+def _normalizar_url_alvo(url_bruta: str) -> str:
+    """Canonicaliza URLs HTTP(S) usando ``base.normalizar_url_canonica``."""
+    url_canonica = normalizar_url_canonica(url_bruta)
+    if url_canonica.startswith(("http://", "https://")):
+        return url_canonica
+    return url_bruta.strip()
+
+
 def _criar_item_resultado(
     registro: dict[str, Any],
     situacao: str = "",
     codigo_http: str = "—",
 ) -> dict[str, str]:
     """Constrói dicionário padronizado de saída para um registro auditado."""
-    titulo = str(registro.get("titulo", ""))
+    titulo = limpar_texto_bibliografico(str(registro.get("titulo", "")))
     return {
-        "id_ref": str(registro.get("id_ref", "")),
+        "id_ref": str(registro.get("id_ref", "")).strip(),
         "origem_dados": str(registro.get("origem_dados", "N/A")) or "N/A",
         "status_triagem": str(registro.get("status_triagem", "N/A")) or "N/A",
         "titulo": titulo[:65] + ("..." if len(titulo) > 65 else ""),
@@ -276,7 +309,7 @@ def _executar_sondagem_http(
         timeout=timeout_verificacao,
     )
     status_code = int(resp_head.status_code)
-    url_final = str(getattr(resp_head, "url", "") or "").rstrip("/")
+    url_final = normalizar_url_canonica(getattr(resp_head, "url", "") or "")
 
     if status_code not in _STATUS_FALLBACK_GET:
         return status_code, url_final
@@ -290,9 +323,9 @@ def _executar_sondagem_http(
         stream=True,
     )
     try:
-        return int(resp_get.status_code), str(
+        return int(resp_get.status_code), normalizar_url_canonica(
             getattr(resp_get, "url", "") or ""
-        ).rstrip("/")
+        )
     finally:
         # Protege mocks de resposta que não expõem o atributo bruto `raw`.
         if hasattr(resp_get, "close") and callable(resp_get.close):
@@ -320,22 +353,23 @@ def testar_url(
     http = http_client or ClienteHTTPResiliente.obter_instancia()
     resultado = _criar_item_resultado(registro)
     id_ref = resultado["id_ref"]
-    url = resultado["url"]
-    doi_puro = extrair_doi_puro(url)
+    url_bruta = resultado["url"]
+    doi_puro = extrair_doi_puro(url_bruta)
 
-    if not url or url.upper() == "N/A" or url.lower() == "nan":
+    if _eh_valor_ausente(url_bruta):
         resultado["situacao"] = "VAZIO / SEM LINK"
         log.debug("[%s] Sem URL/DOI registrado.", id_ref)
         return resultado
 
-    if not url.startswith(("http://", "https://")):
+    url_alvo = _normalizar_url_alvo(url_bruta)
+    if not url_alvo.startswith(("http://", "https://")):
         resultado["situacao"] = "FORMATO INVÁLIDO (falta http/https)"
-        log.debug("[%s] Formato de URL inválido: '%s'", id_ref, url)
+        log.debug("[%s] Formato de URL inválido: '%s'", id_ref, url_bruta)
         return resultado
 
     try:
         status_code, url_final = _executar_sondagem_http(
-            http, url, params.timeout_verificacao
+            http, url_alvo, params.timeout_verificacao
         )
         resultado["codigo_http"] = str(status_code)
         resultado["situacao"] = _classificar_resposta_http(
@@ -367,7 +401,7 @@ def testar_url(
         id_ref,
         resultado["codigo_http"],
         resultado["situacao"],
-        url,
+        url_alvo,
     )
     return resultado
 
@@ -647,7 +681,12 @@ def executar(
             arq_triagem=arq_triagem,
             apenas_aprovados=apenas_aprovados,
         )
-    except (OSError, pd.errors.EmptyDataError, pd.errors.ParserError, UnicodeDecodeError) as exc:
+    except (
+        OSError,
+        pd.errors.EmptyDataError,
+        pd.errors.ParserError,
+        UnicodeDecodeError,
+    ) as exc:
         msg_erro = (
             f"Falha ao ler `{arq_01.name}` para verificação de links: {exc}"
         )
