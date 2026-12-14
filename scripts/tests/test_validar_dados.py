@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib.util
-import logging
 from pathlib import Path
 import re
 import sys
@@ -13,80 +12,161 @@ import pandas as pd
 import pytest
 
 
-def _instalar_stub_base(raiz_tmp: Path) -> None:
-    """Instala um módulo ``base`` sintético para isolar ``validar_dados.py``."""
-    base_mod = types.ModuleType("base")
+def _reparar_mojibake_stub(texto: str) -> str:
+    """Repara mojibake simples (UTF-8 lido como latin-1/cp1252) no stub.
 
-    class CodigoRetorno:
-        OK = 0
-        ALERTA_NAO_BLOQUEANTE = 2
-        ERRO_BLOQUEANTE = 1
+    Args:
+        texto: Cadeia de caracteres potencialmente corrompida.
 
-    class ConfigGlobal:
-        def __init__(self, valores: dict[str, str] | None = None) -> None:
-            self._valores = valores or {}
+    Returns:
+        Texto corrigido quando a conversão é reversível ou o original.
+    """
+    if not texto:
+        return texto
+    for encoding in ("latin-1", "cp1252"):
+        try:
+            corrigido = texto.encode(encoding).decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            continue
+        if corrigido != texto:
+            return corrigido
+    return texto
 
-        def get_int(self, chave: str, padrao: int) -> int:
-            bruto = self._valores.get(chave)
-            if bruto is None:
+
+def _instalar_stub_base(tmp_path: Path) -> types.ModuleType:
+    """Instala um módulo stub ``base`` isolado em ``sys.modules`` para o teste.
+
+    Args:
+        tmp_path: Diretório temporário base isolado pelo ``pytest``.
+
+    Returns:
+        Módulo stub ``base`` configurado para execução offline.
+    """
+    stub = types.ModuleType("base")
+
+    class _ConfigGlobal:
+        """Dublê de configuração global compatível com ``get_int``."""
+
+        def __init__(self, dados: dict[str, Any] | None = None) -> None:
+            """Inicializa o dublê com pares chave-valor opcionais."""
+            self._dados: dict[str, Any] = dict(dados) if dados else {}
+
+        def get_int(self, chave: str, padrao: int = 0) -> int:
+            """Retorna inteiro convertido da configuração ou o valor padrão."""
+            valor = self._dados.get(chave, padrao)
+            try:
+                return int(valor)
+            except (TypeError, ValueError):
                 return padrao
-            return int(bruto)
 
-    class ResultadoEtapa:
+    stub.CONFIG = _ConfigGlobal()
+    stub.ConfigGlobal = _ConfigGlobal
+    stub.DIRETORIO_RAIZ = tmp_path
+    stub.PASTA_LOGS = tmp_path / "logs"
+    stub.PASTA_LOGS.mkdir(parents=True, exist_ok=True)
+    stub.SENTINELAS_NULAS = frozenset(
+        {"", "na", "n/a", "none", "null", "nan", "nat", "-"}
+    )
+    stub.PADRAO_DOI_CRU = re.compile(
+        r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)?(10\.\d{4,9}/\S+)$",
+        re.IGNORECASE,
+    )
+
+    class _CodigoRetorno:
+        """Códigos de retorno padrão das etapas do pipeline."""
+
+        SUCESSO = 0
+        ERRO_BLOQUEANTE = 1
+        ALERTA_NAO_BLOQUEANTE = 2
+
+    class _ResultadoEtapa:
+        """Envelope de resultado da etapa para testes isolados."""
+
         def __init__(
             self,
             etapa: str,
-            familia: str = "all",
+            familia: str,
             dry_run: bool = False,
         ) -> None:
+            """Inicializa métricas, alertas, erros e artefatos da etapa."""
             self.etapa = etapa
             self.familia = familia
             self.dry_run = dry_run
-            self.codigo_retorno = CodigoRetorno.ERRO_BLOQUEANTE
+            self.codigo_retorno = _CodigoRetorno.SUCESSO
             self.mensagem = ""
-            self.metricas: dict[str, Any] = {}
+            self.metricas: dict[str, object] = {}
             self.alertas: list[str] = []
             self.erros: list[str] = []
             self.artefatos: list[Path] = []
 
-        def registrar_metrica(self, chave: str, valor: Any) -> None:
+        def registrar_metrica(self, chave: str, valor: object) -> None:
+            """Armazena uma métrica da execução."""
             self.metricas[chave] = valor
 
-        def registrar_alerta(self, mensagem: str) -> None:
-            self.alertas.append(mensagem)
+        def registrar_alerta(self, alerta: str) -> None:
+            """Registra um alerta não bloqueante."""
+            self.alertas.append(alerta)
 
-        def registrar_erro(self, mensagem: str) -> None:
-            self.erros.append(mensagem)
+        def registrar_erro(self, erro: str) -> None:
+            """Registra um erro de auditoria."""
+            self.erros.append(erro)
 
         def registrar_artefato(self, caminho: Path) -> None:
+            """Registra um artefato salvo em disco."""
             self.artefatos.append(caminho)
 
-    def _salvar_atomico(texto: str, destino: Path) -> None:
-        destino.parent.mkdir(parents=True, exist_ok=True)
-        destino.write_text(texto, encoding="utf-8")
+    def _extrair_doi_puro(valor: str) -> str:
+        """Extrai DOI puro quando o texto corresponde ao padrão esperado."""
+        texto = str(valor).strip()
+        match = stub.PADRAO_DOI_CRU.match(texto)
+        return match.group(1).strip() if match else ""
 
-    base_mod.CONFIG = ConfigGlobal()
-    base_mod.DIRETORIO_RAIZ = raiz_tmp
-    base_mod.PADRAO_DOI_CRU = re.compile(r"^10\.\d{4,9}/[-._;()/:A-Za-z0-9]+$")
-    base_mod.PASTA_LOGS = raiz_tmp / "logs"
-    base_mod.CodigoRetorno = CodigoRetorno
-    base_mod.ConfigGlobal = ConfigGlobal
-    base_mod.ResultadoEtapa = ResultadoEtapa
-    base_mod.carregar_datapackage = lambda: {}
-    base_mod.executar_cli_etapa = lambda *args, **kwargs: None
-    base_mod.limpar_texto_bibliografico = lambda texto: re.sub(r"<[^>]+>", "", texto)
-    base_mod.obter_esquema_datapackage = lambda nome: []
-    base_mod.obter_logger = lambda nome, familia=None: logging.getLogger(
-        f"{nome}.{familia}"
+    def _normalizar_doi_ou_url(valor: str) -> str:
+        """Converte DOI válido para URL ``https://doi.org/...``."""
+        doi = _extrair_doi_puro(valor)
+        return f"https://doi.org/{doi.lower()}" if doi else str(valor).strip()
+
+    def _limpar_texto_bibliografico(texto: str) -> str:
+        """Remove marcações HTML simples e normaliza espaços."""
+        sem_tags = re.sub(r"<[^>]+>", "", str(texto))
+        return " ".join(sem_tags.split())
+
+    def _resolver_recurso_stub(_recurso: str, fallback: str | Path) -> Path:
+        """Resolve recurso a partir de ``fallback`` ou ``DIRETORIO_RAIZ/dados``."""
+        caminho_fallback = Path(fallback)
+        if caminho_fallback.exists():
+            return caminho_fallback
+        candidato_dados = stub.DIRETORIO_RAIZ / "dados" / caminho_fallback.name
+        if candidato_dados.exists():
+            return candidato_dados
+        return caminho_fallback
+
+    def _salvar_texto_atomico(conteudo: str, destino: Path) -> None:
+        """Salva o conteúdo textual criando diretórios pais se necessário."""
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(conteudo, encoding="utf-8")
+
+    stub.CodigoRetorno = _CodigoRetorno
+    stub.ResultadoEtapa = _ResultadoEtapa
+    stub.carregar_datapackage = lambda: {}
+    stub.executar_cli_etapa = lambda fn, **_kwargs: fn(stub.CONFIG, False)
+    stub.extrair_doi_puro = _extrair_doi_puro
+    stub.limpar_texto_bibliografico = _limpar_texto_bibliografico
+    stub.normalizar_doi_ou_url = _normalizar_doi_ou_url
+    stub.obter_esquema_datapackage = lambda _recurso: []
+    stub.obter_logger = lambda *_args, **_kwargs: types.SimpleNamespace(
+        info=lambda *_a, **_kw: None,
+        warning=lambda *_a, **_kw: None,
+        error=lambda *_a, **_kw: None,
+        debug=lambda *_a, **_kw: None,
     )
-    base_mod.obter_restricoes_recurso = lambda nome: {}
-    base_mod.registrar_separador_etapa = lambda *args, **kwargs: None
-    base_mod.reparar_mojibake = lambda texto: texto.replace("Ã§", "ç").replace(
-        "Ã£", "ã"
-    )
-    base_mod.resolver_recurso_datapackage = lambda recurso, fallback: fallback
-    base_mod.salvar_texto_atomico = _salvar_atomico
-    sys.modules["base"] = base_mod
+    stub.obter_restricoes_recurso = lambda _recurso: {}
+    stub.registrar_separador_etapa = lambda *_args, **_kwargs: None
+    stub.reparar_mojibake = _reparar_mojibake_stub
+    stub.resolver_recurso_datapackage = _resolver_recurso_stub
+    stub.salvar_texto_atomico = _salvar_texto_atomico
+    sys.modules["base"] = stub
+    return stub
 
 
 @pytest.fixture
@@ -99,6 +179,49 @@ def modulo_validador(tmp_path: Path) -> types.ModuleType:
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
     return modulo
+
+
+def test_config_global_stub_retorna_inteiro_e_fallback(
+    tmp_path: Path,
+) -> None:
+    """Valida que ``ConfigGlobal`` no stub converte inteiros e aplica padrão."""
+    # Arrange
+    stub = _instalar_stub_base(tmp_path)
+    cfg = stub.ConfigGlobal({"ANO_MINIMO_VALIDO": "2005", "INVALIDO": "abc"})
+
+    # Act
+    minimo = cfg.get_int("ANO_MINIMO_VALIDO", 2000)
+    fallback = cfg.get_int("INVALIDO", 2026)
+
+    # Assert
+    assert minimo == 2005
+    assert fallback == 2026
+
+
+def test_reparar_mojibake_stub_corrige_utf8_decodificado_como_latin1() -> None:
+    """Valida que ``_reparar_mojibake_stub`` restaura caracteres acentuados."""
+    # Arrange
+    texto_corrompido = "AÃ§Ã£o em saÃºde"
+
+    # Act
+    corrigido = _reparar_mojibake_stub(texto_corrompido)
+
+    # Assert
+    assert corrigido == "Ação em saúde"
+
+
+def test_instalar_stub_base_expoe_sentinelas_nulas_para_importacao(
+    modulo_validador: types.ModuleType,
+) -> None:
+    """Valida que ``SENTINELAS_NULAS`` está disponível no módulo carregado."""
+    # Arrange
+    esperado = "n/a"
+
+    # Act
+    sentinelas = modulo_validador.SENTINELAS_NULAS
+
+    # Assert
+    assert esperado in sentinelas
 
 
 def _popular_familia_00(pasta_dados: Path) -> None:
@@ -167,8 +290,10 @@ def test_familias_ativas_escopo_valido_retorna_conjunto_cumulativo(
     esperado: set[str],
 ) -> None:
     """Verifica escopo cumulativo para famílias válidas e 'all'."""
+    # Arrange / Act
     obtido = modulo_validador.familias_ativas(alvo)
 
+    # Assert
     assert obtido == esperado
 
 
@@ -176,6 +301,7 @@ def test_familias_ativas_familia_invalida_levanta_value_error(
     modulo_validador: types.ModuleType,
 ) -> None:
     """Verifica erro explícito quando a família alvo não existe."""
+    # Arrange / Act / Assert
     with pytest.raises(ValueError, match="Família alvo inválida"):
         modulo_validador.familias_ativas("99")
 
@@ -184,13 +310,16 @@ def test_validar_config_global_linha_invalida_registra_erro(
     modulo_validador: types.ModuleType,
 ) -> None:
     """Verifica detecção de id_cfg fora do padrão e cfg_value vazio."""
+    # Arrange
     df = pd.DataFrame(
         [{"id_cfg": "INVALIDO", "cfg_key": "CHAVE_OK", "cfg_value": ""}]
     )
     erros: list[str] = []
 
+    # Act
     modulo_validador.validar_config_global(df, erros)
 
+    # Assert
     assert len(erros) == 2
     assert any("`id_cfg` inválido" in item for item in erros)
     assert any("`cfg_value` vazio" in item for item in erros)
@@ -200,6 +329,7 @@ def test_validar_familia_00_chaves_duplicadas_registra_erro(
     modulo_validador: types.ModuleType,
 ) -> None:
     """Verifica detecção de código de critério duplicado e expressão vazia."""
+    # Arrange
     df_crit = pd.DataFrame(
         [
             {"codigo_criterio": "INC01"},
@@ -212,14 +342,18 @@ def test_validar_familia_00_chaves_duplicadas_registra_erro(
     )
     erros: list[str] = []
 
+    # Act
     codigos, bases, strings = modulo_validador.validar_familia_00(
         df_crit, df_bases, df_strings, erros
     )
 
+    # Assert
     assert codigos == {"INC01"}
     assert bases == {"SCOPUS"}
     assert strings == {"STR01"}
-    assert any("duplicadas em `00_criterios_inclusao_exclusao.csv`" in e for e in erros)
+    assert any(
+        "duplicadas em `00_criterios_inclusao_exclusao.csv`" in e for e in erros
+    )
     assert any("`expressao_booleana` vazia" in e for e in erros)
 
 
@@ -227,6 +361,7 @@ def test_validar_regras_identificacao_bruta_base_orfa_e_mojibake_classifica_corr
     modulo_validador: types.ModuleType,
 ) -> None:
     """Verifica erro para base órfã e aviso para mojibake e ano fora da janela."""
+    # Arrange
     df_01 = pd.DataFrame(
         [
             {
@@ -244,6 +379,7 @@ def test_validar_regras_identificacao_bruta_base_orfa_e_mojibake_classifica_corr
     erros: list[str] = []
     avisos: list[str] = []
 
+    # Act
     contagem = modulo_validador.validar_regras_identificacao_bruta(
         df_01=df_01,
         bases_validas={"SCOPUS"},
@@ -255,6 +391,7 @@ def test_validar_regras_identificacao_bruta_base_orfa_e_mojibake_classifica_corr
         avisos=avisos,
     )
 
+    # Assert
     assert contagem["Online"] == 1
     assert any("Violação de chave estrangeira" in item for item in erros)
     assert any("mojibake" in item for item in avisos)
@@ -265,6 +402,7 @@ def test_validar_familia_02_duplicado_na_triagem_registra_erro(
     modulo_validador: types.ModuleType,
 ) -> None:
     """Verifica bloqueio quando ID removido na deduplicação aparece na triagem."""
+    # Arrange
     df_02 = pd.DataFrame(
         [
             {
@@ -277,6 +415,7 @@ def test_validar_familia_02_duplicado_na_triagem_registra_erro(
     erros: list[str] = []
     avisos: list[str] = []
 
+    # Act
     metricas = modulo_validador.validar_familia_02(
         df_02=df_02,
         ids_base_canonica={"REF001"},
@@ -287,6 +426,7 @@ def test_validar_familia_02_duplicado_na_triagem_registra_erro(
         avisos=avisos,
     )
 
+    # Assert
     assert metricas == {"excluidos": 1, "pendentes": 0}
     assert any("Registros duplicados" in item for item in erros)
 
@@ -295,6 +435,7 @@ def test_validar_familia_03_e_04_divergencia_e_orfaos_registram_erros(
     modulo_validador: types.ModuleType,
 ) -> None:
     """Verifica inconsistências entre triagem aprovada, elegibilidade e corpus final."""
+    # Arrange
     df_02 = pd.DataFrame(
         [
             {"id_ref": "REF001", "status_triagem": "Aprovado"},
@@ -305,9 +446,11 @@ def test_validar_familia_03_e_04_divergencia_e_orfaos_registram_erros(
     df_04 = pd.DataFrame([{"id_ref": "REF999"}])
     erros: list[str] = []
 
+    # Act
     m03 = modulo_validador.validar_familia_03(df_03, df_02, erros)
     m04 = modulo_validador.validar_familia_04(df_04, df_03, erros)
 
+    # Assert
     assert m03 == {"total_03": 1}
     assert m04 == {"total_04": 1}
     assert any("Divergência entre 'Aprovado'" in item for item in erros)
@@ -319,11 +462,13 @@ def test_executar_dry_run_nao_grava_relatorio_e_retorna_metricas(
     tmp_path: Path,
 ) -> None:
     """Verifica execução simulada em memória sem persistir relatório no disco."""
+    # Arrange
     pasta_dados = tmp_path / "dados_teste"
     pasta_dados.mkdir(parents=True)
     _popular_repositorio_completo_valido(pasta_dados)
     relatorio = tmp_path / "logs" / "relatorio_validacao.md"
 
+    # Act
     with patch.object(modulo_validador, "carregar_datapackage", return_value={}):
         resultado = modulo_validador.executar(
             config=modulo_validador.ConfigGlobal({"ANO_MINIMO_VALIDO": "2000"}),
@@ -333,6 +478,7 @@ def test_executar_dry_run_nao_grava_relatorio_e_retorna_metricas(
             caminho_relatorio=relatorio,
         )
 
+    # Assert
     assert resultado.codigo_retorno == modulo_validador.CodigoRetorno.ALERTA_NAO_BLOQUEANTE
     assert resultado.metricas["total_04"] == 1
     assert not relatorio.exists()
@@ -343,11 +489,13 @@ def test_executar_persistindo_relatorio_registra_artefato_e_conteudo(
     tmp_path: Path,
 ) -> None:
     """Verifica gravação atômica do relatório quando dry_run é falso."""
+    # Arrange
     pasta_dados = tmp_path / "dados_ok"
     pasta_dados.mkdir(parents=True)
     _popular_repositorio_completo_valido(pasta_dados)
     relatorio = tmp_path / "logs" / "relatorio_validacao.md"
 
+    # Act
     with patch.object(modulo_validador, "carregar_datapackage", return_value={}):
         resultado = modulo_validador.executar(
             config=modulo_validador.ConfigGlobal(),
@@ -357,20 +505,56 @@ def test_executar_persistindo_relatorio_registra_artefato_e_conteudo(
             caminho_relatorio=relatorio,
         )
 
+    # Assert
     assert relatorio.is_file()
     assert relatorio in resultado.artefatos
     assert "00_config_global.csv" in relatorio.read_text(encoding="utf-8")
+
+
+def test_executar_com_config_invalida_retorna_erro_bloqueante(
+    modulo_validador: types.ModuleType,
+    tmp_path: Path,
+) -> None:
+    """Verifica que ``executar`` retorna ``ERRO_BLOQUEANTE`` com CSV inválido."""
+    # Arrange
+    pasta_dados = tmp_path / "dados_executar_invalido"
+    pasta_dados.mkdir(parents=True)
+    (pasta_dados / "00_config_global.csv").write_text(
+        "id_cfg,cfg_key,cfg_value\nINVALIDO,CHAVE_OK,\n",
+        encoding="utf-8",
+    )
+    relatorio = tmp_path / "logs" / "relatorio_erro.md"
+
+    # Act
+    with patch.object(modulo_validador, "carregar_datapackage", return_value={}):
+        resultado = modulo_validador.executar(
+            config=modulo_validador.ConfigGlobal(),
+            dry_run=True,
+            diretorio_dados=str(pasta_dados),
+            familia="00",
+            caminho_relatorio=relatorio,
+        )
+
+    # Assert
+    assert resultado.codigo_retorno == modulo_validador.CodigoRetorno.ERRO_BLOQUEANTE
+    assert len(resultado.erros) >= 2
 
 
 def test_validar_repositorio_encerra_com_codigo_esperado(
     modulo_validador: types.ModuleType,
     tmp_path: Path,
 ) -> None:
-    """Verifica wrapper legado encerrando via SystemExit com código de retorno."""
-    pasta_dados = tmp_path / "dados_vazio"
+    """Verifica wrapper legado encerrando via SystemExit com ``ERRO_BLOQUEANTE``."""
+    # Arrange
+    pasta_dados = tmp_path / "dados_invalido"
     pasta_dados.mkdir(parents=True)
+    (pasta_dados / "00_config_global.csv").write_text(
+        "id_cfg,cfg_key,cfg_value\nINVALIDO,CHAVE_OK,\n",
+        encoding="utf-8",
+    )
     relatorio = tmp_path / "logs" / "relatorio_validacao.md"
 
+    # Act / Assert
     with (
         patch.object(modulo_validador, "ARQUIVO_LOG", relatorio),
         patch.object(modulo_validador, "carregar_datapackage", return_value={}),
