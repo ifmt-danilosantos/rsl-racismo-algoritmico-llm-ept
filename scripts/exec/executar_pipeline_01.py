@@ -77,7 +77,17 @@ RELATORIO_ORQUESTRADOR: Path = PASTA_LOGS / "relatorio_pipeline_01.md"
 
 @dataclass(frozen=True)
 class EspecificacaoEtapa01:
-    """Define a especificação declarativa de uma etapa da Família 01."""
+    """Define a especificação declarativa de uma etapa da Família 01.
+
+    Attributes:
+        chave: Identificador curto da etapa usado na CLI e nas métricas.
+        nome: Rótulo descritivo numerado exibido nos logs e relatórios.
+        modulo: Nome do módulo Python importável que expõe ``executar``.
+        kwargs: Argumentos nomeados extras repassados a ``executar``.
+        aceita_forcar_reconsulta: Indica se repassa ``forcar_reconsulta=True``.
+        requer_rede: Indica se a etapa depende de acesso externo via rede.
+        critica: Indica se falhas bloqueantes interrompem o pipeline.
+    """
 
     chave: str
     nome: str
@@ -89,7 +99,11 @@ class EspecificacaoEtapa01:
 
     @property
     def script(self) -> str:
-        """Retorna o nome do arquivo ``.py`` correspondente ao módulo."""
+        """Retorna o nome do arquivo ``.py`` correspondente ao módulo.
+
+        Returns:
+            Nome do arquivo de script no formato ``<modulo>.py``.
+        """
         return f"{self.modulo}.py"
 
 
@@ -170,7 +184,16 @@ def _formatar_chamada(
     kwargs_efetivos: dict[str, Any],
     dry_run: bool,
 ) -> str:
-    """Formata a assinatura equivalente da invocação para auditoria."""
+    """Formata a assinatura equivalente da invocação para auditoria.
+
+    Args:
+        spec: Especificação da etapa executada.
+        kwargs_efetivos: Argumentos nomeados aplicados na chamada.
+        dry_run: Indica se a execução ocorre em modo simulado.
+
+    Returns:
+        Representação textual da chamada ``<modulo>.executar(...)``.
+    """
     partes = [f"dry_run={dry_run}"]
     for k, v in kwargs_efetivos.items():
         partes.append(f"{k}={v!r}")
@@ -184,7 +207,19 @@ def invocar_etapa_modulo(
     forcar_reconsulta: bool = False,
     logger: logging.Logger | None = None,
 ) -> tuple[ResultadoEtapa, float, str]:
-    """Importa o módulo da etapa e executa ``executar(config, dry_run)``."""
+    """Importa o módulo da etapa e executa ``executar(config, dry_run)``.
+
+    Args:
+        spec: Especificação declarativa da etapa a executar.
+        config: Configuração global do pipeline.
+        dry_run: Se ``True``, executa sem persistir alterações finais.
+        forcar_reconsulta: Se ``True``, repassa ``forcar_reconsulta=True``
+            quando suportado pela etapa.
+        logger: Logger opcional para registros de execução.
+
+    Returns:
+        Tupla ``(resultado_etapa, duracao_segundos, assinatura_formatada)``.
+    """
     log = logger or obter_logger("executar_pipeline_01", familia="01")
     kwargs_efetivos = dict(spec.kwargs)
     if forcar_reconsulta and spec.aceita_forcar_reconsulta:
@@ -255,7 +290,16 @@ def gerar_relatorio_orquestracao(
     execucao_id: str | None = None,
     caminho_relatorio: Path = RELATORIO_ORQUESTRADOR,
 ) -> None:
-    """Grava relatório consolidado da execução em ``logs/relatorio_pipeline_01.md``."""
+    """Grava relatório consolidado da execução em ``logs/relatorio_pipeline_01.md``.
+
+    Args:
+        linhas_etapas: Registros formatados de cada etapa para a tabela resumo.
+        detalhes_alertas: Lista de avisos não-bloqueantes acumulados.
+        tempo_total_s: Tempo total decorrido da orquestração em segundos.
+        status_geral: Situação final consolidada da execução.
+        execucao_id: Identificador opcional da execução no manifesto.
+        caminho_relatorio: Caminho do arquivo Markdown de saída.
+    """
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     linhas = [
         "# Relatório de Execução da Pipeline — Família 01 (RSL PRISMA)",
@@ -310,7 +354,27 @@ def executar(
     caminho_manifesto_override: Path | None = None,
     diretorio_raiz_override: Path | None = None,
 ) -> ResultadoEtapa:
-    """Executa a pipeline da Família 01 implementando ``EtapaPipeline``."""
+    """Executa a pipeline da Família 01 implementando ``EtapaPipeline``.
+
+    Args:
+        config: Configuração global do pipeline.
+        dry_run: Se ``True``, executa em modo simulado sem gravar relatório,
+            manifesto ou artefatos finais.
+        inicio_etapa: Chave da etapa inicial a partir da qual o fluxo roda.
+        pular: Sequência de chaves de etapas a serem ignoradas.
+        offline: Se ``True``, ignora etapas marcadas com ``requer_rede=True``.
+        forcar_reconsulta: Se ``True``, repassa ``forcar_reconsulta=True``
+            às etapas compatíveis.
+        silencioso: Se ``True``, eleva o nível de log no console para ``ERROR``.
+        caminho_relatorio_override: Caminho alternativo para o relatório Markdown.
+        caminho_manifesto_override: Caminho alternativo para o manifesto JSON.
+        diretorio_raiz_override: Diretório raiz alternativo para resolver
+            recursos, dados, logs e ``datapackage.json``.
+
+    Returns:
+        Instância de ``ResultadoEtapa`` com código de retorno, métricas,
+        alertas, erros e artefatos consolidados da Família 01.
+    """
     nivel_console = logging.ERROR if silencioso else logging.INFO
     logger = obter_logger(
         "executar_pipeline_01",
