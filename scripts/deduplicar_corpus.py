@@ -1,38 +1,8 @@
 #!/usr/bin/env python3
 """Deduplica registros da identificação bruta da RSL (fluxograma PRISMA).
 
-Este módulo consolida os registros coletados na etapa de identificação da
-Revisão Sistemática da Literatura, eliminando duplicatas intra-base e
-inter-bases antes da etapa de triagem, mantendo rastreabilidade completa dos
-agrupamentos realizados.
-
-Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
-ResultadoEtapa``) e o sistema unificado de logging (``obter_logger``),
-emitindo métricas estruturadas, alertas não-bloqueantes (código 2), erros
-bloqueantes (código 1) e suporte completo a execução simulada (``--dry-run``)
-e saída JSON (``--json``).
-
-O fluxo algorítmico de deduplicação compreende:
-    1. Blocagem eficiente por DOI normalizado e por prefixo de título sem
-       artigos iniciais (evitando comparações quadráticas exaustivas).
-    2. Verificação de equivalência em três níveis: DOI exato, combinação de
-       título + ano (±1 ano configurável) + sobrenomes de autoria (similaridade
-       >= 0.90) e título estrito (similaridade >= 0.96) quando faltam autores.
-    3. Agrupamento transitivo via estrutura de conjuntos disjuntos
-       (``UnionFind``) e eleição do registro canônico por escore de completude
-       de metadados, herdando campos vazios dos registros duplicados.
-    4. Exportação atômica da base única, do log granular em CSV e do relatório
-       auditável em Markdown para o fluxograma PRISMA.
-
-Entradas:
-    - ``dados/01_identificacao_bruta.csv`` (ou caminho via ``--entrada``)
-    - ``datapackage.json`` (opcional, para resolução dinâmica de caminhos e esquemas)
-
-Saídas:
-    - ``dados/01_identificacao_unica.csv`` (ou caminho via ``--saida``; omitido em ``--dry-run``)
-    - ``dados/01_deduplicacao_log.csv`` (omitido em ``--dry-run``)
-    - ``logs/relatorio_deduplicacao_prisma.md`` (omitido em ``--dry-run``)
-    - ``logs/pipeline.log``: Registro contínuo da execução via logger padrão.
+Consolida registros da etapa de identificação eliminando duplicatas intra-base
+e inter-bases antes da triagem, preservando rastreabilidade via CSV e Markdown.
 """
 
 from __future__ import annotations
@@ -43,8 +13,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import logging
 from pathlib import Path
-import re
 import sys
+from typing import Any
 
 import pandas as pd
 
@@ -61,15 +31,15 @@ from base import (
     ResultadoEtapa,
     UnionFind,
     calcular_similaridade_titulos,
+    chave_prefixo_titulo,
     executar_cli_etapa,
     extrair_doi_puro,
+    extrair_marcadores_seriados as _extrair_marcadores_base,
     extrair_sobrenomes,
     limpar_texto_bibliografico,
     normalizar_ano,
-    normalizar_titulo_para_match,
     obter_esquema_datapackage,
     obter_logger,
-    pontuar_completude_registro,
     registrar_separador_etapa,
     resolver_recurso_datapackage,
     salvar_csv_atomico,
@@ -98,6 +68,16 @@ CAMPOS_HERDAVEIS: tuple[str, ...] = (
     "resumo",
 )
 
+CAMPOS_COMPLETUDE: tuple[str, ...] = (
+    "titulo",
+    "autores",
+    "ano",
+    "veiculo_publicacao",
+    "doi_ou_url",
+    "resumo",
+    "palavras_chave",
+)
+
 
 @dataclass(frozen=True)
 class ParametrosDeduplicacao:
@@ -111,7 +91,14 @@ class ParametrosDeduplicacao:
 
     @classmethod
     def a_partir_config(cls, config: ConfigGlobal) -> ParametrosDeduplicacao:
-        """Carrega parâmetros de ``ConfigGlobal`` com fallbacks seguros."""
+        """Carrega parâmetros de ``ConfigGlobal`` com fallbacks seguros.
+
+        Args:
+            config: Instância de configuração global do pipeline.
+
+        Returns:
+            Instância imutável de ``ParametrosDeduplicacao``.
+        """
         return cls(
             limiar_sim_autor=config.get_float("DEDUP_SIMILARIDADE_AUTOR", 0.90),
             limiar_sim_titulo_estrito=config.get_float(
@@ -126,9 +113,9 @@ class ParametrosDeduplicacao:
 
 
 def _resolver_caminho_opcional(valor: str | Path) -> Path:
-    """Converte string ou Path em caminho absoluto ancorado em ``DIRETORIO_RAIZ``."""
-    p = Path(valor)
-    return p if p.is_absolute() else DIRETORIO_RAIZ / p
+    """Converte ``str`` ou ``Path`` em caminho absoluto ancorado em ``DIRETORIO_RAIZ``."""
+    caminho = Path(valor)
+    return caminho if caminho.is_absolute() else DIRETORIO_RAIZ / caminho
 
 
 def resolver_caminhos(
@@ -136,7 +123,16 @@ def resolver_caminhos(
     saida_cli: str | Path | None = None,
     log_csv_cli: str | Path | None = None,
 ) -> tuple[Path, Path, Path]:
-    """Resolve caminhos de entrada, saída única e log de deduplicação."""
+    """Resolve caminhos de entrada, saída única e log de deduplicação.
+
+    Args:
+        entrada_cli: Caminho opcional informado via CLI para a base bruta.
+        saida_cli: Caminho opcional informado via CLI para a base única.
+        log_csv_cli: Caminho opcional para o CSV de log de deduplicação.
+
+    Returns:
+        Tupla ``(arq_bruto, arq_unico, arq_log)`` resolvida.
+    """
     arq_bruto = resolver_recurso_datapackage(
         "01_identificacao_bruta", ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO
     )
@@ -158,23 +154,22 @@ def resolver_caminhos(
 
 
 def _chave_prefixo_titulo(titulo: str, tamanho_prefixo: int = 18) -> str:
-    """Gera chave de blocagem a partir do título normalizado."""
-    return normalizar_titulo_para_match(titulo)[:tamanho_prefixo]
+    """Gera chave de blocagem delegando à função canônica da camada ``base``."""
+    return chave_prefixo_titulo(titulo, tamanho=tamanho_prefixo)
 
 
 def extrair_marcadores_seriados(titulo: str) -> set[str]:
-    """Detecta indicadores de partes, volumes, edições ou anos no título."""
-    t = normalizar_titulo_para_match(titulo)
-    padroes = (
-        r"\b(?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+)\b",
-        r"\b([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao)\b",
-        r"\b(20\d{2})\b",
+    """Detecta marcadores seriados ou anos no título via camada ``base``."""
+    return _extrair_marcadores_base(titulo)
+
+
+def _pontuar_completude_registro(registro: dict[str, str]) -> tuple[int, int]:
+    """Calcula pontuação de completude de metadados e tamanho do resumo."""
+    score = sum(
+        1 for campo in CAMPOS_COMPLETUDE if limpar_texto_bibliografico(registro.get(campo, ""))
     )
-    marcadores: set[str] = set()
-    for padrao in padroes:
-        for m in re.finditer(padrao, t):
-            marcadores.add(m.group(0).strip())
-    return marcadores
+    tamanho_resumo = len(limpar_texto_bibliografico(registro.get("resumo", "")))
+    return score, tamanho_resumo
 
 
 def verificar_duplicata(
@@ -182,11 +177,20 @@ def verificar_duplicata(
     r2: dict[str, str],
     params: ParametrosDeduplicacao = ParametrosDeduplicacao(),
 ) -> tuple[bool, str, float]:
-    """Avalia se dois registros representam a mesma obra bibliográfica."""
+    """Avalia se dois registros representam a mesma obra bibliográfica.
+
+    Args:
+        r1: Primeiro registro bibliográfico.
+        r2: Segundo registro bibliográfico.
+        params: Parâmetros de similaridade e tolerância temporal.
+
+    Returns:
+        Tupla ``(eh_duplicata, regra_match, similaridade)``.
+    """
     doi1 = extrair_doi_puro(r1.get("doi_ou_url", ""))
     doi2 = extrair_doi_puro(r2.get("doi_ou_url", ""))
 
-    # 1. Match exato por DOI
+    # Evita falsos positivos quando dois DOIs distintos são explicitamente informados.
     if doi1 and doi2:
         if doi1 == doi2:
             return True, "DOI_EXATO", 1.0
@@ -197,13 +201,11 @@ def verificar_duplicata(
     if not t1 or not t2:
         return False, "", 0.0
 
-    # Bloqueio de séries/volumes/anos no título
     if extrair_marcadores_seriados(t1) != extrair_marcadores_seriados(t2):
         return False, "", 0.0
 
-    # Verificação de ano (±tolerancia_anos)
-    ano1 = re.sub(r"\D", "", normalizar_ano(r1.get("ano", "")))
-    ano2 = re.sub(r"\D", "", normalizar_ano(r2.get("ano", "")))
+    ano1 = "".join(ch for ch in normalizar_ano(r1.get("ano", "")) if ch.isdigit())
+    ano2 = "".join(ch for ch in normalizar_ano(r2.get("ano", "")) if ch.isdigit())
     if len(ano1) == 4 and len(ano2) == 4:
         if abs(int(ano1) - int(ano2)) > params.tolerancia_anos:
             return False, "", 0.0
@@ -212,17 +214,43 @@ def verificar_duplicata(
     sob1 = extrair_sobrenomes(r1.get("autores", ""))
     sob2 = extrair_sobrenomes(r2.get("autores", ""))
 
-    # 2. Match por Título + Autor
     if sob1 and sob2:
         if sob1.intersection(sob2) and sim >= params.limiar_sim_autor:
             return True, "TITULO_ANO_AUTOR", sim
         return False, "", sim
 
-    # 3. Match estrito apenas por título (quando falta autor em um dos lados)
     if sim >= params.limiar_sim_titulo_estrito:
         return True, "TITULO_ESTRITO", sim
 
     return False, "", sim
+
+
+def _construir_candidatos_pares(
+    registros: list[dict[str, str]],
+    params: ParametrosDeduplicacao,
+) -> tuple[set[tuple[int, int]], int, int]:
+    """Indexa registros por DOI e prefixo de título para gerar pares candidatos."""
+    indice_doi: dict[str, list[int]] = defaultdict(list)
+    indice_prefixo: dict[str, list[int]] = defaultdict(list)
+
+    for idx, reg in enumerate(registros):
+        doi = extrair_doi_puro(reg.get("doi_ou_url", ""))
+        if doi:
+            indice_doi[doi].append(idx)
+        chave_pref = _chave_prefixo_titulo(
+            reg.get("titulo", ""), params.tamanho_prefixo
+        )
+        if len(chave_pref) >= params.tamanho_minimo_prefixo:
+            indice_prefixo[chave_pref].append(idx)
+
+    candidatos_pares: set[tuple[int, int]] = set()
+    for indice in (indice_doi, indice_prefixo):
+        for grupo in indice.values():
+            for pos_a in range(len(grupo)):
+                for pos_b in range(pos_a + 1, len(grupo)):
+                    candidatos_pares.add((grupo[pos_a], grupo[pos_b]))
+
+    return candidatos_pares, len(indice_doi), len(indice_prefixo)
 
 
 def agrupar_duplicatas(
@@ -230,52 +258,127 @@ def agrupar_duplicatas(
     params: ParametrosDeduplicacao = ParametrosDeduplicacao(),
     logger: logging.Logger | None = None,
 ) -> tuple[dict[int, list[int]], dict[tuple[int, int], tuple[str, float]]]:
-    """Executa blocagem e agrupamento transitivo via ``UnionFind``."""
+    """Executa blocagem e agrupamento transitivo via ``UnionFind``.
+
+    Args:
+        registros: Lista de dicionários de registros bibliográficos.
+        params: Parâmetros de blocagem e equivalência.
+        logger: Logger opcional para diagnóstico.
+
+    Returns:
+        Tupla ``(clusters, pares_detectados)``.
+    """
     log = logger or obter_logger("deduplicar_corpus", familia="01")
-    n = len(registros)
-    uf = UnionFind(n)
+    total = len(registros)
+    uf = UnionFind(total)
     pares_detectados: dict[tuple[int, int], tuple[str, float]] = {}
 
-    indice_doi: dict[str, list[int]] = defaultdict(list)
-    indice_prefixo: dict[str, list[int]] = defaultdict(list)
-
-    for i, reg in enumerate(registros):
-        doi = extrair_doi_puro(reg.get("doi_ou_url", ""))
-        if doi:
-            indice_doi[doi].append(i)
-        chave_pref = _chave_prefixo_titulo(
-            reg.get("titulo", ""), params.tamanho_prefixo
-        )
-        if len(chave_pref) >= params.tamanho_minimo_prefixo:
-            indice_prefixo[chave_pref].append(i)
-
-    candidatos_pares: set[tuple[int, int]] = set()
-    for indice in (indice_doi, indice_prefixo):
-        for grupo in indice.values():
-            for idx_a in range(len(grupo)):
-                for idx_b in range(idx_a + 1, len(grupo)):
-                    candidatos_pares.add((grupo[idx_a], grupo[idx_b]))
-
+    candidatos_pares, qtd_doi, qtd_prefixo = _construir_candidatos_pares(
+        registros, params
+    )
     log.debug(
         "Blocagem concluída: %d blocos DOI, %d blocos prefixo, %d par(es) candidato(s).",
-        len(indice_doi),
-        len(indice_prefixo),
+        qtd_doi,
+        qtd_prefixo,
         len(candidatos_pares),
     )
 
-    for i, j in sorted(candidatos_pares):
+    for idx_i, idx_j in sorted(candidatos_pares):
         eh_dup, regra, sim = verificar_duplicata(
-            registros[i], registros[j], params
+            registros[idx_i], registros[idx_j], params
         )
         if eh_dup:
-            uf.union(i, j)
-            pares_detectados[(i, j)] = (regra, sim)
+            uf.union(idx_i, idx_j)
+            pares_detectados[(idx_i, idx_j)] = (regra, sim)
 
     clusters: dict[int, list[int]] = defaultdict(list)
-    for i in range(n):
-        clusters[uf.find(i)].append(i)
+    for idx in range(total):
+        clusters[uf.find(idx)].append(idx)
 
     return clusters, pares_detectados
+
+
+def _herdar_campos_faltantes(
+    canonico: dict[str, str], duplicado: dict[str, str]
+) -> None:
+    """Preenche campos ausentes do registro canônico com dados do duplicado."""
+    for campo in CAMPOS_HERDAVEIS:
+        val_canon = limpar_texto_bibliografico(canonico.get(campo, ""))
+        val_dup = limpar_texto_bibliografico(duplicado.get(campo, ""))
+        if not val_canon and val_dup:
+            canonico[campo] = (
+                normalizar_ano(val_dup) if campo == "ano" else duplicado[campo]
+            )
+
+
+def _consolidar_unico_cluster(
+    registros: list[dict[str, str]],
+    indices: list[int],
+    pares_detectados: dict[tuple[int, int], tuple[str, float]],
+    logger: logging.Logger,
+) -> tuple[dict[str, str], list[dict[str, str]]]:
+    """Consolida um cluster individual elegendo o canônico e gerando seus logs."""
+    indices_ordenados = sorted(
+        indices,
+        key=lambda idx: (_pontuar_completude_registro(registros[idx]), -idx),
+        reverse=True,
+    )
+    idx_canon = indices_ordenados[0]
+    canon = dict(registros[idx_canon])
+
+    bases_cluster: list[str] = []
+    for idx_membro in indices:
+        base_m = limpar_texto_bibliografico(registros[idx_membro].get("base_busca", ""))
+        if base_m and base_m not in bases_cluster:
+            bases_cluster.append(base_m)
+
+    ids_duplicados: list[str] = []
+    logs_cluster: list[dict[str, str]] = []
+    base_canon = limpar_texto_bibliografico(canon.get("base_busca", ""))
+
+    for idx_dup in indices_ordenados[1:]:
+        dup = registros[idx_dup]
+        ids_duplicados.append(dup.get("id_ref", ""))
+        _herdar_campos_faltantes(canon, dup)
+
+        par_key = (min(idx_canon, idx_dup), max(idx_canon, idx_dup))
+        regra_usada, sim_usada = pares_detectados.get(
+            par_key, ("TRANSITIVO_CLUSTER", 1.0)
+        )
+        base_dup = limpar_texto_bibliografico(dup.get("base_busca", ""))
+        tipo_dup = (
+            "INTRA_BASE"
+            if base_canon.lower() == base_dup.lower()
+            else "INTER_BASES"
+        )
+
+        logger.debug(
+            "[%s -> %s] %s | regra=%s | sim=%.4f (%s vs %s)",
+            dup.get("id_ref", ""),
+            canon.get("id_ref", ""),
+            tipo_dup,
+            regra_usada,
+            sim_usada,
+            base_dup or "N/A",
+            base_canon or "N/A",
+        )
+        logs_cluster.append(
+            {
+                "id_ref_duplicado": dup.get("id_ref", ""),
+                "id_ref_canonico": canon.get("id_ref", ""),
+                "tipo_duplicata": tipo_dup,
+                "base_duplicado": base_dup,
+                "base_canonico": base_canon,
+                "regra_match": regra_usada,
+                "similaridade_titulo": f"{sim_usada:.4f}",
+                "titulo_duplicado": limpar_texto_bibliografico(dup.get("titulo", "")),
+                "titulo_canonico": limpar_texto_bibliografico(canon.get("titulo", "")),
+            }
+        )
+
+    canon["bases_encontradas"] = "; ".join(bases_cluster)
+    canon["ids_duplicados_agrupados"] = "; ".join(ids_duplicados)
+    return canon, logs_cluster
 
 
 def consolidar_clusters(
@@ -284,90 +387,27 @@ def consolidar_clusters(
     pares_detectados: dict[tuple[int, int], tuple[str, float]],
     logger: logging.Logger | None = None,
 ) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
-    """Elege o registro canônico de cada cluster, herda campos e gera o log."""
+    """Elege o registro canônico de cada cluster, herda campos e gera o log.
+
+    Args:
+        registros: Lista de registros originais.
+        clusters: Mapeamento de raiz do ``UnionFind`` para índices do cluster.
+        pares_detectados: Pares equivalentes e respectivas regras/similaridades.
+        logger: Logger opcional para diagnóstico.
+
+    Returns:
+        Tupla ``(registros_unicos, logs_duplicatas)``.
+    """
     log = logger or obter_logger("deduplicar_corpus", familia="01")
     registros_unicos: list[dict[str, str]] = []
     logs_duplicatas: list[dict[str, str]] = []
 
     for _, indices in sorted(clusters.items(), key=lambda item: item[1][0]):
-        indices_ordenados = sorted(
-            indices,
-            key=lambda idx: (
-                pontuar_completude_registro(registros[idx])[0],
-                -idx,
-            ),
-            reverse=True,
+        canon, logs_cluster = _consolidar_unico_cluster(
+            registros, indices, pares_detectados, log
         )
-        idx_canon = indices_ordenados[0]
-        canon = dict(registros[idx_canon])
-
-        bases_cluster: list[str] = []
-        ids_duplicados: list[str] = []
-
-        for idx_membro in indices:
-            base_m = limpar_texto_bibliografico(
-                registros[idx_membro].get("base_busca", "")
-            )
-            if base_m and base_m not in bases_cluster:
-                bases_cluster.append(base_m)
-
-        for idx_dup in indices_ordenados[1:]:
-            dup = registros[idx_dup]
-            ids_duplicados.append(dup["id_ref"])
-
-            for campo in CAMPOS_HERDAVEIS:
-                val_canon = limpar_texto_bibliografico(canon.get(campo, ""))
-                val_dup = limpar_texto_bibliografico(dup.get(campo, ""))
-                if not val_canon and val_dup:
-                    canon[campo] = (
-                        normalizar_ano(val_dup)
-                        if campo == "ano"
-                        else dup[campo]
-                    )
-
-            par_key = (min(idx_canon, idx_dup), max(idx_canon, idx_dup))
-            regra_usada, sim_usada = pares_detectados.get(
-                par_key, ("TRANSITIVO_CLUSTER", 1.0)
-            )
-            base_canon = limpar_texto_bibliografico(
-                canon.get("base_busca", "")
-            )
-            base_dup = limpar_texto_bibliografico(dup.get("base_busca", ""))
-            mesma_base = base_canon.lower() == base_dup.lower()
-            tipo_dup = "INTRA_BASE" if mesma_base else "INTER_BASES"
-
-            log.debug(
-                "[%s -> %s] %s | regra=%s | sim=%.4f (%s vs %s)",
-                dup["id_ref"],
-                canon["id_ref"],
-                tipo_dup,
-                regra_usada,
-                sim_usada,
-                base_dup or "N/A",
-                base_canon or "N/A",
-            )
-
-            logs_duplicatas.append(
-                {
-                    "id_ref_duplicado": dup["id_ref"],
-                    "id_ref_canonico": canon["id_ref"],
-                    "tipo_duplicata": tipo_dup,
-                    "base_duplicado": base_dup,
-                    "base_canonico": base_canon,
-                    "regra_match": regra_usada,
-                    "similaridade_titulo": f"{sim_usada:.4f}",
-                    "titulo_duplicado": limpar_texto_bibliografico(
-                        dup.get("titulo", "")
-                    ),
-                    "titulo_canonico": limpar_texto_bibliografico(
-                        canon.get("titulo", "")
-                    ),
-                }
-            )
-
-        canon["bases_encontradas"] = "; ".join(bases_cluster)
-        canon["ids_duplicados_agrupados"] = "; ".join(ids_duplicados)
         registros_unicos.append(canon)
+        logs_duplicatas.extend(logs_cluster)
 
     return registros_unicos, logs_duplicatas
 
@@ -375,7 +415,7 @@ def consolidar_clusters(
 def _alinhar_colunas_datapackage(
     df: pd.DataFrame, nome_recurso: str, colunas_fallback: list[str]
 ) -> pd.DataFrame:
-    """Alinha a ordem de colunas do DataFrame ao esquema declarado em ``datapackage.json``."""
+    """Alinha a ordem de colunas ao esquema declarado em ``datapackage.json``."""
     esquema = obter_esquema_datapackage(nome_recurso)
     colunas_alvo = esquema if esquema else colunas_fallback
     for col in colunas_alvo:
@@ -394,16 +434,23 @@ def gerar_relatorio_markdown(
     arq_unico: Path,
     caminho_relatorio: Path = ARQUIVO_RELATORIO_MD,
 ) -> None:
-    """Gera o relatório auditável de deduplicação em Markdown para o PRISMA."""
+    """Gera o relatório auditável de deduplicação em Markdown para o PRISMA.
+
+    Args:
+        df_bruto: DataFrame de entrada da identificação bruta.
+        df_unico: DataFrame consolidado de registros únicos.
+        df_log: DataFrame granular de duplicatas removidas.
+        logs_duplicatas: Lista de registros de log de deduplicação.
+        arq_bruto: Caminho do arquivo de entrada.
+        arq_unico: Caminho do arquivo de saída única.
+        caminho_relatorio: Caminho de destino do relatório Markdown.
+    """
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-    total_bruto = len(df_bruto)
-    total_unicos = len(df_unico)
-    total_removidos = len(df_log)
     qtd_intra = sum(
-        1 for x in logs_duplicatas if x["tipo_duplicata"] == "INTRA_BASE"
+        1 for item in logs_duplicatas if item["tipo_duplicata"] == "INTRA_BASE"
     )
     qtd_inter = sum(
-        1 for x in logs_duplicatas if x["tipo_duplicata"] == "INTER_BASES"
+        1 for item in logs_duplicatas if item["tipo_duplicata"] == "INTER_BASES"
     )
 
     contagem_por_base = (
@@ -419,10 +466,10 @@ def gerar_relatorio_markdown(
         "# Relatório Auditável de Deduplicação (Fluxograma PRISMA)",
         "",
         f"- **Data/Hora da Execução:** `{agora}`",
-        f"- **Total de registros identificados nas bases (`{arq_bruto.name}`):** `{total_bruto}`",
-        f"- **Registros duplicados removidos antes da triagem:** `{total_removidos}` "
+        f"- **Total de registros identificados nas bases (`{arq_bruto.name}`):** `{len(df_bruto)}`",
+        f"- **Registros duplicados removidos antes da triagem:** `{len(df_log)}` "
         f"(`{qtd_inter}` inter-bases | `{qtd_intra}` intra-base)",
-        f"- **Registros únicos rastreados (`{arq_unico.name}`):** `{total_unicos}`",
+        f"- **Registros únicos rastreados (`{arq_unico.name}`):** `{len(df_unico)}`",
         "",
         "## 1. Identificação por Base de Dados (Topo do Fluxograma PRISMA)",
         "",
@@ -430,8 +477,8 @@ def gerar_relatorio_markdown(
         "| :--- | :---: |",
     ]
     if contagem_por_base:
-        for base, qtd in contagem_por_base.items():
-            linhas_md.append(f"| {base or 'Não informada'} | {qtd} |")
+        for nome_base, qtd in contagem_por_base.items():
+            linhas_md.append(f"| {nome_base or 'Não informada'} | {qtd} |")
     else:
         linhas_md.append("| _Nenhum registro na base bruta_ | 0 |")
 
@@ -445,9 +492,7 @@ def gerar_relatorio_markdown(
         ]
     )
     contagem_regras = (
-        df_log["regra_match"].value_counts().to_dict()
-        if not df_log.empty
-        else {}
+        df_log["regra_match"].value_counts().to_dict() if not df_log.empty else {}
     )
     if contagem_regras:
         for regra, qtd in contagem_regras.items():
@@ -458,56 +503,18 @@ def gerar_relatorio_markdown(
     salvar_texto_atomico("\n".join(linhas_md) + "\n", caminho_relatorio)
 
 
-def executar(
-    config: ConfigGlobal = CONFIG,
-    dry_run: bool = False,
-    *,
-    entrada: str | Path | None = None,
-    saida: str | Path | None = None,
-    log_csv: str | Path | None = None,
-    relatorio_md: Path = ARQUIVO_RELATORIO_MD,
-    criar_backup: bool = True,
-) -> ResultadoEtapa:
-    """Executa a deduplicação do corpus bruto seguindo ``EtapaPipeline``."""
-    logger = obter_logger("deduplicar_corpus", familia="01")
-    resultado = ResultadoEtapa(
-        etapa="deduplicar_corpus",
-        familia="01",
-        dry_run=dry_run,
-    )
-
-    params = ParametrosDeduplicacao.a_partir_config(config)
-    arq_bruto, arq_unico, arq_log_csv = resolver_caminhos(
-        entrada, saida, log_csv
-    )
-
-    registrar_separador_etapa(
-        logger,
-        "Deduplicação Bibliográfica do Corpus Bruto (PRISMA)",
-        dry_run=dry_run,
-    )
-    logger.debug(
-        "Parâmetros ativos: entrada='%s', saida='%s', sim_autor=%.2f, "
-        "sim_estrito=%.2f, tolerancia_anos=%d, prefixo=%d (min=%d)",
-        arq_bruto.name,
-        arq_unico.name,
-        params.limiar_sim_autor,
-        params.limiar_sim_titulo_estrito,
-        params.tolerancia_anos,
-        params.tamanho_prefixo,
-        params.tamanho_minimo_prefixo,
-    )
-
+def _carregar_base_bruta(
+    arq_bruto: Path, resultado: ResultadoEtapa, logger: logging.Logger
+) -> pd.DataFrame | None:
+    """Carrega e higieniza minimamente o CSV de identificação bruta."""
     if not arq_bruto.exists():
-        msg_erro = (
-            f"Arquivo bruto de identificação não encontrado: `{arq_bruto}`."
-        )
+        msg_erro = f"Arquivo bruto de identificação não encontrado: `{arq_bruto}`."
         resultado.registrar_erro(msg_erro)
         resultado.mensagem = (
             "Deduplicação abortada: arquivo `01_identificacao_bruta.csv` ausente."
         )
         logger.error("%s", msg_erro)
-        return resultado
+        return None
 
     try:
         df = pd.read_csv(
@@ -517,7 +524,7 @@ def executar(
             dtype=str,
             keep_default_na=False,
         ).fillna("")
-    except Exception as exc:
+    except (OSError, UnicodeDecodeError, ValueError, pd.errors.EmptyDataError) as exc:
         msg_erro = (
             f"Falha ao ler `{arq_bruto.name}` (verifique UTF-8 e delimitadores): {exc}"
         )
@@ -526,24 +533,109 @@ def executar(
             "Deduplicação abortada por erro de leitura na base bruta."
         )
         logger.error("%s", msg_erro)
-        return resultado
+        return None
 
     if "id_ref" in df.columns:
         df["id_ref"] = df["id_ref"].str.strip()
 
     if df.empty:
-        msg_vazio = (
-            f"A base `{arq_bruto.name}` está vazia (0 registros identificados)."
-        )
+        msg_vazio = f"A base `{arq_bruto.name}` está vazia (0 registros identificados)."
         resultado.registrar_alerta(msg_vazio)
         logger.warning("%s", msg_vazio)
+
+    return df
+
+
+def _persistir_artefatos(
+    df_unico: pd.DataFrame,
+    df_log: pd.DataFrame,
+    logs_duplicatas: list[dict[str, str]],
+    df_bruto: pd.DataFrame,
+    arq_bruto: Path,
+    arq_unico: Path,
+    arq_log_csv: Path,
+    caminho_relatorio: Path,
+    criar_backup: bool,
+    resultado: ResultadoEtapa,
+    logger: logging.Logger,
+) -> None:
+    """Salva CSVs únicos/log e relatório Markdown de forma atômica."""
+    salvar_csv_atomico(df_unico, arq_unico, criar_backup=criar_backup)
+    salvar_csv_atomico(df_log, arq_log_csv, criar_backup=criar_backup)
+    gerar_relatorio_markdown(
+        df_bruto=df_bruto,
+        df_unico=df_unico,
+        df_log=df_log,
+        logs_duplicatas=logs_duplicatas,
+        arq_bruto=arq_bruto,
+        arq_unico=arq_unico,
+        caminho_relatorio=caminho_relatorio,
+    )
+    resultado.registrar_artefato(arq_unico)
+    resultado.registrar_artefato(arq_log_csv)
+    resultado.registrar_artefato(caminho_relatorio)
+    logger.info(
+        "Artefatos salvos: '%s', '%s' e '%s'.",
+        arq_unico,
+        arq_log_csv,
+        caminho_relatorio,
+    )
+
+
+def executar(
+    config: ConfigGlobal | None = None,
+    dry_run: bool = False,
+    *,
+    entrada: str | Path | None = None,
+    saida: str | Path | None = None,
+    log_csv: str | Path | None = None,
+    relatorio_md: Path | None = None,
+    criar_backup: bool = True,
+) -> ResultadoEtapa:
+    """Executa a deduplicação do corpus bruto seguindo ``EtapaPipeline``.
+
+    Args:
+        config: Configuração global da execução; usa ``CONFIG`` quando ``None``.
+        dry_run: Quando ``True``, executa sem gravar arquivos em disco.
+        entrada: Caminho opcional de entrada da base bruta.
+        saida: Caminho opcional de saída da base única.
+        log_csv: Caminho opcional para o log granular em CSV.
+        relatorio_md: Caminho opcional do relatório Markdown; usa padrão quando ``None``.
+        criar_backup: Indica se snapshots pré-escrita devem ser gerados.
+
+    Returns:
+        Objeto ``ResultadoEtapa`` com métricas, alertas, erros e artefatos.
+    """
+    cfg_ativa = config if config is not None else CONFIG
+    destino_relatorio = (
+        relatorio_md if relatorio_md is not None else ARQUIVO_RELATORIO_MD
+    )
+    logger = obter_logger("deduplicar_corpus", familia="01")
+    resultado = ResultadoEtapa(
+        etapa="deduplicar_corpus",
+        familia="01",
+        dry_run=dry_run,
+    )
+
+    params = ParametrosDeduplicacao.a_partir_config(cfg_ativa)
+    arq_bruto, arq_unico, arq_log_csv = resolver_caminhos(entrada, saida, log_csv)
+
+    registrar_separador_etapa(
+        logger,
+        "Deduplicação Bibliográfica do Corpus Bruto (PRISMA)",
+        dry_run=dry_run,
+    )
+
+    df = _carregar_base_bruta(arq_bruto, resultado, logger)
+    if df is None:
+        return resultado
 
     colunas_base = list(df.columns)
     for col_extra in ("bases_encontradas", "ids_duplicados_agrupados"):
         if col_extra not in colunas_base:
             colunas_base.append(col_extra)
 
-    registros: list[dict[str, str]] = df.to_dict(orient="records")
+    registros: list[dict[str, Any]] = df.to_dict(orient="records")
     clusters, pares_detectados = agrupar_duplicatas(
         registros, params, logger=logger
     )
@@ -563,42 +655,36 @@ def executar(
     )
 
     qtd_intra = sum(
-        1 for x in logs_duplicatas if x["tipo_duplicata"] == "INTRA_BASE"
+        1 for item in logs_duplicatas if item["tipo_duplicata"] == "INTRA_BASE"
     )
     qtd_inter = sum(
-        1 for x in logs_duplicatas if x["tipo_duplicata"] == "INTER_BASES"
+        1 for item in logs_duplicatas if item["tipo_duplicata"] == "INTER_BASES"
     )
     qtd_sem_doi = sum(
-        1 for r in registros if not extrair_doi_puro(r.get("doi_ou_url", ""))
+        1 for reg in registros if not extrair_doi_puro(reg.get("doi_ou_url", ""))
     )
 
     if qtd_sem_doi > 0:
         msg_sem_doi = (
-            f"{qtd_sem_doi} registro(s) bruto(s) não possuem DOI válido e dependeram de matching lexical por título/autoria."
+            f"{qtd_sem_doi} registro(s) bruto(s) não possuem DOI válido e "
+            "dependeram de matching lexical por título/autoria."
         )
         resultado.registrar_alerta(msg_sem_doi)
         logger.warning("%s", msg_sem_doi)
 
     if not dry_run:
-        salvar_csv_atomico(df_unico, arq_unico, criar_backup=criar_backup)
-        salvar_csv_atomico(df_log, arq_log_csv, criar_backup=criar_backup)
-        gerar_relatorio_markdown(
-            df_bruto=df,
+        _persistir_artefatos(
             df_unico=df_unico,
             df_log=df_log,
             logs_duplicatas=logs_duplicatas,
+            df_bruto=df,
             arq_bruto=arq_bruto,
             arq_unico=arq_unico,
-            caminho_relatorio=relatorio_md,
-        )
-        resultado.registrar_artefato(arq_unico)
-        resultado.registrar_artefato(arq_log_csv)
-        resultado.registrar_artefato(relatorio_md)
-        logger.info(
-            "Artefatos salvos: '%s', '%s' e '%s'.",
-            arq_unico,
-            arq_log_csv,
-            relatorio_md,
+            arq_log_csv=arq_log_csv,
+            caminho_relatorio=destino_relatorio,
+            criar_backup=criar_backup,
+            resultado=resultado,
+            logger=logger,
         )
 
     resultado.registrar_metrica("registros_brutos", len(df))
@@ -632,19 +718,13 @@ def main() -> None:
         "--entrada",
         type=str,
         default=None,
-        help=(
-            "Caminho alternativo para o CSV bruto "
-            "(padrão: dados/01_identificacao_bruta.csv)."
-        ),
+        help="Caminho alternativo para o CSV bruto (padrão: dados/01_identificacao_bruta.csv).",
     )
     parser.add_argument(
         "--saida",
         type=str,
         default=None,
-        help=(
-            "Caminho alternativo para o CSV único "
-            "(padrão: dados/01_identificacao_unica.csv)."
-        ),
+        help="Caminho alternativo para o CSV único (padrão: dados/01_identificacao_unica.csv).",
     )
     parser.add_argument(
         "--sem-backup",
