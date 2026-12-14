@@ -72,8 +72,8 @@ def _escrever_csv_bruto(caminho: Path, registros: list[dict[str, str]]) -> Path:
 def _isolar_escrita_e_schema(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> dict[str, Path]:
-    """Redireciona esquema e gravações atômicas para ``tmp_path``."""
-    pasta_hist = tmp_path / ".historico"
+    """Redireciona esquema, gravações atômicas e histórico para ``tmp_path``."""
+    pasta_historico = tmp_path / "dados" / ".historico"
 
     def _resolver_recurso(nome: str, fallback: Path | None = None, **_: Any) -> Path:
         mapeamento = {
@@ -88,8 +88,9 @@ def _isolar_escrita_e_schema(
     ) -> None:
         destino.parent.mkdir(parents=True, exist_ok=True)
         if criar_backup and destino.exists():
-            pasta_hist.mkdir(parents=True, exist_ok=True)
-            (pasta_hist / destino.name).write_bytes(destino.read_bytes())
+            pasta_historico.mkdir(parents=True, exist_ok=True)
+            snapshot = pasta_historico / f"snapshot_{destino.name}"
+            snapshot.write_bytes(destino.read_bytes())
         df.to_csv(destino, index=False, encoding="utf-8")
 
     def _salvar_texto(
@@ -108,6 +109,7 @@ def _isolar_escrita_e_schema(
         "unico": tmp_path / "01_identificacao_unica.csv",
         "log": tmp_path / "01_deduplicacao_log.csv",
         "relatorio": tmp_path / "relatorio_deduplicacao_prisma.md",
+        "historico": pasta_historico,
     }
 
 
@@ -223,7 +225,46 @@ def test_verificar_duplicata_tolerancia_anos_com_autor_compartilhado(
         assert regra == "TITULO_ANO_AUTOR"
 
 
-def test_agrupar_duplicatas_agrupa_transitivamente_e_conolida_canonico() -> None:
+def test_consolidar_clusters_desempata_por_menor_indice_em_completude_igual() -> None:
+    # Arrange
+    resumo_comum = "Resumo com tamanho identico para desempate por indice."
+    primeiro = _criar_registro(
+        "REF001",
+        titulo="Fairness Audits in Large Language Models",
+        autores="Silva, Ana",
+        ano="2024",
+        veiculo_publicacao="Journal A",
+        doi_ou_url="https://doi.org/10.1000/empate",
+        resumo=resumo_comum,
+        palavras_chave="fairness; llm",
+        base_busca="Scopus",
+    )
+    segundo = _criar_registro(
+        "REF002",
+        titulo="Fairness Audits in Large Language Models",
+        autores="Silva, Ana",
+        ano="2024",
+        veiculo_publicacao="Journal A",
+        doi_ou_url="https://doi.org/10.1000/empate",
+        resumo=resumo_comum,
+        palavras_chave="fairness; llm",
+        base_busca="OpenAlex",
+    )
+    registros = [primeiro, segundo]
+    clusters, pares = dedup.agrupar_duplicatas(registros)
+
+    # Act
+    unicos, logs = dedup.consolidar_clusters(registros, clusters, pares)
+
+    # Assert
+    assert len(unicos) == 1
+    assert unicos[0]["id_ref"] == "REF001"
+    assert len(logs) == 1
+    assert logs[0]["id_ref_canonico"] == "REF001"
+    assert logs[0]["id_ref_duplicado"] == "REF002"
+
+
+def test_agrupar_duplicatas_agrupa_transitivamente_e_consolida_canonico() -> None:
     # Arrange
     incompleto = _criar_registro(
         "REF001",
@@ -292,7 +333,7 @@ def test_executar_arquivo_ausente_retorna_erro_bloqueante(
 
     # Assert
     assert resultado.codigo_retorno == CodigoRetorno.ERRO_BLOQUEANTE
-    assert resultado.sucesso() is False
+    assert resultado.sucesso is False
     assert len(resultado.erros) == 1
 
 
@@ -377,6 +418,38 @@ def test_executar_fluxo_completo_persiste_csvs_e_relatorio_markdown(
     assert "Relatório Auditável de Deduplicação" in conteudo_md
 
 
+def test_executar_cria_snapshot_quando_criar_backup_ativo(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Arrange
+    caminhos = _isolar_escrita_e_schema(monkeypatch, tmp_path)
+    caminhos["unico"].write_text(
+        "id_ref,titulo\nREF999,Versao Anterior\n", encoding="utf-8"
+    )
+    _escrever_csv_bruto(
+        caminhos["bruto"],
+        [_criar_registro("REF001", doi_ou_url="https://doi.org/10.1000/snap-1")],
+    )
+    cfg = ConfigGlobal.de_dicionario({})
+
+    # Act
+    resultado = dedup.executar(
+        config=cfg,
+        dry_run=False,
+        entrada=caminhos["bruto"],
+        saida=caminhos["unico"],
+        log_csv=caminhos["log"],
+        relatorio_md=caminhos["relatorio"],
+        criar_backup=True,
+    )
+
+    # Assert
+    assert resultado.sucesso is True
+    snapshot_unico = caminhos["historico"] / "snapshot_01_identificacao_unica.csv"
+    assert snapshot_unico.exists()
+    assert "Versao Anterior" in snapshot_unico.read_text(encoding="utf-8")
+
+
 def test_main_emite_json_via_cli(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -411,6 +484,3 @@ def test_main_emite_json_via_cli(
     payload = json.loads(capsys.readouterr().out)
     assert payload["etapa"] == "deduplicar_corpus"
     assert payload["metricas"]["registros_unicos"] == 1
-```[cite: 7, 8]
-
-Deseja incluir também testes para o comportamento de snapshots em `dados/.historico/` e para a ordenação de desempate por índice (`-idx`) quando dois registros têm a mesma pontuação de completude?[cite: 7]

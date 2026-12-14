@@ -29,7 +29,6 @@ from base import (
     CodigoRetorno,
     ConfigGlobal,
     ResultadoEtapa,
-    UnionFind,
     calcular_similaridade_titulos,
     chave_prefixo_titulo,
     executar_cli_etapa,
@@ -77,6 +76,53 @@ CAMPOS_COMPLETUDE: tuple[str, ...] = (
     "resumo",
     "palavras_chave",
 )
+
+
+class UnionFind:
+    """Estrutura de conjuntos disjuntos (Disjoint-Set) com compressão de caminho."""
+
+    def __init__(self, n: int) -> None:
+        """Inicializa ``n`` conjuntos unitários.
+
+        Args:
+            n: Quantidade de elementos indexados de ``0`` a ``n - 1``.
+        """
+        self.pai = list(range(n))
+        self.posto = [0] * n
+
+    def find(self, x: int) -> int:
+        """Retorna o representante do conjunto contendo ``x``.
+
+        Args:
+            x: Índice do elemento consultado.
+
+        Returns:
+            Representante raiz do componente conexo.
+        """
+        while self.pai[x] != x:
+            self.pai[x] = self.pai[self.pai[x]]
+            x = self.pai[x]
+        return x
+
+    def union(self, x: int, y: int) -> None:
+        """Une os conjuntos de ``x`` e ``y`` caso pertençam a grupos distintos.
+
+        Args:
+            x: Primeiro índice.
+            y: Segundo índice.
+        """
+        raiz_x = self.find(x)
+        raiz_y = self.find(y)
+        if raiz_x == raiz_y:
+            return
+
+        if self.posto[raiz_x] < self.posto[raiz_y]:
+            self.pai[raiz_x] = raiz_y
+        elif self.posto[raiz_x] > self.posto[raiz_y]:
+            self.pai[raiz_y] = raiz_x
+        else:
+            self.pai[raiz_y] = raiz_x
+            self.posto[raiz_x] += 1
 
 
 @dataclass(frozen=True)
@@ -166,7 +212,9 @@ def extrair_marcadores_seriados(titulo: str) -> set[str]:
 def _pontuar_completude_registro(registro: dict[str, str]) -> tuple[int, int]:
     """Calcula pontuação de completude de metadados e tamanho do resumo."""
     score = sum(
-        1 for campo in CAMPOS_COMPLETUDE if limpar_texto_bibliografico(registro.get(campo, ""))
+        1
+        for campo in CAMPOS_COMPLETUDE
+        if limpar_texto_bibliografico(registro.get(campo, ""))
     )
     tamanho_resumo = len(limpar_texto_bibliografico(registro.get("resumo", "")))
     return score, tamanho_resumo
@@ -328,7 +376,9 @@ def _consolidar_unico_cluster(
 
     bases_cluster: list[str] = []
     for idx_membro in indices:
-        base_m = limpar_texto_bibliografico(registros[idx_membro].get("base_busca", ""))
+        base_m = limpar_texto_bibliografico(
+            registros[idx_membro].get("base_busca", "")
+        )
         if base_m and base_m not in bases_cluster:
             bases_cluster.append(base_m)
 
@@ -372,7 +422,9 @@ def _consolidar_unico_cluster(
                 "regra_match": regra_usada,
                 "similaridade_titulo": f"{sim_usada:.4f}",
                 "titulo_duplicado": limpar_texto_bibliografico(dup.get("titulo", "")),
-                "titulo_canonico": limpar_texto_bibliografico(canon.get("titulo", "")),
+                "titulo_canonico": limpar_texto_bibliografico(
+                    canon.get("titulo", "")
+                ),
             }
         )
 
