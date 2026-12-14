@@ -47,6 +47,8 @@ DATAPACKAGE_PATH: Path = DIRETORIO_RAIZ / "datapackage.json"
 PASTA_DADOS: Path = DIRETORIO_RAIZ / "dados"
 PASTA_LOGS: Path = DIRETORIO_RAIZ / "logs"
 PASTA_PROTOCOLO: Path = DIRETORIO_RAIZ / "protocolo"
+PASTA_FIGURAS: Path = DIRETORIO_RAIZ / "figuras"
+PASTA_REPORT: Path = DIRETORIO_RAIZ / "report"
 
 # Tabela de configuração global da Família 00
 ARQUIVO_CONFIG_GLOBAL: Path = PASTA_DADOS / "00_config_global.csv"
@@ -228,7 +230,10 @@ STOPWORDS_EN: frozenset[str] = frozenset(
     }
 )
 
-STOPWORDS_TRILINGUES: frozenset[str] = STOPWORDS_PT_ES | STOPWORDS_EN
+STOPWORDS_TRILINGUES: frozenset[str] = (
+    frozenset(item.strip().lower() for item in STOPWORDS_PT_ES)
+    | frozenset(item.strip().lower() for item in STOPWORDS_EN)
+)
 
 ARQUIVO_DEDUP_LOG_PADRAO: Path = PASTA_LOGS / "01_deduplicacao_log.csv"
 

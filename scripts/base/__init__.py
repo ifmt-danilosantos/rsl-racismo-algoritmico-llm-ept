@@ -43,6 +43,8 @@ from .constantes import (
     PASTA_DADOS,
     PASTA_LOGS,
     PASTA_PROTOCOLO,
+    PASTA_FIGURAS,
+    PASTA_REPORT,
     TIMEOUT_REQUISICAO_HTTP_SEGUNDOS,
     ARQUIVO_DEDUP_LOG_PADRAO,
     SENTINELAS_NULAS,
@@ -57,6 +59,9 @@ from .constantes import (
     EXTENSAO_MINIMA_RESUMO_AUDITORIA,
     PADROES_MARCADORES_SERIADOS,
     PADROES_RESUMOS_GENERICOS,
+    STOPWORDS_TRILINGUES,
+    STOPWORDS_EN,
+    STOPWORDS_PT_ES,
 )
 from .io_datapackage import (
     obter_esquema_datapackage,
@@ -141,6 +146,8 @@ __all__: list[str] = [
     "PASTA_DADOS",
     "PASTA_LOGS",
     "PASTA_PROTOCOLO",
+    "PASTA_FIGURAS",
+    "PASTA_REPORT",
     "TIMEOUT_REQUISICAO_HTTP_SEGUNDOS",
     "calcular_similaridade_titulos",
     "extrair_doi_puro",
@@ -190,5 +197,8 @@ __all__: list[str] = [
     "reconstruir_abstract_openalex",
     "chave_prefixo_titulo",
     " _e_nulo",
+    "STOPWORDS_TRILINGUES",
+    "STOPWORDS_EN",
+    "STOPWORDS_PT_ES",
     
 ]

@@ -1637,3 +1637,88 @@ ValueError: Coluna obrigatória inexistente
 2026-12-14 01:54:37 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | ====================================================================
 2026-12-14 01:54:37 UTC | DEBUG    | rsl.01.deduplicar_corpus           | MainThread | Blocagem concluída: 1 blocos DOI, 1 blocos prefixo, 0 par(es) candidato(s).
 2026-12-14 01:54:37 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | Simulação (dry-run) concluída: 1 brutos -> 1 únicos (0 duplicatas removidas: 0 inter-bases, 0 intra-base).
+2026-12-14 04:07:59 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:07:59 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | [DRY-RUN] Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 04:07:59 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:07:59 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-36/test_executar_dry_run_nao_pers0/bases.csv' (2 linha(s)).
+2026-12-14 04:07:59 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-36/test_executar_dry_run_nao_pers0/strings.csv' (2 linha(s)).
+2026-12-14 04:07:59 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-36/test_executar_dry_run_nao_pers0/bruta.csv' (3 linha(s)).
+2026-12-14 04:07:59 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-36/test_executar_dry_run_nao_pers0/completa.csv' (2 linha(s)).
+2026-12-14 04:08:00 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:08:00 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 04:08:00 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:08:00 UTC | ERROR    | rsl.01.analisar_identificacao      | MainThread | Arquivo obrigatório ausente: /tmp/pytest-of-danilo/pytest-36/test_executar_arquivo_obrigato0/ausente_bases.csv
+2026-12-14 04:10:47 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:10:47 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | [DRY-RUN] Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 04:10:47 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:10:47 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-37/test_executar_dry_run_nao_pers0/bases.csv' (2 linha(s)).
+2026-12-14 04:10:47 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-37/test_executar_dry_run_nao_pers0/strings.csv' (2 linha(s)).
+2026-12-14 04:10:47 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-37/test_executar_dry_run_nao_pers0/bruta.csv' (3 linha(s)).
+2026-12-14 04:10:47 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-37/test_executar_dry_run_nao_pers0/completa.csv' (2 linha(s)).
+2026-12-14 04:10:47 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:10:47 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 04:10:47 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:10:47 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-37/test_executar_fluxo_completo_g0/bases.csv' (2 linha(s)).
+2026-12-14 04:10:47 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-37/test_executar_fluxo_completo_g0/strings.csv' (2 linha(s)).
+2026-12-14 04:10:47 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-37/test_executar_fluxo_completo_g0/bruta.csv' (3 linha(s)).
+2026-12-14 04:10:47 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-37/test_executar_fluxo_completo_g0/completa.csv' (2 linha(s)).
+2026-12-14 04:10:48 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:10:48 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 04:10:48 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:10:48 UTC | ERROR    | rsl.01.analisar_identificacao      | MainThread | Arquivo obrigatório ausente: /tmp/pytest-of-danilo/pytest-37/test_executar_arquivo_obrigato0/ausente_bases.csv
+2026-12-14 04:13:20 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:13:20 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | [DRY-RUN] Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 04:13:20 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:13:20 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-38/test_executar_dry_run_nao_pers0/bases.csv' (2 linha(s)).
+2026-12-14 04:13:20 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-38/test_executar_dry_run_nao_pers0/strings.csv' (2 linha(s)).
+2026-12-14 04:13:20 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-38/test_executar_dry_run_nao_pers0/bruta.csv' (3 linha(s)).
+2026-12-14 04:13:20 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-38/test_executar_dry_run_nao_pers0/completa.csv' (2 linha(s)).
+2026-12-14 04:13:20 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:13:20 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 04:13:20 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:13:20 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-38/test_executar_fluxo_completo_g0/bases.csv' (2 linha(s)).
+2026-12-14 04:13:20 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-38/test_executar_fluxo_completo_g0/strings.csv' (2 linha(s)).
+2026-12-14 04:13:20 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-38/test_executar_fluxo_completo_g0/bruta.csv' (3 linha(s)).
+2026-12-14 04:13:20 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-38/test_executar_fluxo_completo_g0/completa.csv' (2 linha(s)).
+2026-12-14 04:13:20 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:13:20 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 04:13:20 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:13:20 UTC | ERROR    | rsl.01.analisar_identificacao      | MainThread | Arquivo obrigatório ausente: /tmp/pytest-of-danilo/pytest-38/test_executar_arquivo_obrigato0/ausente_bases.csv
+2026-12-14 04:16:18 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:16:18 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | [DRY-RUN] Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 04:16:18 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:16:18 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-39/test_executar_dry_run_nao_pers0/bases.csv' (2 linha(s)).
+2026-12-14 04:16:18 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-39/test_executar_dry_run_nao_pers0/strings.csv' (2 linha(s)).
+2026-12-14 04:16:18 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-39/test_executar_dry_run_nao_pers0/bruta.csv' (3 linha(s)).
+2026-12-14 04:16:18 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-39/test_executar_dry_run_nao_pers0/completa.csv' (2 linha(s)).
+2026-12-14 04:16:18 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:16:18 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 04:16:18 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:16:18 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-39/test_executar_fluxo_completo_g0/bases.csv' (2 linha(s)).
+2026-12-14 04:16:18 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-39/test_executar_fluxo_completo_g0/strings.csv' (2 linha(s)).
+2026-12-14 04:16:18 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-39/test_executar_fluxo_completo_g0/bruta.csv' (3 linha(s)).
+2026-12-14 04:16:18 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-39/test_executar_fluxo_completo_g0/completa.csv' (2 linha(s)).
+2026-12-14 04:16:18 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise da Família 01 concluída (2 registros únicos, 19 tabelas CSV, 0 figuras): /tmp/pytest-of-danilo/pytest-39/test_executar_fluxo_completo_g0/report/analise_familia_01.md
+2026-12-14 04:16:18 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:16:18 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 04:16:18 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:16:18 UTC | ERROR    | rsl.01.analisar_identificacao      | MainThread | Arquivo obrigatório ausente: /tmp/pytest-of-danilo/pytest-39/test_executar_arquivo_obrigato0/ausente_bases.csv
+2026-12-14 04:18:41 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:18:41 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | [DRY-RUN] Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 04:18:41 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:18:41 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-40/test_executar_dry_run_nao_pers0/bases.csv' (2 linha(s)).
+2026-12-14 04:18:41 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-40/test_executar_dry_run_nao_pers0/strings.csv' (2 linha(s)).
+2026-12-14 04:18:41 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-40/test_executar_dry_run_nao_pers0/bruta.csv' (3 linha(s)).
+2026-12-14 04:18:41 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-40/test_executar_dry_run_nao_pers0/completa.csv' (2 linha(s)).
+2026-12-14 04:18:41 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:18:41 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 04:18:41 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:18:41 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-40/test_executar_fluxo_completo_g0/bases.csv' (2 linha(s)).
+2026-12-14 04:18:41 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-40/test_executar_fluxo_completo_g0/strings.csv' (2 linha(s)).
+2026-12-14 04:18:41 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-40/test_executar_fluxo_completo_g0/bruta.csv' (3 linha(s)).
+2026-12-14 04:18:41 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-40/test_executar_fluxo_completo_g0/completa.csv' (2 linha(s)).
+2026-12-14 04:18:42 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise da Família 01 concluída (2 registros únicos, 19 tabelas CSV, 0 figuras): /tmp/pytest-of-danilo/pytest-40/test_executar_fluxo_completo_g0/report/analise_familia_01.md
+2026-12-14 04:18:42 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:18:42 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 04:18:42 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 04:18:42 UTC | ERROR    | rsl.01.analisar_identificacao      | MainThread | Arquivo obrigatório ausente: /tmp/pytest-of-danilo/pytest-40/test_executar_arquivo_obrigato0/ausente_bases.csv
