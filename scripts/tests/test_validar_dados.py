@@ -1,3 +1,5 @@
+"""Testes unitários e de integração isolada para ``validar_dados.py``."""
+
 from __future__ import annotations
 
 import importlib.util
