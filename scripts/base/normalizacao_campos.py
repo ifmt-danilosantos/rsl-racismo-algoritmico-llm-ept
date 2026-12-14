@@ -15,7 +15,7 @@ from typing import Any
 
 PADRAO_MOJIBAKE: re.Pattern[str] = re.compile(r"(?:Ã[§£¡©ª\xad³´º¼]|â€[œ”™–—])")
 PADRAO_DOI_CRU: re.Pattern[str] = re.compile(
-    r"(10\\.\\d{4,9}/[-._;()/:A-Za-z0-9]+)", flags=re.IGNORECASE
+    r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", flags=re.IGNORECASE
 )
 PADRAO_CONTROLE_ASCII: re.Pattern[str] = re.compile(
     r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]"
@@ -52,8 +52,8 @@ def limpar_texto_bibliografico(texto: Any) -> str:
     s = html.unescape(s)
     s = re.sub(r"<[^>]+>", " ", s)
     s = PADRAO_CONTROLE_ASCII.sub(" ", s)
-    s = re.sub(r"[\\r\\n\\t]+", " ", s)
-    s = re.sub(r"\\s+", " ", s).strip()
+    s = re.sub(r"[\r\n\t]+", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
     return s
 
 
@@ -95,7 +95,11 @@ def normalizar_doi_ou_url(valor: Any) -> str:
     if not s or s.upper() in SENTINELAS_NULAS:
         return ""
     doi = extrair_doi_puro(s)
-    if doi and ("doi.org" in s.lower() or s.lower().startswith("10.") or "doi:" in s.lower()):
+    if doi and (
+        "doi.org" in s.lower()
+        or s.lower().startswith("10.")
+        or "doi:" in s.lower()
+    ):
         return f"https://doi.org/{doi}"
     return s
 
@@ -107,7 +111,7 @@ def normalizar_ano(valor: Any) -> str:
     s = str(valor).strip()
     if not s or s.upper() in SENTINELAS_NULAS:
         return "XXXX"
-    m = re.search(r"\\b(19\\d{2}|20\\d{2})\\b", s)
+    m = re.search(r"\b(19\d{2}|20\d{2})\b", s)
     if m:
         return m.group(1)
     return "XXXX"

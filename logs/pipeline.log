@@ -1439,3 +1439,20 @@ ValueError: Coluna obrigatória inexistente
 2026-12-14 00:12:38 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | Extração Incremental de Resumos e Palavras-Chave
 2026-12-14 00:12:38 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | ====================================================================
 2026-12-14 00:12:38 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | Extração de resumos concluída: 1/1 com resumo e 1/1 com palavras-chave (0 consulta(s) à rede).
+2026-12-14 00:21:10 UTC | DEBUG    | rsl.01.extrair_resumos_palavras_chave | MainThread | Falha na consulta OpenAlex por DOI '10.1000/exemplo': tempo esgotado
+2026-12-14 00:21:10 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | ====================================================================
+2026-12-14 00:21:10 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | Extração Incremental de Resumos e Palavras-Chave
+2026-12-14 00:21:10 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | ====================================================================
+2026-12-14 00:21:10 UTC | ERROR    | rsl.01.extrair_resumos_palavras_chave | MainThread | Base de entrada para extração de resumos não encontrada: `/tmp/pytest-of-danilo/pytest-16/test_executar_arquivo_inexiste0/dados/01_identificacao_bruta_enriquecido.csv`.
+2026-12-14 00:21:10 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | ====================================================================
+2026-12-14 00:21:10 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | [DRY-RUN] Extração Incremental de Resumos e Palavras-Chave
+2026-12-14 00:21:10 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | ====================================================================
+2026-12-14 00:21:10 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | [REF001] Buscando resumo,palavras-chave: Estudo sobre racismo algoritmico e modelos generativos
+2026-12-14 00:21:10 UTC | DEBUG    | rsl.01.extrair_resumos_palavras_chave | MainThread | Scraping ignorado para 'https://doi.org/10.5555/sem-resumo' (HTTP=404, type='text/html', size=0)
+2026-12-14 00:21:10 UTC | DEBUG    | rsl.01.extrair_resumos_palavras_chave | MainThread | [REF001] Nenhum novo resumo ou palavra-chave recuperado.
+2026-12-14 00:21:10 UTC | WARNING  | rsl.01.extrair_resumos_palavras_chave | MainThread | 1 registro(s) permanecem sem resumo recuperado (1 aprovado(s) na triagem; veja `logs/relatorio_resumos.md`).
+2026-12-14 00:21:10 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | Simulação (dry-run) concluída: 0/1 com resumo e 0/1 com palavras-chave (1 consulta(s) à rede).
+2026-12-14 00:21:10 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | ====================================================================
+2026-12-14 00:21:10 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | Extração Incremental de Resumos e Palavras-Chave
+2026-12-14 00:21:10 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | ====================================================================
+2026-12-14 00:21:10 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | Extração de resumos concluída: 1/1 com resumo e 1/1 com palavras-chave (0 consulta(s) à rede).

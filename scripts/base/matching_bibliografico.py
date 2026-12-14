@@ -46,15 +46,15 @@ def normalizar_texto_comparacao(texto: Any) -> str:
         return ""
     limpo = limpar_texto_bibliografico(str(texto))
     sem_acento = remover_acentos(limpo).lower()
-    sem_pont = re.sub(r"[^a-z0-9\\s]", " ", sem_acento)
-    return re.sub(r"\\s+", " ", sem_pont).strip()
+    sem_pont = re.sub(r"[^a-z0-9\s]", " ", sem_acento)
+    return re.sub(r"\s+", " ", sem_pont).strip()
 
 
 def chave_prefixo_titulo(titulo: str, tamanho: int = 18) -> str:
     """Gera chave de blocagem removendo artigos iniciais comuns."""
     norm = normalizar_texto_comparacao(titulo)
     norm_sem_artigo = re.sub(
-        r"^(?:a|o|as|os|um|uma|uns|umas|the|an|el|la|los|las|un|una)\\s+",
+        r"^(?:a|o|as|os|um|uma|uns|umas|the|an|el|la|los|las|un|una)\s+",
         "",
         norm,
     )
@@ -83,7 +83,9 @@ def extrair_sobrenomes(autores_str: Any) -> set[str]:
     if not bruto:
         return set()
 
-    partes = re.split(r"\\s*(?:;|\\||\\s+and\\s+|\\s+e\\s+)\\s*", bruto, flags=re.IGNORECASE)
+    partes = re.split(
+        r"\s*(?:;|\||\s+and\s+|\s+e\s+)\s*", bruto, flags=re.IGNORECASE
+    )
     sobrenomes: set[str] = set()
     for parte in partes:
         trecho = parte.strip()
@@ -92,7 +94,7 @@ def extrair_sobrenomes(autores_str: Any) -> set[str]:
         if "," in trecho:
             cand = trecho.split(",", 1)[0].strip()
         else:
-            tokens = [t for t in re.split(r"\\s+", trecho) if t]
+            tokens = [t for t in re.split(r"\s+", trecho) if t]
             if not tokens:
                 continue
             cand = tokens[-1]
@@ -102,13 +104,19 @@ def extrair_sobrenomes(autores_str: Any) -> set[str]:
             ):
                 cand = tokens[-2]
         norm_sob = normalizar_texto_comparacao(cand)
-        tokens_sob = [t for t in norm_sob.split() if len(t) >= 2 and t not in _SUFIXOS_GENEALOGICOS]
+        tokens_sob = [
+            t
+            for t in norm_sob.split()
+            if len(t) >= 2 and t not in _SUFIXOS_GENEALOGICOS
+        ]
         if tokens_sob:
             sobrenomes.add(tokens_sob[-1])
     return sobrenomes
 
 
-def calcular_similaridade_titulos(t1: str, t2: str, tamanho_minimo: int = 1) -> float:
+def calcular_similaridade_titulos(
+    t1: str, t2: str, tamanho_minimo: int = 1
+) -> float:
     """Calcula a similaridade lexical normalizada entre dois títulos."""
     n1 = normalizar_texto_comparacao(t1)
     n2 = normalizar_texto_comparacao(t2)
@@ -139,8 +147,8 @@ def validar_match_bibliografico(
     ):
         return False
 
-    ano_loc_digits = re.sub(r"\\D", "", str(ano_local or ""))
-    ano_api_digits = re.sub(r"\\D", "", str(ano_api or ""))
+    ano_loc_digits = re.sub(r"\D", "", str(ano_local or ""))
+    ano_api_digits = re.sub(r"\D", "", str(ano_api or ""))
     if len(ano_loc_digits) == 4 and len(ano_api_digits) == 4:
         if abs(int(ano_loc_digits) - int(ano_api_digits)) > tolerancia_anos:
             return False

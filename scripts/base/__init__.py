@@ -55,7 +55,6 @@ from .constantes import (
     LIMIAR_COMPATIBILIDADE_RESUMO,
     EXTENSAO_MINIMA_RESUMO_VALIDO,
     EXTENSAO_MINIMA_RESUMO_AUDITORIA,
-    MAX_WORKERS_VERIFICACAO_LINKS,
     PADROES_MARCADORES_SERIADOS,
     PADROES_RESUMOS_GENERICOS,
 )
@@ -185,5 +184,7 @@ __all__: list[str] = [
     "EXTENSAO_MINIMA_RESUMO_AUDITORIA",
     "normalizar_titulo_para_match",
     "similaridade_titulos",
+    "validar_match_bibliografico",
+    "reconstruir_abstract_openalex",
     
 ]
