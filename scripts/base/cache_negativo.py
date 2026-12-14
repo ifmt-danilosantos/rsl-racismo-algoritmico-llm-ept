@@ -28,7 +28,15 @@ _CHAVES_CABECALHO_CACHE: frozenset[str] = frozenset(
 
 
 def _valor_canonico_assinatura(valor: Any) -> str:
-    """Converte um valor de campo em string normalizada para assinatura."""
+    """Converte um valor de campo em string normalizada para assinatura.
+
+    Args:
+        valor: Valor de metadado a ser normalizado.
+
+    Returns:
+        String em minúsculas e sem espaços nas extremidades, ou ``""`` para
+        valores nulos ou ``NaN``.
+    """
     if valor is None:
         return ""
     if isinstance(valor, float) and valor != valor:
@@ -37,7 +45,16 @@ def _valor_canonico_assinatura(valor: Any) -> str:
 
 
 def gerar_assinatura_registro(campos: dict[str, Any]) -> str:
-    """Gera hash SHA-256 determinístico a partir dos metadados do registro."""
+    """Gera hash SHA-256 determinístico a partir dos metadados do registro.
+
+    Args:
+        campos: Mapeamento de nomes de campos para valores relevantes do
+            registro bibliográfico.
+
+    Returns:
+        Digest hexadecimal SHA-256 em letras minúsculas representando o estado
+        normalizado dos campos.
+    """
     normalizado = {
         str(k): _valor_canonico_assinatura(v)
         for k, v in sorted(campos.items())
@@ -47,12 +64,25 @@ def gerar_assinatura_registro(campos: dict[str, Any]) -> str:
 
 
 def _agora_utc() -> datetime:
-    """Retorna o instante atual em UTC com timezone explícito."""
+    """Retorna o instante atual em UTC com timezone explícito.
+
+    Returns:
+        Objeto ``datetime`` consciente de fuso horário em ``timezone.utc``.
+    """
     return datetime.now(timezone.utc)
 
 
 def _interpretar_timestamp_utc(valor: str | None) -> datetime | None:
-    """Converte string ISO-8601 em ``datetime`` UTC (ou ``None`` se inválida)."""
+    """Converte string ISO-8601 em ``datetime`` UTC (ou ``None`` se inválida).
+
+    Args:
+        valor: Carimbo temporal em formato ISO-8601 (com ou sem sufixo
+            ``Z`` ou deslocamento de fuso), ou ``None``.
+
+    Returns:
+        Instância ``datetime`` convertida para ``timezone.utc``, ou ``None``
+        se ausente, não textual ou malformada.
+    """
     if not valor or not isinstance(valor, str):
         return None
     texto = valor.strip()
@@ -80,6 +110,20 @@ class CacheNegativo:
         arquivo_cache: Path | None = None,
         config: ConfigGlobal | None = None,
     ) -> None:
+        """Inicializa o cache negativo e carrega eventuais entradas em disco.
+
+        Args:
+            etapa: Identificador da etapa do pipeline associada ao cache.
+            ativo: Indica se consultas ao cache negativo devem suprimir
+                reconsultas em ``deve_pular``.
+            ttl_dias: Período de validade em dias para cada falha registrada;
+                se ``None``, lê ``CACHE_NEGATIVO_TTL_DIAS`` de ``config``.
+            arquivo_cache: Caminho do arquivo JSON de persistência; se
+                ``None``, usa ``.cache_negativo_<etapa>.json`` em
+                ``PASTA_LOGS``.
+            config: Instância de ``ConfigGlobal`` para resolução de
+                parâmetros; se ``None``, utiliza ``CONFIG``.
+        """
         cfg = config if config is not None else CONFIG
         self.etapa: str = etapa.strip()
         self.ativo: bool = ativo
@@ -132,7 +176,19 @@ class CacheNegativo:
     def _esta_expirado(
         self, entrada: dict[str, Any], referencia: datetime | None = None
     ) -> bool:
-        """Indica se o registro de falha ultrapassou o ``ttl_dias`` configurado."""
+        """Indica se o registro de falha ultrapassou o ``ttl_dias`` configurado.
+
+        Args:
+            entrada: Dicionário com metadados da falha (incluindo
+                ``timestamp``).
+            referencia: Instante de referência para cálculo de idade; se
+                ``None``, utiliza o instante UTC atual.
+
+        Returns:
+            ``True`` se ``ttl_dias > 0`` e a entrada não tiver timestamp
+            válido ou já tiver atingido ``ttl_dias``; ``False`` caso
+            contrário.
+        """
         if self.ttl_dias <= 0:
             return False
 
@@ -145,7 +201,17 @@ class CacheNegativo:
         return (agora - dt_registro) >= timedelta(days=self.ttl_dias)
 
     def deve_pular(self, id_ref: str, assinatura: str) -> bool:
-        """Retorna ``True`` se a falha ainda está válida dentro do TTL e assinatura."""
+        """Retorna ``True`` se a falha ainda está válida dentro do TTL e assinatura.
+
+        Args:
+            id_ref: Identificador do registro avaliado.
+            assinatura: Assinatura determinística atual dos metadados do
+                registro.
+
+        Returns:
+            ``True`` quando o cache está ativo, ``id_ref`` possui entrada não
+            expirada e a ``assinatura`` coincide; ``False`` caso contrário.
+        """
         if not self.ativo:
             return False
 
@@ -168,7 +234,15 @@ class CacheNegativo:
         motivo: str = "nao_encontrado",
         timestamp_utc: datetime | None = None,
     ) -> None:
-        """Registra ou renova uma falha com carimbo temporal UTC."""
+        """Registra ou renova uma falha com carimbo temporal UTC.
+
+        Args:
+            id_ref: Identificador do registro que falhou na consulta.
+            assinatura: Assinatura dos metadados no momento da falha.
+            motivo: Descrição curta do motivo da falha.
+            timestamp_utc: Instante opcional para registro do carimbo UTC; se
+                ``None``, utiliza o instante UTC atual.
+        """
         agora = timestamp_utc if timestamp_utc is not None else _agora_utc()
         self._registros[id_ref] = {
             "assinatura": assinatura,
@@ -178,13 +252,21 @@ class CacheNegativo:
         self._sujo = True
 
     def limpar_registro(self, id_ref: str) -> None:
-        """Remove o registro do cache negativo após sucesso na recuperação."""
+        """Remove o registro do cache negativo após sucesso na recuperação.
+
+        Args:
+            id_ref: Identificador do registro a ser removido do cache.
+        """
         if id_ref in self._registros:
             del self._registros[id_ref]
             self._sujo = True
 
     def purgar_expirados(self) -> int:
-        """Remove do dicionário em memória todos os registros vencidos pelo TTL."""
+        """Remove do dicionário em memória todos os registros vencidos pelo TTL.
+
+        Returns:
+            Quantidade de entradas removidas por expiração.
+        """
         if self.ttl_dias <= 0:
             return 0
         agora = _agora_utc()
