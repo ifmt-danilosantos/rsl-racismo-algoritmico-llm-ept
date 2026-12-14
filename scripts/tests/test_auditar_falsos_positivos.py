@@ -96,6 +96,7 @@ def _escrever_csv_triagem(caminho: Path, registros: list[dict[str, str]]) -> Pat
 
 
 def test_normalizar_remove_acentos_pontuacao_e_trata_nulos(mod_fp: Any) -> None:
+    """Verifica remoção de acentos e pontuação e tratamento de valores nulos."""
     # Arrange
     texto_bruto = "Racismo Algorítmico: LLMs, Ética & Justiça (2025)!"
 
@@ -121,6 +122,7 @@ def test_normalizar_remove_acentos_pontuacao_e_trata_nulos(mod_fp: Any) -> None:
 def test_detectar_idioma_predominante_casos_conhecidos(
     mod_fp: Any, texto: str, esperado: str
 ) -> None:
+    """Verifica detecção de idioma predominante para textos em PT/ES, EN e vazio."""
     # Arrange / Act
     idioma = mod_fp.detectar_idioma_predominante(texto)
 
@@ -129,6 +131,7 @@ def test_detectar_idioma_predominante_casos_conhecidos(
 
 
 def test_extrair_radicais_retorna_radicais_e_numeros(mod_fp: Any) -> None:
+    """Verifica extração de radicais lexicais e tokens numéricos relevantes."""
     # Arrange
     texto = "Auditoria algorítmica em modelos de linguagem 2026"
 
@@ -144,6 +147,7 @@ def test_extrair_radicais_retorna_radicais_e_numeros(mod_fp: Any) -> None:
 
 
 def test_avaliar_compatibilidade_resumo_vazio_retorna_score_um(mod_fp: Any) -> None:
+    """Verifica que resumo vazio retorna pontuação máxima sem penalidade."""
     # Arrange
     titulo = "Racismo algorítmico em grandes modelos de linguagem"
 
@@ -157,6 +161,7 @@ def test_avaliar_compatibilidade_resumo_vazio_retorna_score_um(mod_fp: Any) -> N
 
 
 def test_avaliar_compatibilidade_padrao_generico_retorna_zero(mod_fp: Any) -> None:
+    """Verifica sinalização e pontuação zero para resumos com padrão genérico."""
     # Arrange
     titulo = "Bias in transformer language models"
     resumo = "Esta coletânea reúne capítulos diversos sobre cultura digital sem relação."
@@ -171,6 +176,7 @@ def test_avaliar_compatibilidade_padrao_generico_retorna_zero(mod_fp: Any) -> No
 
 
 def test_avaliar_compatibilidade_resumo_curto_retorna_score_baixo(mod_fp: Any) -> None:
+    """Verifica pontuação baixa e aviso de tamanho mínimo para resumos curtos."""
     # Arrange
     titulo = "Algorithmic fairness in hiring systems"
     resumo_curto = "Short abstract."
@@ -189,6 +195,7 @@ def test_avaliar_compatibilidade_resumo_curto_retorna_score_baixo(mod_fp: Any) -
 def test_avaliar_compatibilidade_obra_bilingue_sinaliza_alerta_especifico(
     mod_fp: Any,
 ) -> None:
+    """Verifica alerta específico quando título e resumo estão em idiomas distintos."""
     # Arrange
     titulo_en = "The impact of algorithmic bias on the fairness of automated decisions"
     resumo_pt = (
@@ -208,6 +215,7 @@ def test_avaliar_compatibilidade_obra_bilingue_sinaliza_alerta_especifico(
 
 
 def test_auditar_registros_prioriza_aprovado_e_separa_bilingues(mod_fp: Any) -> None:
+    """Verifica ordenação por prioridade e isolamento de casos bilíngues e vazios."""
     # Arrange
     df = pd.DataFrame(
         [
@@ -270,6 +278,7 @@ def test_auditar_registros_prioriza_aprovado_e_separa_bilingues(mod_fp: Any) -> 
 def test_carregar_blacklist_suporta_dict_lista_e_arquivo_inexistente(
     mod_fp: Any, tmp_path: Path
 ) -> None:
+    """Verifica leitura de *blacklist* em formato dicionário, lista ou ausente."""
     # Arrange
     arq_dict = tmp_path / "bl_dict.json"
     arq_dict.write_text(
@@ -297,6 +306,7 @@ def test_carregar_blacklist_suporta_dict_lista_e_arquivo_inexistente(
 def test_renderizar_relatorio_markdown_omite_bilingues_do_bloco_json(
     mod_fp: Any, tmp_path: Path
 ) -> None:
+    """Verifica que o relatório Markdown inclui suspeitos e omite bilíngues no JSON."""
     # Arrange
     suspeitos = [
         {
@@ -351,6 +361,7 @@ def test_executar_gera_relatorio_e_retorna_alerta_quando_ha_suspeitos(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    """Verifica geração de relatório e código de alerta quando há suspeitos."""
     # Arrange
     arq_entrada = _escrever_csv_identificacao(
         tmp_path / "01_identificacao_completa.csv",
@@ -401,6 +412,7 @@ def test_executar_dry_run_nao_grava_relatorio_em_disco(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    """Verifica que `dry_run=True` não persiste relatório nem registra artefatos."""
     # Arrange
     arq_entrada = _escrever_csv_identificacao(
         tmp_path / "01_identificacao_completa.csv",
@@ -447,6 +459,7 @@ def test_executar_arquivo_ausente_retorna_erro_bloqueante(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    """Verifica retorno de `ERRO_BLOQUEANTE` quando o CSV de entrada inexiste."""
     # Arrange
     arq_ausente = tmp_path / "nao_existe.csv"
     arq_triagem = tmp_path / "triagem.csv"
