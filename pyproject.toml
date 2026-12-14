@@ -1,0 +1,66 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rsl-racismo-algoritmico-llm-ept"
+version = "0.1.0"
+description = "Pipeline de coleta, enriquecimento, triagem e análise de revisão sistemática da literatura."
+requires-python = ">=3.12"
+dependencies = [
+    "pandas>=2.2.0",
+    "pydantic>=2.7.0",
+    "requests>=2.32.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy>=1.11.0",
+    "pytest>=8.0.0",
+    "ruff>=0.6.0",
+]
+
+# Evita falha de descoberta caso o diretório não seja empacotado como wheel tradicional.
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["scripts*"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+indent-width = 4
+src = ["scripts"]
+extend-exclude = [".venv", ".pytest_cache", "__pycache__"]
+
+[tool.ruff.lint]
+# Seleciona regras essenciais de estilo, bugs comuns, ordenação de imports e legibilidade.
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["base"]
+force-sort-within-sections = true
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.mypy]
+python_version = "3.12"
+# Alinha imports diretos como `import base` e `import enriquecer_metadados` aos scripts.
+mypy_path = ["scripts"]
+explicit_package_bases = true
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = "-ra --strict-markers"
+testpaths = ["scripts/tests"]
+pythonpath = ["scripts"]
