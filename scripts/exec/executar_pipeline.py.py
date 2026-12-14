@@ -1,4 +1,11 @@
-"""Orquestrador unificado do pipeline da RSL por família de dados ou etapa isolada."""
+"""Orquestrador unificado do pipeline da RSL por família de dados ou etapa isolada.
+
+Este módulo coordena a execução sequencial ou seletiva de etapas do pipeline
+de Revisão Sistemática da Literatura (RSL) agrupadas por família de dados
+(`01` a `04` ou `todas`), permitindo rodar uma única etapa ou um fluxo completo
+com suporte a modo de simulação (`--dry-run`), configuração alternativa e
+continuidade opcional após falhas.
+"""
 
 from __future__ import annotations
 
@@ -20,7 +27,14 @@ FAMILIAS_VALIDAS: tuple[str, ...] = ("01", "02", "03", "04")
 
 @dataclass(frozen=True)
 class EtapaPipeline:
-    """Define uma etapa executável pertencente a uma família de dados."""
+    """Define uma etapa executável pertencente a uma família de dados.
+
+    Attributes:
+        chave: Identificador único da etapa no catálogo.
+        modulo: Nome do módulo Python importável que expõe ``executar``.
+        familia: Código da família de dados (`01` a `04`).
+        descricao: Resumo funcional da etapa executada.
+    """
 
     chave: str
     modulo: str
@@ -30,7 +44,13 @@ class EtapaPipeline:
 
 @dataclass
 class ResultadoOrquestracao:
-    """Consolida o status final e os resultados individuais das etapas."""
+    """Consolida o status final e os resultados individuais das etapas.
+
+    Attributes:
+        codigo_retorno: Código de saída consolidado da orquestração.
+        resultados_etapas: Mapeamento de ``chave`` da etapa para seu retorno.
+        erros: Lista de mensagens de erro registradas durante a execução.
+    """
 
     codigo_retorno: CodigoRetorno
     resultados_etapas: dict[str, Any] = field(default_factory=dict)
@@ -209,7 +229,11 @@ def executar_orquestracao(
 
 
 def _construir_parser() -> argparse.ArgumentParser:
-    """Cria o parser de argumentos da linha de comando."""
+    """Cria o parser de argumentos da linha de comando.
+
+    Returns:
+        Instância de ``argparse.ArgumentParser`` configurada para o CLI.
+    """
     parser = argparse.ArgumentParser(
         description="Orquestrador unificado do pipeline RSL por família ou etapa."
     )
