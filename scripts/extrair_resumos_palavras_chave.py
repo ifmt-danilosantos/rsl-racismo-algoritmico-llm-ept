@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Extrai resumos e palavras-chave faltantes para consolidar a Família 01 da RSL."""
+"""Extrai resumos e palavras-chave faltantes para consolidar a Família 01 da RSL.
+
+Coordena a recuperação incremental de resumos e palavras-chave a partir de
+bases enriquecidas da Família 01 utilizando consulta em cascata (OpenAlex por
+DOI, CrossRef por DOI, OpenAlex por título com validação bibliográfica e
+extração HTML em páginas acadêmicas), com suporte a cache existente,
+cache negativo, *blacklist*, modo ``dry-run``, gravação atômica e geração de
+relatório em Markdown.
+"""
 
 from __future__ import annotations
 
@@ -104,7 +112,18 @@ _FONTES_INICIAIS: tuple[str, ...] = (
 
 @dataclass(frozen=True)
 class ParametrosExtracaoResumos:
-    """Parâmetros governáveis da extração de resumos e palavras-chave."""
+    """Parâmetros governáveis da extração de resumos e palavras-chave.
+
+    Attributes:
+        limiar_similaridade: Similaridade mínima exigida entre títulos na busca.
+        limiar_sem_autor: Similaridade mínima quando não há autores para validar.
+        tolerancia_anos: Diferença máxima tolerada entre anos de publicação.
+        timeout_api: Tempo limite em segundos para requisições às APIs.
+        timeout_web: Tempo limite em segundos para requisições HTML via web.
+        max_html_bytes: Limite máximo de bytes lidos por resposta HTML.
+        min_chars_resumo: Quantidade mínima de caracteres para aceitar um resumo.
+        email_contato: E-mail de contato opcional para identificação em APIs.
+    """
 
     limiar_similaridade: float = 0.80
     limiar_sem_autor: float = 0.92
@@ -117,7 +136,14 @@ class ParametrosExtracaoResumos:
 
     @classmethod
     def a_partir_config(cls, config: ConfigGlobal) -> ParametrosExtracaoResumos:
-        """Carrega parâmetros de ``ConfigGlobal`` e variáveis de ambiente."""
+        """Carrega parâmetros de ``ConfigGlobal`` e variáveis de ambiente.
+
+        Args:
+            config: Instância de configuração global do pipeline.
+
+        Returns:
+            Instância imutável de ``ParametrosExtracaoResumos`` preenchida.
+        """
         email_env = os.getenv("EMAIL_CONTATO", "").strip()
         return cls(
             limiar_similaridade=config.get_float("RESUMOS_LIMIAR_SIMILARIDADE", 0.80),
@@ -134,7 +160,14 @@ class ParametrosExtracaoResumos:
 
 
 def _resolver_caminho_opcional(valor: str | Path) -> Path:
-    """Converte string ou Path em caminho absoluto ancorado em ``DIRETORIO_RAIZ``."""
+    """Converte string ou Path em caminho absoluto ancorado em ``DIRETORIO_RAIZ``.
+
+    Args:
+        valor: Caminho relativo ou absoluto informado como entrada.
+
+    Returns:
+        Objeto ``Path`` resolvido.
+    """
     caminho = Path(valor)
     return caminho if caminho.is_absolute() else DIRETORIO_RAIZ / caminho
 
@@ -144,7 +177,16 @@ def carregar_config_execucao(
     caminho_saida_cli: str | Path | None = None,
     caminho_triagem_cli: str | Path | None = None,
 ) -> tuple[Path, Path, Path, list[str]]:
-    """Resolve caminhos e esquema de colunas da Família 01 via ``datapackage.json``."""
+    """Resolve caminhos e esquema de colunas da Família 01 via ``datapackage.json``.
+
+    Args:
+        caminho_entrada_cli: Caminho opcional de entrada sobrescrito via CLI/API.
+        caminho_saida_cli: Caminho opcional de saída sobrescrito via CLI/API.
+        caminho_triagem_cli: Caminho opcional da planilha de triagem.
+
+    Returns:
+        Tupla ``(arq_entrada, arq_saida, arq_triagem, colunas_saida)``.
+    """
     candidatos_entrada = (
         resolver_recurso_datapackage(
             "01_identificacao_bruta_enriquecido",
@@ -183,7 +225,14 @@ def carregar_config_execucao(
 
 
 def extrair_marcadores_seriados(titulo: str) -> set[str]:
-    """Extrai marcadores seriados e anos delegando à camada ``base``."""
+    """Extrai marcadores seriados e anos delegando à camada ``base``.
+
+    Args:
+        titulo: Título bibliográfico bruto da publicação.
+
+    Returns:
+        Conjunto de marcadores seriados e anos identificados no título.
+    """
     marcadores = set(_extrair_marcadores_base(titulo))
     titulo_norm = normalizar_titulo_para_match(titulo)
     for padrao in PADROES_MARCADORES_SERIADOS:
@@ -195,7 +244,14 @@ def extrair_marcadores_seriados(titulo: str) -> set[str]:
 
 
 def carregar_blacklist(caminho_blacklist: Path | None = None) -> dict[str, str]:
-    """Carrega o dicionário de IDs bloqueados para enriquecimento."""
+    """Carrega o dicionário de IDs bloqueados para enriquecimento.
+
+    Args:
+        caminho_blacklist: Caminho opcional do arquivo JSON de *blacklist*.
+
+    Returns:
+        Mapeamento de ``id_ref`` bloqueado para o motivo do bloqueio.
+    """
     caminho = caminho_blacklist or ARQUIVO_BLACKLIST_ENRIQUECIMENTO
     if not caminho.exists():
         return {}
@@ -213,7 +269,14 @@ def carregar_blacklist(caminho_blacklist: Path | None = None) -> dict[str, str]:
 
 
 def carregar_mapa_triagem(arq_triagem: Path) -> dict[str, str]:
-    """Carrega o mapeamento de ``id_ref`` para ``status_triagem`` da Família 02."""
+    """Carrega o mapeamento de ``id_ref`` para ``status_triagem`` da Família 02.
+
+    Args:
+        arq_triagem: Caminho do arquivo CSV com decisões de triagem.
+
+    Returns:
+        Dicionário associando ``id_ref`` ao ``status_triagem`` correspondente.
+    """
     if not arq_triagem.exists():
         return {}
     try:
@@ -238,7 +301,14 @@ def carregar_mapa_triagem(arq_triagem: Path) -> dict[str, str]:
 
 
 def extrair_keywords_openalex(obra: dict[str, Any]) -> str:
-    """Extrai palavras-chave da obra OpenAlex com fallback para conceitos principais."""
+    """Extrai palavras-chave da obra OpenAlex com fallback para conceitos principais.
+
+    Args:
+        obra: Dicionário retornado pela API do OpenAlex para uma obra.
+
+    Returns:
+        Palavras-chave ou conceitos concatenados e separados por ``; ``.
+    """
     keywords = [
         limpar_texto_bibliografico(kw.get("display_name", ""))
         for kw in obra.get("keywords", [])
@@ -261,7 +331,19 @@ def consultar_openalex_por_doi(
     params_cfg: ParametrosExtracaoResumos = ParametrosExtracaoResumos(),
     logger: logging.Logger | None = None,
 ) -> tuple[str, str]:
-    """Consulta resumo e/ou palavras-chave faltantes na API OpenAlex via DOI."""
+    """Consulta resumo e/ou palavras-chave faltantes na API OpenAlex via DOI.
+
+    Args:
+        http: Cliente HTTP resiliente usado para realizar a requisição.
+        doi: Identificador DOI puro da publicação.
+        precisa_resumo: Indica se o resumo deve ser extraído quando disponível.
+        precisa_kw: Indica se palavras-chave devem ser extraídas quando disponíveis.
+        params_cfg: Parâmetros de timeout e contato da etapa.
+        logger: Logger opcional para registrar falhas de consulta.
+
+    Returns:
+        Tupla ``(resumo, palavras_chave)`` higienizada.
+    """
     log = logger or obter_logger("extrair_resumos_palavras_chave", familia="01")
     doi_codificado = urllib.parse.quote(doi, safe="/")
     url = f"https://api.openalex.org/works/https://doi.org/{doi_codificado}"
@@ -291,7 +373,19 @@ def consultar_crossref_por_doi(
     params_cfg: ParametrosExtracaoResumos = ParametrosExtracaoResumos(),
     logger: logging.Logger | None = None,
 ) -> tuple[str, str]:
-    """Consulta resumo e/ou assuntos faltantes na API CrossRef via DOI."""
+    """Consulta resumo e/ou assuntos faltantes na API CrossRef via DOI.
+
+    Args:
+        http: Cliente HTTP resiliente usado para realizar a requisição.
+        doi: Identificador DOI puro da publicação.
+        precisa_resumo: Indica se o resumo deve ser extraído quando disponível.
+        precisa_kw: Indica se os assuntos/palavras-chave devem ser extraídos.
+        params_cfg: Parâmetros de timeout e contato da etapa.
+        logger: Logger opcional para registrar falhas de consulta.
+
+    Returns:
+        Tupla ``(resumo, palavras_chave)`` higienizada.
+    """
     log = logger or obter_logger("extrair_resumos_palavras_chave", familia="01")
     doi_codificado = urllib.parse.quote(doi, safe="")
     url = f"https://api.crossref.org/works/{doi_codificado}"
@@ -328,7 +422,21 @@ def consultar_openalex_por_titulo(
     params_cfg: ParametrosExtracaoResumos = ParametrosExtracaoResumos(),
     logger: logging.Logger | None = None,
 ) -> tuple[str, str]:
-    """Busca metadados na OpenAlex pelo título com validação cruzada."""
+    """Busca metadados na OpenAlex pelo título com validação cruzada.
+
+    Args:
+        http: Cliente HTTP resiliente usado para realizar a busca.
+        titulo: Título da obra a ser pesquisada.
+        precisa_resumo: Indica se o resumo deve ser recuperado no *match* válido.
+        precisa_kw: Indica se palavras-chave devem ser recuperadas no *match* válido.
+        ano_local: Ano de publicação conhecido localmente para validação.
+        autores_local: Autores conhecidos localmente para validação.
+        params_cfg: Limiares de similaridade, tolerância e timeouts da etapa.
+        logger: Logger opcional para registrar falhas de busca.
+
+    Returns:
+        Tupla ``(resumo, palavras_chave)`` da primeira obra válida ou ``("", "")``.
+    """
     if not isinstance(titulo, str) or len(titulo.strip()) < 10:
         return "", ""
     log = logger or obter_logger("extrair_resumos_palavras_chave", familia="01")
@@ -387,7 +495,15 @@ def consultar_openalex_por_titulo(
 
 
 def _ler_html_limitado(resp: Any, max_bytes: int) -> str:
-    """Lê resposta HTTP em chunks até ``max_bytes`` preservando descompressão."""
+    """Lê resposta HTTP em chunks até ``max_bytes`` preservando descompressão.
+
+    Args:
+        resp: Objeto de resposta HTTP com suporte a ``iter_content`` e ``encoding``.
+        max_bytes: Limite máximo de bytes acumulados.
+
+    Returns:
+        Conteúdo HTML decodificado como string.
+    """
     chunks: list[bytes] = []
     lidos = 0
     for pedaco in resp.iter_content(chunk_size=CHUNK_LEITURA_HTML_BYTES):
@@ -412,7 +528,15 @@ def _ler_html_limitado(resp: Any, max_bytes: int) -> str:
 
 
 def _extrair_resumo_html(soup: BeautifulSoup, min_chars: int) -> str:
-    """Extrai o resumo de tags meta ou blocos estruturados de páginas HTML."""
+    """Extrai o resumo de tags meta ou blocos estruturados de páginas HTML.
+
+    Args:
+        soup: Árvore ``BeautifulSoup`` da página analisada.
+        min_chars: Tamanho mínimo em caracteres para considerar um resumo válido.
+
+    Returns:
+        Resumo higienizado ou string vazia se não encontrado.
+    """
     for attrs in _META_TAGS_RESUMO:
         tag = soup.find("meta", attrs=attrs)
         if tag and tag.get("content"):
@@ -437,7 +561,14 @@ def _extrair_resumo_html(soup: BeautifulSoup, min_chars: int) -> str:
 
 
 def _extrair_palavras_chave_html(soup: BeautifulSoup) -> str:
-    """Extrai palavras-chave únicas de tags meta ou blocos de periódicos."""
+    """Extrai palavras-chave únicas de tags meta ou blocos de periódicos.
+
+    Args:
+        soup: Árvore ``BeautifulSoup`` da página analisada.
+
+    Returns:
+        Palavras-chave únicas separadas por ``; ``.
+    """
     keywords: list[str] = []
     tags_kw = soup.find_all(
         "meta",
@@ -469,7 +600,11 @@ def _extrair_palavras_chave_html(soup: BeautifulSoup) -> str:
 
 
 def _fechar_resposta_segura(resp: Any) -> None:
-    """Fecha resposta HTTP simulada ou real com segurança."""
+    """Fecha resposta HTTP simulada ou real com segurança.
+
+    Args:
+        resp: Objeto de resposta HTTP potencialmente com método ``close``.
+    """
     close_fn = getattr(resp, "close", None)
     if callable(close_fn):
         close_fn()
@@ -483,7 +618,19 @@ def fazer_scraping_metadados(
     params_cfg: ParametrosExtracaoResumos = ParametrosExtracaoResumos(),
     logger: logging.Logger | None = None,
 ) -> tuple[str, str]:
-    """Extrai resumo e palavras-chave de páginas HTML acadêmicas."""
+    """Extrai resumo e palavras-chave de páginas HTML acadêmicas.
+
+    Args:
+        http: Cliente HTTP resiliente usado para baixar a página.
+        url: Endereço HTTP/HTTPS da publicação ou repositório.
+        precisa_resumo: Indica se o resumo deve ser extraído da página.
+        precisa_kw: Indica se palavras-chave devem ser extraídas da página.
+        params_cfg: Parâmetros de timeout, tamanho máximo e tamanho mínimo.
+        logger: Logger opcional para registrar avisos de *scraping*.
+
+    Returns:
+        Tupla ``(resumo, palavras_chave)`` extraída da página HTML.
+    """
     if not isinstance(url, str) or not url.startswith("http"):
         return "", ""
     if url.lower().endswith(".pdf") or "/download/" in url.lower():
@@ -546,7 +693,19 @@ def _aplicar_candidato(
     novo_kw: str,
     rotulo_fonte: str,
 ) -> tuple[str, str, str]:
-    """Atualiza resumo, palavras-chave e origem apenas para campos vazios."""
+    """Atualiza resumo, palavras-chave e origem apenas para campos vazios.
+
+    Args:
+        resumo: Resumo atual acumulado.
+        kw: Palavras-chave atuais acumuladas.
+        fonte: Rótulo atual da fonte de recuperação.
+        novo_resumo: Resumo candidato obtido na etapa atual.
+        novo_kw: Palavras-chave candidatas obtidas na etapa atual.
+        rotulo_fonte: Nome da fonte correspondente aos candidatos atuais.
+
+    Returns:
+        Tupla ``(resumo, kw, fonte)`` atualizada.
+    """
     if not resumo and novo_resumo:
         resumo = novo_resumo
         fonte = rotulo_fonte
@@ -568,7 +727,24 @@ def recuperar_metadados_cascata(
     params_cfg: ParametrosExtracaoResumos = ParametrosExtracaoResumos(),
     logger: logging.Logger | None = None,
 ) -> tuple[str, str, str]:
-    """Executa consulta em cascata (DOI -> Título -> Scraping) para campos vazios."""
+    """Executa consulta em cascata (DOI -> Título -> Scraping) para campos vazios.
+
+    Args:
+        http: Cliente HTTP resiliente utilizado nas consultas externas.
+        doi: DOI puro do registro, quando disponível.
+        titulo: Título do registro bibliográfico.
+        url_original: URL ou DOI normalizado original do registro.
+        ano_local: Ano de publicação conhecido localmente.
+        autores_local: Autores conhecidos localmente.
+        resumo_inicial: Resumo já existente antes da consulta em cascata.
+        kw_inicial: Palavras-chave já existentes antes da consulta em cascata.
+        fonte_inicial: Rótulo inicial da origem dos dados.
+        params_cfg: Parâmetros de configuração da extração.
+        logger: Logger opcional para rastrear falhas e etapas.
+
+    Returns:
+        Tupla ``(resumo, palavras_chave, fonte)`` higienizada após a cascata.
+    """
     resumo, kw, fonte = resumo_inicial, kw_inicial, fonte_inicial
 
     if doi and (not resumo or not kw):
@@ -623,7 +799,14 @@ def recuperar_metadados_cascata(
 
 
 def carregar_cache_existente(arq_saida: Path) -> dict[str, tuple[str, str]]:
-    """Carrega resumos e palavras-chave já consolidados em ``arq_saida``."""
+    """Carrega resumos e palavras-chave já consolidados em ``arq_saida``.
+
+    Args:
+        arq_saida: Caminho do CSV consolidado de saída da etapa.
+
+    Returns:
+        Dicionário mapeando ``id_ref`` para ``(resumo, palavras_chave)``.
+    """
     cache: dict[str, tuple[str, str]] = {}
     if not arq_saida.exists():
         return cache
@@ -644,7 +827,14 @@ def carregar_cache_existente(arq_saida: Path) -> dict[str, tuple[str, str]]:
 
 
 def _formatar_caminho_relativo(caminho: Path) -> str:
-    """Formata um caminho relativo à raiz do projeto quando possível."""
+    """Formata um caminho relativo à raiz do projeto quando possível.
+
+    Args:
+        caminho: Caminho de arquivo a ser formatado.
+
+    Returns:
+        Caminho relativo em formato POSIX ou caminho absoluto caso fora da raiz.
+    """
     try:
         return caminho.relative_to(DIRETORIO_RAIZ).as_posix()
     except ValueError:
@@ -659,7 +849,16 @@ def gerar_relatorio_resumos(
     caminho_log: Path | None = None,
     nome_saida: str = "dados/01_identificacao_completa.csv",
 ) -> None:
-    """Grava o relatório estruturado de extração em ``logs/relatorio_resumos.md``."""
+    """Grava o relatório estruturado de extração em ``logs/relatorio_resumos.md``.
+
+    Args:
+        total: Quantidade total de registros avaliados.
+        contagem_fontes: Contagem de registros por origem ou status de extração.
+        sem_resumo: Lista de dicionários com registros sem resumo recuperado.
+        nome_entrada: Rótulo ou caminho da base de entrada processada.
+        caminho_log: Caminho opcional de destino do relatório Markdown.
+        nome_saida: Rótulo ou caminho do arquivo CSV gerado.
+    """
     destino_log = caminho_log or (PASTA_LOGS / "relatorio_resumos.md")
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     com_resumo = total - len(sem_resumo)
@@ -708,7 +907,15 @@ def _registrar_sem_resumo(
     titulo: str,
     link: str,
 ) -> None:
-    """Adiciona registro sem resumo à lista consolidada do relatório."""
+    """Adiciona registro sem resumo à lista consolidada do relatório.
+
+    Args:
+        sem_resumo: Lista acumuladora de registros sem resumo.
+        id_ref: Identificador da referência bibliográfica.
+        status_triagem: Status do registro na triagem da Família 02.
+        titulo: Título da publicação.
+        link: DOI ou URL associado ao registro.
+    """
     sem_resumo.append(
         {
             "id_ref": id_ref,
@@ -733,7 +940,24 @@ def _processar_registro(
     dry_run: bool,
     logger: logging.Logger,
 ) -> tuple[str, str, bool, bool]:
-    """Processa um registro bibliográfico e retorna ``(resumo, kw, consultou, pulou_neg)``."""
+    """Processa um registro bibliográfico e retorna ``(resumo, kw, consultou, pulou_neg)``.
+
+    Args:
+        row: Linha do ``DataFrame`` representando uma referência bibliográfica.
+        blacklist: Mapa de identificadores bloqueados e seus motivos.
+        cache: Cache de resumos e palavras-chave já existentes na saída.
+        cache_neg: Instância de cache negativo para evitar reconsultas infrutíferas.
+        mapa_triagem: Mapeamento de ``id_ref`` para status de triagem.
+        http: Cliente HTTP resiliente utilizado na recuperação em cascata.
+        params_cfg: Parâmetros de execução da extração.
+        contagem_fontes: Dicionário atualizado com a origem de cada registro.
+        sem_resumo: Lista atualizada com registros sem resumo recuperado.
+        dry_run: Indica se a execução ocorre sem persistir alterações de cache.
+        logger: Logger da etapa para registro de eventos e diagnósticos.
+
+    Returns:
+        Tupla ``(resumo, palavras_chave, consultou_rede, pulou_cache_negativo)``.
+    """
     id_ref = str(row.get("id_ref", "")).strip()
     titulo = str(row.get("titulo", ""))
     autores_local = str(row.get("autores", "")).strip()
@@ -862,7 +1086,24 @@ def executar(
     http_client: ClienteHTTPResiliente | None = None,
     cache_negativo: CacheNegativo | None = None,
 ) -> ResultadoEtapa:
-    """Executa a extração incremental de resumos e palavras-chave."""
+    """Executa a extração incremental de resumos e palavras-chave.
+
+    Args:
+        config: Configuração global do pipeline; usa ``CONFIG`` quando omitido.
+        dry_run: Executa em simulação sem gravar CSV, cache ou relatório.
+        entrada: Caminho opcional de entrada para sobrescrever o padrão.
+        saida: Caminho opcional de saída para sobrescrever o padrão.
+        arquivo_triagem: Caminho opcional da planilha de triagem.
+        caminho_relatorio: Caminho opcional do relatório Markdown gerado.
+        caminho_blacklist: Caminho opcional do JSON de *blacklist*.
+        forcar_reconsulta: Se ``True``, ignora o cache negativo existente.
+        criar_backup: Se ``True``, gera snapshot antes da escrita atômica do CSV.
+        http_client: Cliente HTTP injetável para testes ou execução customizada.
+        cache_negativo: Instância de ``CacheNegativo`` injetável para testes.
+
+    Returns:
+        Objeto ``ResultadoEtapa`` com métricas, alertas, erros e artefatos.
+    """
     cfg_efetiva = config or CONFIG
     destino_relatorio = caminho_relatorio or (PASTA_LOGS / "relatorio_resumos.md")
     destino_blacklist = caminho_blacklist or ARQUIVO_BLACKLIST_ENRIQUECIMENTO
