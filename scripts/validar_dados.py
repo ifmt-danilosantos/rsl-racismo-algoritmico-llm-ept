@@ -116,7 +116,14 @@ _VALORES_VAZIOS_NORM: frozenset[str] = frozenset(
 
 
 def _esta_vazio_ou_sentinela(valor: Any) -> bool:
-    """Verifica se um valor está vazio ou corresponde a uma sentinela nula."""
+    """Verifica se um valor está vazio ou corresponde a uma sentinela nula.
+
+    Args:
+        valor: Valor bruto a ser avaliado.
+
+    Returns:
+        ``True`` se o valor for nulo, vazio ou sentinela de ausência; caso contrário, ``False``.
+    """
     if valor is None or pd.isna(valor):
         return True
     return str(valor).strip().lower() in _VALORES_VAZIOS_NORM
@@ -282,7 +289,15 @@ def gravar_relatorio(
 
 
 def _prefixo_pertence_escopo(nome_arquivo: str, escopo: set[str]) -> bool:
-    """Verifica se o prefixo numérico de um arquivo CSV pertence ao escopo."""
+    """Verifica se o prefixo numérico de um arquivo CSV pertence ao escopo.
+
+    Args:
+        nome_arquivo: Nome do arquivo CSV avaliado.
+        escopo: Conjunto de códigos de família ativos (ex.: ``{"00", "01"}``).
+
+    Returns:
+        ``True`` se o arquivo pertence ao escopo ou não possui prefixo de família.
+    """
     match = re.match(r"^(\d{2})_", nome_arquivo)
     if not match:
         return True
@@ -290,14 +305,28 @@ def _prefixo_pertence_escopo(nome_arquivo: str, escopo: set[str]) -> bool:
 
 
 def _contem_mojibake(texto: str) -> bool:
-    """Detecta mojibake reaproveitando ``reparar_mojibake`` da camada base."""
+    """Detecta mojibake reaproveitando ``reparar_mojibake`` da camada base.
+
+    Args:
+        texto: String a ser inspecionada.
+
+    Returns:
+        ``True`` se ``reparar_mojibake`` alterar o texto; caso contrário, ``False``.
+    """
     if not texto:
         return False
     return reparar_mojibake(texto) != texto
 
 
 def _contem_tags_html_ou_jats(texto: str) -> bool:
-    """Detecta marcações HTML/JATS residuais reaproveitando utilitários da base."""
+    """Detecta marcações HTML/JATS residuais reaproveitando utilitários da base.
+
+    Args:
+        texto: String bibliográfica a ser inspecionada.
+
+    Returns:
+        ``True`` se houver marcações removidas pela higienização; caso contrário, ``False``.
+    """
     if not texto or "<" not in texto:
         return False
     sem_mojibake = reparar_mojibake(texto)
@@ -307,7 +336,16 @@ def _contem_tags_html_ou_jats(texto: str) -> bool:
 def _validar_chave_primaria_id_ref(
     df: pd.DataFrame, nome_arquivo: str, erros: list[str]
 ) -> bool:
-    """Valida existência, não-nulidade e unicidade da coluna ``id_ref``."""
+    """Valida existência, não-nulidade e unicidade da coluna ``id_ref``.
+
+    Args:
+        df: ``DataFrame`` a ser verificado.
+        nome_arquivo: Nome do arquivo CSV para mensagens de erro.
+        erros: Lista mutável onde erros bloqueantes são acumulados.
+
+    Returns:
+        ``True`` se a coluna ``id_ref`` estiver presente; caso contrário, ``False``.
+    """
     if "id_ref" not in df.columns:
         erros.append(f"Coluna `id_ref` ausente em `{nome_arquivo}`.")
         return False
@@ -328,7 +366,17 @@ def _validar_regra_pattern_coluna(
     erros: list[str],
     avisos: list[str],
 ) -> None:
-    """Valida a restrição regex ``constraints.pattern`` em valores não vazios."""
+    """Valida a restrição regex ``constraints.pattern`` em valores não vazios.
+
+    Args:
+        nao_vazios: Série contendo apenas valores não vazios da coluna.
+        coluna: Nome da coluna avaliada.
+        nome_arq: Nome do arquivo CSV correspondente.
+        pattern: Expressão regular declarada em ``constraints.pattern``.
+        pos_enriquecimento: Indica se a validação ocorre após o enriquecimento.
+        erros: Lista mutável para registro de erros bloqueantes.
+        avisos: Lista mutável para registro de alertas não-bloqueantes.
+    """
     try:
         regex = re.compile(pattern)
     except re.error as exc:
@@ -368,7 +416,15 @@ def validar_constraints_recurso(
     erros: list[str],
     avisos: list[str],
 ) -> None:
-    """Valida ``required``, ``enum`` e ``pattern`` declarados em ``datapackage.json``."""
+    """Valida ``required``, ``enum`` e ``pattern`` declarados em ``datapackage.json``.
+
+    Args:
+        df: ``DataFrame`` carregado do recurso.
+        nome_recurso: Nome lógico do recurso no ``datapackage.json``.
+        pos_enriquecimento: Indica se a validação ocorre na etapa pós-enriquecimento.
+        erros: Lista mutável para registro de erros bloqueantes.
+        avisos: Lista mutável para registro de alertas não-bloqueantes.
+    """
     restricoes = obter_restricoes_recurso(nome_recurso)
     if not restricoes:
         return
@@ -429,7 +485,17 @@ def _validar_recurso_datapackage(
     erros: list[str],
     avisos: list[str],
 ) -> None:
-    """Valida existência e aderência de schema de um único recurso do datapackage."""
+    """Valida existência e aderência de schema de um único recurso do datapackage.
+
+    Args:
+        recurso: Definição do recurso extraída de ``datapackage.json``.
+        base_dir: Diretório onde os CSVs são inspecionados.
+        escopo: Conjunto de prefixos de família no escopo atual.
+        pos_enriquecimento: Indica se a validação ocorre após o enriquecimento.
+        caminhos_declarados: Conjunto mutável de caminhos declarados no pacote.
+        erros: Lista mutável para registro de erros bloqueantes.
+        avisos: Lista mutável para registro de alertas não-bloqueantes.
+    """
     rel_path = str(recurso.get("path", "")).strip()
     if rel_path:
         caminhos_declarados.add(rel_path)
@@ -487,7 +553,16 @@ def validar_datapackage(
     erros: list[str],
     avisos: list[str],
 ) -> None:
-    """Valida o contrato FAIR do ``datapackage.json`` para o escopo ativo."""
+    """Valida o contrato FAIR do ``datapackage.json`` para o escopo ativo.
+
+    Args:
+        base_dir: Diretório base dos arquivos CSV.
+        diretorio_dados: Nome ou caminho do diretório de dados configurado.
+        escopo: Conjunto de famílias incluídas na validação.
+        pos_enriquecimento: Indica se a validação ocorre após o enriquecimento.
+        erros: Lista mutável para registro de erros bloqueantes.
+        avisos: Lista mutável para registro de alertas não-bloqueantes.
+    """
     dp = carregar_datapackage()
     if not dp:
         avisos.append(
@@ -536,7 +611,12 @@ def validar_config_global(
     df_00_config: pd.DataFrame,
     erros: list[str],
 ) -> None:
-    """Valida unicidade e preenchimento de ``00_config_global.csv``."""
+    """Valida unicidade e preenchimento de ``00_config_global.csv``.
+
+    Args:
+        df_00_config: ``DataFrame`` de configuração global.
+        erros: Lista mutável para registro de erros bloqueantes.
+    """
     colunas_req = {"id_cfg", "cfg_key", "cfg_value"}
     faltantes = colunas_req - set(df_00_config.columns)
     if faltantes:
@@ -595,7 +675,17 @@ def _validar_chave_unica_tabela(
     nome_arquivo: str,
     erros: list[str],
 ) -> set[str]:
-    """Valida existência, não-nulidade e unicidade de uma chave em tabela de domínio."""
+    """Valida existência, não-nulidade e unicidade de uma chave em tabela de domínio.
+
+    Args:
+        df: ``DataFrame`` da tabela de domínio.
+        coluna: Nome da coluna chave primária.
+        nome_arquivo: Nome do arquivo CSV para mensagens de erro.
+        erros: Lista mutável para registro de erros bloqueantes.
+
+    Returns:
+        Conjunto de valores válidos não vazios da coluna chave.
+    """
     if coluna not in df.columns:
         erros.append(f"Coluna `{coluna}` ausente em `{nome_arquivo}`.")
         return set()
@@ -620,7 +710,17 @@ def validar_familia_00(
     df_00_strings: pd.DataFrame,
     erros: list[str],
 ) -> tuple[set[str], set[str], set[str]]:
-    """Valida chaves primárias e integridade das tabelas de domínio da Família 00."""
+    """Valida chaves primárias e integridade das tabelas de domínio da Família 00.
+
+    Args:
+        df_00_criterios: ``DataFrame`` de critérios de inclusão e exclusão.
+        df_00_bases: ``DataFrame`` de bases de busca catalogadas.
+        df_00_strings: ``DataFrame`` de strings de busca catalogadas.
+        erros: Lista mutável para registro de erros bloqueantes.
+
+    Returns:
+        Tupla ``(codigos_validos, bases_validas, strings_validas)``.
+    """
     codigos_validos = _validar_chave_unica_tabela(
         df_00_criterios,
         "codigo_criterio",
@@ -667,7 +767,19 @@ def _validar_ano_registro(
     ids_ano_fora_janela: list[str],
     erros: list[str],
 ) -> None:
-    """Valida formato e janela temporal do campo ``ano`` em um registro."""
+    """Valida formato e janela temporal do campo ``ano`` em um registro.
+
+    Args:
+        ano: Valor textual do ano do registro.
+        id_ref: Identificador da referência bibliográfica.
+        linha_num: Número da linha no CSV para diagnóstico.
+        pos_enriquecimento: Indica se a validação ocorre após o enriquecimento.
+        tem_pattern_ano: Indica se há regex ``pattern`` já validada para ``ano``.
+        ano_minimo: Limite inferior da janela temporal válida.
+        ano_maximo: Limite superior da janela temporal válida.
+        ids_ano_fora_janela: Lista mutável de ocorrências fora da janela.
+        erros: Lista mutável para registro de erros bloqueantes.
+    """
     if not ano:
         return
     if not tem_pattern_ano and not re.match(r"^([0-9]{4}|XXXX)$", ano):
@@ -697,7 +809,25 @@ def _avaliar_linha_identificacao_bruta(
     contagem_origens: dict[str, int],
     erros: list[str],
 ) -> None:
-    """Aplica validações de campos e chaves estrangeiras em uma linha da base bruta."""
+    """Aplica validações de campos e chaves estrangeiras em uma linha da base bruta.
+
+    Args:
+        row: Linha do ``DataFrame`` de identificação bruta.
+        linha_num: Número da linha na planilha de origem.
+        bases_validas: Conjunto de bases cadastradas na Família 00.
+        strings_validas: Conjunto de strings de busca cadastradas na Família 00.
+        tem_pattern_id_ref: Indica se há padrão regex já aplicado a ``id_ref``.
+        tem_pattern_ano: Indica se há padrão regex já aplicado a ``ano``.
+        pos_enriquecimento: Indica se a validação ocorre após o enriquecimento.
+        ano_minimo: Limite inferior da janela temporal válida.
+        ano_maximo: Limite superior da janela temporal válida.
+        bases_orfas: Conjunto mutável de ``base_busca`` não cadastradas.
+        strings_orfas: Conjunto mutável de ``string_busca`` não cadastradas.
+        ids_mojibake: Lista mutável de ``id_ref`` com suspeita de mojibake.
+        ids_ano_fora_janela: Lista mutável de ``id_ref(ano)`` fora da janela.
+        contagem_origens: Dicionário acumulado por ``origem_dados``.
+        erros: Lista mutável para registro de erros bloqueantes.
+    """
     id_ref = str(row.get("id_ref", "")).strip()
     if not tem_pattern_id_ref and not re.match(r"^REF[0-9]{3,}$", id_ref):
         erros.append(
@@ -757,7 +887,21 @@ def validar_regras_identificacao_bruta(
     erros: list[str],
     avisos: list[str],
 ) -> dict[str, int]:
-    """Valida chaves estrangeiras, janela temporal e qualidade de ``01_identificacao_bruta.csv``."""
+    """Valida chaves estrangeiras, janela temporal e qualidade de ``01_identificacao_bruta.csv``.
+
+    Args:
+        df_01: ``DataFrame`` de identificação bruta.
+        bases_validas: Conjunto de bases válidas da Família 00.
+        strings_validas: Conjunto de strings válidas da Família 00.
+        pos_enriquecimento: Indica se a validação ocorre após o enriquecimento.
+        ano_minimo: Limite inferior da janela temporal válida.
+        ano_maximo: Limite superior da janela temporal válida.
+        erros: Lista mutável para registro de erros bloqueantes.
+        avisos: Lista mutável para registro de alertas não-bloqueantes.
+
+    Returns:
+        Dicionário com contagem de registros brutos por ``origem_dados``.
+    """
     restricoes_01 = obter_restricoes_recurso("01_identificacao_bruta")
     enum_origens = restricoes_01.get("origem_dados", {}).get("enum") or [
         "Manual",
@@ -818,7 +962,14 @@ def validar_regras_identificacao_bruta(
 
 
 def _doi_fora_padrao_canonico(doi_val: str) -> bool:
-    """Indica se um DOI cru não está normalizado no padrão ``https://doi.org/...``."""
+    """Indica se um DOI cru não está normalizado no padrão ``https://doi.org/...``.
+
+    Args:
+        doi_val: Valor bruto do campo de DOI/URL.
+
+    Returns:
+        ``True`` se for um DOI cru fora da forma canônica; caso contrário, ``False``.
+    """
     if not doi_val or not PADRAO_DOI_CRU.match(doi_val):
         return False
     doi_puro = extrair_doi_puro(doi_val)
@@ -834,7 +985,15 @@ def _auditar_dataframe_derivado(
     ano_maximo: int,
     avisos: list[str],
 ) -> None:
-    """Audita um único DataFrame derivado da Família 01 e registra avisos."""
+    """Audita um único DataFrame derivado da Família 01 e registra avisos.
+
+    Args:
+        df: ``DataFrame`` derivado a ser auditado.
+        nome_arq: Nome do arquivo CSV derivado.
+        ano_minimo: Limite inferior da janela temporal válida.
+        ano_maximo: Limite superior da janela temporal válida.
+        avisos: Lista mutável para registro de alertas não-bloqueantes.
+    """
     ids_html: list[str] = []
     ids_moji: list[str] = []
     ids_doi_nao_canonico: list[str] = []
@@ -892,7 +1051,16 @@ def auditar_qualidade_textual_derivados(
     erros: list[str],
     avisos: list[str],
 ) -> None:
-    """Audita resíduos de HTML/JATS, mojibake, ano e DOI nos derivados da Família 01."""
+    """Audita resíduos de HTML/JATS, mojibake, ano e DOI nos derivados da Família 01.
+
+    Args:
+        dfs: Dicionário de ``DataFrame``s carregados por nome lógico.
+        pos_enriquecimento: Indica se a validação ocorre após o enriquecimento.
+        ano_minimo: Limite inferior da janela temporal válida.
+        ano_maximo: Limite superior da janela temporal válida.
+        erros: Lista mutável para registro de erros bloqueantes.
+        avisos: Lista mutável para registro de alertas não-bloqueantes.
+    """
     del erros, pos_enriquecimento
     for nome, nome_arq in (
         ("enriquecido", "01_identificacao_bruta_enriquecido.csv"),
@@ -913,7 +1081,16 @@ def _validar_consistencia_deduplicacao(
     ids_01_bruta: set[str],
     erros: list[str],
 ) -> tuple[set[str], set[str]]:
-    """Valida integridade entre ``01_identificacao_unica`` e ``01_deduplicacao_log``."""
+    """Valida integridade entre ``01_identificacao_unica`` e ``01_deduplicacao_log``.
+
+    Args:
+        dfs: Dicionário de ``DataFrame``s carregados por nome lógico.
+        ids_01_bruta: Conjunto de ``id_ref`` presentes na identificação bruta.
+        erros: Lista mutável para registro de erros bloqueantes.
+
+    Returns:
+        Tupla ``(ids_base_canonica, ids_duplicados_log)``.
+    """
     ids_duplicados_log: set[str] = set()
     if "dedup_log" in dfs and {"id_ref_duplicado", "id_ref_canonico"}.issubset(
         dfs["dedup_log"].columns
@@ -969,7 +1146,21 @@ def validar_familia_01(
     erros: list[str],
     avisos: list[str],
 ) -> tuple[dict[str, int], set[str], set[str], dict[str, int]]:
-    """Valida a integridade referencial, deduplicação e qualidade textual da Família 01."""
+    """Valida a integridade referencial, deduplicação e qualidade textual da Família 01.
+
+    Args:
+        dfs: Dicionário de ``DataFrame``s carregados por nome lógico.
+        bases_validas: Conjunto de bases válidas da Família 00.
+        strings_validas: Conjunto de strings válidas da Família 00.
+        pos_enriquecimento: Indica se a validação ocorre após o enriquecimento.
+        ano_minimo: Limite inferior da janela temporal válida.
+        ano_maximo: Limite superior da janela temporal válida.
+        erros: Lista mutável para registro de erros bloqueantes.
+        avisos: Lista mutável para registro de alertas não-bloqueantes.
+
+    Returns:
+        Tupla ``(contagem_origens, ids_base_canonica, ids_duplicados_log, metricas_01)``.
+    """
     if ("unica" in dfs) != ("dedup_log" in dfs):
         faltante = (
             "01_deduplicacao_log.csv"
@@ -1050,7 +1241,20 @@ def validar_familia_02(
     erros: list[str],
     avisos: list[str],
 ) -> dict[str, int]:
-    """Valida chaves, partição pós-deduplicação e critérios da Família 02."""
+    """Valida chaves, partição pós-deduplicação e critérios da Família 02.
+
+    Args:
+        df_02: ``DataFrame`` de triagem (`02_triagem_decisao.csv`).
+        ids_base_canonica: Conjunto de ``id_ref`` únicos da Família 01.
+        ids_duplicados_log: Conjunto de ``id_ref`` removidos na deduplicação.
+        codigos_validos: Códigos de critério válidos da Família 00.
+        pos_enriquecimento: Indica se a validação ocorre após o enriquecimento.
+        erros: Lista mutável para registro de erros bloqueantes.
+        avisos: Lista mutável para registro de alertas não-bloqueantes.
+
+    Returns:
+        Dicionário com contagens de ``excluidos`` e ``pendentes`` na triagem.
+    """
     _validar_chave_primaria_id_ref(df_02, "02_triagem_decisao.csv", erros)
 
     ids_02 = set(df_02["id_ref"]) if "id_ref" in df_02.columns else set()
@@ -1115,7 +1319,16 @@ def validar_familia_03(
     df_02: pd.DataFrame,
     erros: list[str],
 ) -> dict[str, int]:
-    """Valida chaves primárias e consistência entre triagem aprovada e elegibilidade."""
+    """Valida chaves primárias e consistência entre triagem aprovada e elegibilidade.
+
+    Args:
+        df_03: ``DataFrame`` da Família 03 (`03_elegibilidade_eixos_tematicos.csv`).
+        df_02: ``DataFrame`` da Família 02 (`02_triagem_decisao.csv`).
+        erros: Lista mutável para registro de erros bloqueantes.
+
+    Returns:
+        Dicionário contendo ``total_03``.
+    """
     _validar_chave_primaria_id_ref(
         df_03, "03_elegibilidade_eixos_tematicos.csv", erros
     )
@@ -1143,7 +1356,16 @@ def validar_familia_04(
     df_03: pd.DataFrame,
     erros: list[str],
 ) -> dict[str, int]:
-    """Valida chaves primárias e integridade referencial do corpus final (Família 04)."""
+    """Valida chaves primárias e integridade referencial do corpus final (Família 04).
+
+    Args:
+        df_04: ``DataFrame`` da Família 04 (`04_corpus_final_extracao.csv`).
+        df_03: ``DataFrame`` da Família 03 (`03_elegibilidade_eixos_tematicos.csv`).
+        erros: Lista mutável para registro de erros bloqueantes.
+
+    Returns:
+        Dicionário contendo ``total_04``.
+    """
     _validar_chave_primaria_id_ref(df_04, "04_corpus_final_extracao.csv", erros)
 
     if "id_ref" in df_04.columns and "id_ref" in df_03.columns:
@@ -1162,7 +1384,13 @@ def validar_regras_elegibilidade_e_corpus(
     df_04: pd.DataFrame | None,
     avisos: list[str],
 ) -> None:
-    """Verifica preenchimento de campos críticos nas famílias 03 e 04."""
+    """Verifica preenchimento de campos críticos nas famílias 03 e 04.
+
+    Args:
+        df_03: ``DataFrame`` opcional da Família 03.
+        df_04: ``DataFrame`` opcional da Família 04.
+        avisos: Lista mutável para registro de alertas não-bloqueantes.
+    """
     if df_03 is not None and not df_03.empty and "id_ref" in df_03.columns:
         for col in (
             "decisao_elegibilidade",
@@ -1200,7 +1428,17 @@ def _resolver_caminho_dataset(
     nome_padrao: str,
     usar_datapackage: bool,
 ) -> Path:
-    """Resolve o caminho de um dataset via ``datapackage.json`` ou diretório informado."""
+    """Resolve o caminho de um dataset via ``datapackage.json`` ou diretório informado.
+
+    Args:
+        recurso: Nome lógico do recurso no ``datapackage.json``.
+        base_dir: Diretório base alternativo para resolução direta.
+        nome_padrao: Nome padrão do arquivo CSV no diretório.
+        usar_datapackage: Indica se deve consultar ``resolver_recurso_datapackage``.
+
+    Returns:
+        Objeto ``Path`` resolvido para o dataset.
+    """
     fallback = base_dir / nome_padrao
     if usar_datapackage:
         return resolver_recurso_datapackage(recurso, fallback)
@@ -1211,7 +1449,15 @@ def _carregar_csv_normalizado(
     caminho: Path,
     colunas_chave: tuple[str, ...],
 ) -> pd.DataFrame:
-    """Lê um CSV em UTF-8, normaliza nomes de colunas e apara chaves textuais."""
+    """Lê um CSV em UTF-8, normaliza nomes de colunas e apara chaves textuais.
+
+    Args:
+        caminho: Caminho do arquivo CSV a ser lido.
+        colunas_chave: Colunas cujos valores devem ter espaços nas extremidades removidos.
+
+    Returns:
+        ``DataFrame`` com strings normalizadas e sem valores nulos ``NaN``.
+    """
     df = pd.read_csv(caminho, sep=",", encoding="utf-8", dtype=str).fillna("")
     df.columns = [limpar_texto_bibliografico(str(c)) for c in df.columns]
     for col in colunas_chave:
@@ -1229,7 +1475,19 @@ def _carregar_grupo_datasets(
     *,
     ausente_e_erro: bool,
 ) -> tuple[dict[str, pd.DataFrame], list[tuple[str, int, int, str]], list[str], list[str]]:
-    """Carrega um grupo de datasets CSV e acumula resumo, erros e avisos."""
+    """Carrega um grupo de datasets CSV e acumula resumo, erros e avisos.
+
+    Args:
+        arquivos: Mapeamento de chave lógica para ``Path`` do CSV.
+        colunas_chave: Colunas de chave a serem aparadas na leitura.
+        rotulo_grupo: Rótulo descritivo do grupo para logs (ex.: ``"obrigatório"``).
+        pos_enriquecimento: Indica se a validação ocorre após o enriquecimento.
+        logger: Logger estruturado da etapa.
+        ausente_e_erro: Se ``True``, trata arquivo inexistente como erro bloqueante.
+
+    Returns:
+        Tupla ``(dfs_carregados, resumo_arquivos, erros, avisos)``.
+    """
     dfs: dict[str, pd.DataFrame] = {}
     resumo: list[tuple[str, int, int, str]] = []
     erros: list[str] = []
@@ -1283,7 +1541,18 @@ def _carregar_datasets_escopo(
     pos_enriquecimento: bool,
     logger: Any,
 ) -> tuple[dict[str, pd.DataFrame], list[tuple[str, int, int, str]], list[str], list[str]]:
-    """Carrega datasets obrigatórios e derivados da Família 01 para o escopo ativo."""
+    """Carrega datasets obrigatórios e derivados da Família 01 para o escopo ativo.
+
+    Args:
+        arquivos_obrigatorios: Caminhos de CSV obrigatórios no escopo.
+        arquivos_derivados_01: Caminhos de CSV derivados da Família 01.
+        escopo: Conjunto de famílias incluídas no escopo.
+        pos_enriquecimento: Indica se a validação ocorre após o enriquecimento.
+        logger: Logger estruturado da etapa.
+
+    Returns:
+        Tupla ``(dfs_carregados, resumo_arquivos, erros, avisos)``.
+    """
     dfs, resumo, erros, avisos = _carregar_grupo_datasets(
         arquivos=arquivos_obrigatorios,
         colunas_chave=COLUNAS_CHAVE_PADRAO,
@@ -1315,7 +1584,16 @@ def _montar_catalogo_arquivos(
     escopo: set[str],
     usar_dp: bool,
 ) -> tuple[dict[str, Path], dict[str, Path]]:
-    """Constrói os dicionários de arquivos obrigatórios e derivados da Família 01."""
+    """Constrói os dicionários de arquivos obrigatórios e derivados da Família 01.
+
+    Args:
+        base_dir: Diretório base dos arquivos CSV.
+        escopo: Conjunto de prefixos de família ativos.
+        usar_dp: Indica se os caminhos devem ser resolvidos via ``datapackage.json``.
+
+    Returns:
+        Tupla ``(arquivos_obrigatorios, arquivos_derivados_01)``.
+    """
     catalogo_obrigatorios: dict[str, tuple[str, Path]] = {
         "config_global": (
             "00",
@@ -1425,7 +1703,21 @@ def _finalizar_resultado(
     qtd_datasets: int,
     logger: Any,
 ) -> ResultadoEtapa:
-    """Registra métricas, alertas, erros e código final em ``ResultadoEtapa``."""
+    """Registra métricas, alertas, erros e código final em ``ResultadoEtapa``.
+
+    Args:
+        resultado: Instância de ``ResultadoEtapa`` a ser preenchida.
+        etapa_nome: Nome legível da etapa de validação.
+        familia: Escopo de família avaliado.
+        erros: Lista de erros bloqueantes identificados.
+        avisos: Lista de alertas não-bloqueantes identificados.
+        metricas_prisma: Métricas acumuladas do fluxo PRISMA.
+        qtd_datasets: Quantidade de datasets carregados com sucesso.
+        logger: Logger estruturado da etapa.
+
+    Returns:
+        Objeto ``ResultadoEtapa`` atualizado com status e mensagem final.
+    """
     for chave_m, valor_m in metricas_prisma.items():
         resultado.registrar_metrica(chave_m, valor_m)
     resultado.registrar_metrica("datasets_auditados", qtd_datasets)
@@ -1473,7 +1765,20 @@ def _validar_familias_carregadas(
     erros: list[str],
     avisos: list[str],
 ) -> tuple[dict[str, int], dict[str, int]]:
-    """Executa validações de constraints e regras de domínio para as famílias ativas."""
+    """Executa validações de constraints e regras de domínio para as famílias ativas.
+
+    Args:
+        dfs: Dicionário de ``DataFrame``s carregados por nome lógico.
+        escopo: Conjunto de famílias incluídas no escopo.
+        pos_enriquecimento: Indica se a validação ocorre após o enriquecimento.
+        ano_minimo: Limite inferior da janela temporal válida.
+        ano_maximo: Limite superior da janela temporal válida.
+        erros: Lista mutável para registro de erros bloqueantes.
+        avisos: Lista mutável para registro de alertas não-bloqueantes.
+
+    Returns:
+        Tupla ``(metricas_prisma, contagem_origens)``.
+    """
     for nome_ds, df_ds in dfs.items():
         nome_recurso = MAPA_DATASET_RECURSO.get(nome_ds)
         if nome_recurso:
@@ -1677,7 +1982,13 @@ def validar_repositorio(
     familia: str = "all",
     pos_enriquecimento: bool = False,
 ) -> None:
-    """Wrapper de compatibilidade legado que encerra o processo conforme ``ResultadoEtapa``."""
+    """Wrapper de compatibilidade legado que encerra o processo conforme ``ResultadoEtapa``.
+
+    Args:
+        diretorio_dados: Diretório relativo a ``DIRETORIO_RAIZ`` ou caminho absoluto.
+        familia: Família alvo cumulativa (``00`` a ``04``) ou ``all``.
+        pos_enriquecimento: Indica se valida artefatos derivados pós-enriquecimento.
+    """
     res = executar(
         config=CONFIG,
         dry_run=False,
