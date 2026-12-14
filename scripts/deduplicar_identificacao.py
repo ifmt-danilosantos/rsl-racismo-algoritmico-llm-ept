@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Deduplica registros da identificação bruta da RSL (fluxograma PRISMA)."""
+"""Deduplica registros da identificação bruta da RSL (fluxograma PRISMA).
+
+Agrupa registros bibliográficos equivalentes (por DOI exato ou similaridade
+bibliográfica validada por título, ano e autores) usando estrutura
+``UnionFind`` em blocos candidatos, elege o registro canônico mais completo
+por *cluster*, herda campos ausentes, grava os artefatos de saída de forma
+atômica e gera o relatório auditável do fluxo PRISMA.
+"""
 
 from __future__ import annotations
 
@@ -68,7 +75,15 @@ CAMPOS_HERDAVEIS: tuple[str, ...] = (
 
 @dataclass(frozen=True)
 class ParametrosDeduplicacao:
-    """Parâmetros governáveis do algoritmo de deduplicação bibliográfica."""
+    """Parâmetros governáveis do algoritmo de deduplicação bibliográfica.
+
+    Attributes:
+        limiar_sim_autor: Similaridade mínima de título quando há autores para validar.
+        limiar_sim_titulo_estrito: Similaridade mínima exigida sem autores validáveis.
+        tolerancia_anos: Diferença máxima tolerada entre anos de publicação.
+        tamanho_prefixo: Quantidade de caracteres usados na chave de prefixo.
+        tamanho_minimo_prefixo: Tamanho mínimo da chave para gerar bloco por prefixo.
+    """
 
     limiar_sim_autor: float = 0.90
     limiar_sim_titulo_estrito: float = 0.96
@@ -137,7 +152,14 @@ class UnionFind:
 
 
 def _resolver_caminho_opcional(valor: str | Path) -> Path:
-    """Converte string ou Path em caminho absoluto ancorado em ``DIRETORIO_RAIZ``."""
+    """Converte string ou Path em caminho absoluto ancorado em ``DIRETORIO_RAIZ``.
+
+    Args:
+        valor: Caminho relativo ou absoluto a ser resolvido.
+
+    Returns:
+        Objeto ``Path`` absoluto correspondente.
+    """
     p = Path(valor)
     return p if p.is_absolute() else DIRETORIO_RAIZ / p
 
@@ -178,12 +200,27 @@ def resolver_caminhos_execucao(
 
 
 def _limpar_str(val: str | None) -> str:
-    """Aplica limpeza bibliográfica padrão a um valor textual."""
+    """Aplica limpeza bibliográfica padrão a um valor textual.
+
+    Args:
+        val: Texto bruto ou ``None``.
+
+    Returns:
+        Texto higienizado.
+    """
     return limpar_texto_bibliografico(val or "")
 
 
 def _chave_prefixo_titulo(titulo: str, tamanho_prefixo: int = 18) -> str:
-    """Gera chave de blocagem delegando à camada ``base``."""
+    """Gera chave de blocagem delegando à camada ``base``.
+
+    Args:
+        titulo: Título bibliográfico de origem.
+        tamanho_prefixo: Tamanho máximo da chave de prefixo.
+
+    Returns:
+        Chave normalizada para blocagem por prefixo.
+    """
     return chave_prefixo_titulo(titulo, tamanho=tamanho_prefixo)
 
 
@@ -294,7 +331,16 @@ def _gerar_candidatos_pares(
     params: ParametrosDeduplicacao,
     logger: logging.Logger,
 ) -> set[tuple[int, int]]:
-    """Constrói pares candidatos a partir de blocos por DOI e prefixo de título."""
+    """Constrói pares candidatos a partir de blocos por DOI e prefixo de título.
+
+    Args:
+        registros: Lista de registros normalizados como dicionários.
+        params: Parâmetros de tamanho de prefixo para blocagem.
+        logger: Logger para registrar estatísticas da blocagem.
+
+    Returns:
+        Conjunto de pares ordenados de índices ``(idx_a, idx_b)`` candidatos.
+    """
     indice_doi: dict[str, list[int]] = defaultdict(list)
     indice_prefixo: dict[str, list[int]] = defaultdict(list)
 
@@ -362,7 +408,15 @@ def agrupar_duplicatas(
 def _ordenar_membros_cluster(
     registros: list[dict[str, str]], indices: list[int]
 ) -> list[int]:
-    """Ordena membros do cluster para colocar o registro canônico em primeiro."""
+    """Ordena membros do cluster para colocar o registro canônico em primeiro.
+
+    Args:
+        registros: Lista completa de registros.
+        indices: Índices pertencentes ao mesmo *cluster*.
+
+    Returns:
+        Índices ordenados por completude decrescente e ordem de chegada.
+    """
     return sorted(
         indices,
         key=lambda idx: (pontuar_completude(registros[idx])[0], -idx),
@@ -373,7 +427,12 @@ def _ordenar_membros_cluster(
 def _herdar_campos_faltantes(
     canon: dict[str, str], dup: dict[str, str]
 ) -> None:
-    """Preenche campos ausentes do registro canônico com valores do duplicado."""
+    """Preenche campos ausentes do registro canônico com valores do duplicado.
+
+    Args:
+        canon: Dicionário mutável do registro canônico.
+        dup: Dicionário do registro duplicado doador.
+    """
     for campo in CAMPOS_HERDAVEIS:
         val_canon = _limpar_str(canon.get(campo, ""))
         val_dup = _limpar_str(dup.get(campo, ""))
@@ -390,7 +449,18 @@ def _montar_entrada_log(
     idx_dup: int,
     pares_detectados: dict[tuple[int, int], tuple[str, float]],
 ) -> dict[str, str]:
-    """Constrói o registro de auditoria para uma duplicata consolidada."""
+    """Constrói o registro de auditoria para uma duplicata consolidada.
+
+    Args:
+        canon: Registro canônico escolhido para o *cluster*.
+        dup: Registro duplicado consolidado no canônico.
+        idx_canon: Índice original do registro canônico.
+        idx_dup: Índice original do registro duplicado.
+        pares_detectados: Mapeamento de pares validados para regra e similaridade.
+
+    Returns:
+        Dicionário formatado conforme ``COLUNAS_LOG_DEDUP``.
+    """
     par_key = (min(idx_canon, idx_dup), max(idx_canon, idx_dup))
     regra_usada, sim_usada = pares_detectados.get(
         par_key, ("TRANSITIVO_CLUSTER", 1.0)
@@ -473,7 +543,16 @@ def consolidar_clusters(
 def _alinhar_colunas_datapackage(
     df: pd.DataFrame, nome_recurso: str, colunas_fallback: list[str]
 ) -> pd.DataFrame:
-    """Alinha a ordem de colunas do DataFrame ao esquema do ``datapackage.json``."""
+    """Alinha a ordem de colunas do DataFrame ao esquema do ``datapackage.json``.
+
+    Args:
+        df: ``DataFrame`` a ser reordenado.
+        nome_recurso: Nome do recurso no ``datapackage.json``.
+        colunas_fallback: Colunas usadas caso o esquema não esteja disponível.
+
+    Returns:
+        ``DataFrame`` com colunas alinhadas e eventuais colunas extras ao final.
+    """
     esquema = obter_esquema_datapackage(nome_recurso)
     colunas_alvo = esquema if esquema else colunas_fallback
     for col in colunas_alvo:
