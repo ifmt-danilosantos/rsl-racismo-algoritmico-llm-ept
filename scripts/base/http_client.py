@@ -33,7 +33,15 @@ STATUS_TRANSITORIOS: frozenset[int] = frozenset({429, 500, 502, 503, 504})
 
 
 def _interpretar_retry_after(valor_cabecalho: str | None) -> float | None:
-    """Converte o cabeçalho ``Retry-After`` (segundos ou data HTTP) em segundos."""
+    """Converte o cabeçalho ``Retry-After`` (segundos ou data HTTP) em segundos.
+
+    Args:
+        valor_cabecalho: Valor bruto do cabeçalho ``Retry-After``, ou ``None``.
+
+    Returns:
+        Atraso não-negativo em segundos quando interpretável como número ou
+        data HTTP válida; caso contrário, ``None``.
+    """
     if not valor_cabecalho:
         return None
     texto = valor_cabecalho.strip()
@@ -70,6 +78,18 @@ class ClienteHTTPResiliente:
         email_contato: str | None = None,
         config: ConfigGlobal | None = None,
     ) -> None:
+        """Inicializa a sessão HTTP, o cabeçalho de identificação e as políticas.
+
+        Args:
+            timeout_padrao: Tempo limite padrão por requisição em segundos.
+            max_tentativas: Número máximo de tentativas por requisição.
+            backoff_base: Base em segundos para o cálculo de *backoff*
+                exponencial entre retentativas.
+            email_contato: Endereço de e-mail para identificação no
+                ``User-Agent``; se omitido, lê ``EMAIL_CONTATO`` do ambiente.
+            config: Instância de ``ConfigGlobal`` usada para obter parâmetros
+                configuráveis; se ``None``, utiliza ``CONFIG``.
+        """
         cfg = config if config is not None else CONFIG
 
         self.timeout_padrao: int = (
@@ -134,13 +154,22 @@ class ClienteHTTPResiliente:
 
     @classmethod
     def obter_instancia(cls) -> ClienteHTTPResiliente:
-        """Retorna a instância singleton compartilhada entre módulos."""
+        """Retorna a instância singleton compartilhada entre módulos.
+
+        Returns:
+            Instância única de ``ClienteHTTPResiliente``.
+        """
         with cls._instancia_lock:
             if cls._instancia is None:
                 cls._instancia = cls()
             return cls._instancia
 
     def __enter__(self) -> ClienteHTTPResiliente:
+        """Retorna a própria instância ao entrar no bloco ``with``.
+
+        Returns:
+            A própria instância de ``ClienteHTTPResiliente``.
+        """
         return self
 
     def __exit__(
@@ -149,14 +178,36 @@ class ClienteHTTPResiliente:
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> None:
+        """Fecha a sessão HTTP ao sair do bloco ``with``.
+
+        Args:
+            exc_type: Tipo da exceção ocorrida no bloco, se houver.
+            exc_val: Instância da exceção ocorrida no bloco, se houver.
+            exc_tb: *Traceback* associado à exceção, se houver.
+        """
         self.fechar()
 
     def _extrair_host(self, url: str) -> str:
-        """Extrai o hostname em minúsculas de uma URL."""
+        """Extrai o hostname em minúsculas de uma URL.
+
+        Args:
+            url: URL completa ou relativa.
+
+        Returns:
+            Nome do host em minúsculas, ou string vazia se ausente.
+        """
         return urlparse(url).netloc.lower()
 
     def _obter_intervalo_base(self, host: str) -> float:
-        """Retorna o piso mínimo de intervalo configurado para o host."""
+        """Retorna o piso mínimo de intervalo configurado para o host.
+
+        Args:
+            host: Nome do host em minúsculas.
+
+        Returns:
+            Intervalo base em segundos para o domínio ou subdomínio
+            correspondente, ou ``self._intervalo_padrao``.
+        """
         if host in self._intervalos_base_host:
             return self._intervalos_base_host[host]
         for dominio_base, intervalo in self._intervalos_base_host.items():
@@ -165,7 +216,15 @@ class ClienteHTTPResiliente:
         return self._intervalo_padrao
 
     def _obter_intervalo_host(self, host: str) -> float:
-        """Obtém o intervalo mínimo configurado ou adaptado para o host."""
+        """Obtém o intervalo mínimo configurado ou adaptado para o host.
+
+        Args:
+            host: Nome do host em minúsculas.
+
+        Returns:
+            Intervalo vigente em segundos para o host ou domínio base
+            correspondente, ou ``self._intervalo_padrao``.
+        """
         if host in self._intervalos_host:
             return self._intervalos_host[host]
         for dominio_base, intervalo in self._intervalos_host.items():
@@ -174,7 +233,11 @@ class ClienteHTTPResiliente:
         return self._intervalo_padrao
 
     def _aguardar_janela_host(self, host: str) -> None:
-        """Reserva um slot temporal por host e aguarda fora do lock global."""
+        """Reserva um slot temporal por host e aguarda fora do lock global.
+
+        Args:
+            host: Nome do host em minúsculas cujo intervalo será respeitado.
+        """
         with self._rate_lock:
             intervalo = self._obter_intervalo_host(host)
             agora = time.monotonic()
@@ -187,14 +250,23 @@ class ClienteHTTPResiliente:
             time.sleep(espera)
 
     def _penalizar_host(self, host: str, fator: float = 1.5) -> None:
-        """Aumenta adaptativamente o intervalo mínimo do host após HTTP 429/503."""
+        """Aumenta adaptativamente o intervalo mínimo do host após HTTP 429/503.
+
+        Args:
+            host: Nome do host em minúsculas a ser penalizado.
+            fator: Multiplicador aplicado ao intervalo atual (limitado a 15.0s).
+        """
         with self._rate_lock:
             atual = self._obter_intervalo_host(host)
             novo = min(15.0, max(atual * fator, atual + 0.25))
             self._intervalos_host[host] = round(novo, 3)
 
     def _recuperar_host_gradualmente(self, host: str) -> None:
-        """Reduz suavemente a penalidade do host até o seu piso configurado."""
+        """Reduz suavemente a penalidade do host até o seu piso configurado.
+
+        Args:
+            host: Nome do host em minúsculas que obteve resposta bem-sucedida.
+        """
         with self._rate_lock:
             if host not in self._intervalos_host:
                 return
@@ -217,7 +289,31 @@ class ClienteHTTPResiliente:
         allow_redirects: bool = True,
         respeitar_rate_limit: bool = True,
     ) -> requests.Response:
-        """Executa requisição HTTP com controle de vazão e retentativas automáticas."""
+        """Executa requisição HTTP com controle de vazão e retentativas automáticas.
+
+        Args:
+            metodo: Método HTTP (ex.: ``"GET"``, ``"HEAD"``, ``"POST"``).
+            url: Endereço URL completo da requisição.
+            params: Parâmetros de *query string* opcionais.
+            headers: Cabeçalhos HTTP adicionais para esta requisição.
+            json_body: Carga útil serializável em JSON para o corpo da
+                requisição.
+            timeout: *Timeout* em segundos para a chamada; se ``None``, usa
+                ``self.timeout_padrao``.
+            allow_redirects: Se ``True``, permite seguir redirecionamentos
+                HTTP.
+            respeitar_rate_limit: Se ``True``, aplica o controle de intervalo
+                por host antes de cada tentativa.
+
+        Returns:
+            Instância de ``requests.Response`` retornada pela sessão HTTP.
+
+        Raises:
+            requests.exceptions.RequestException: Propaga falhas de rede ou
+                *timeout* após esgotar ``self.max_tentativas``.
+            RuntimeError: Caso o loop de tentativas termine sem resposta nem
+                exceção registrada.
+        """
         host = self._extrair_host(url)
         timeout_efetivo = (
             timeout if timeout is not None else self.timeout_padrao
@@ -286,11 +382,27 @@ class ClienteHTTPResiliente:
         raise RuntimeError(f"Falha inesperada ao requisitar {url}")
 
     def get(self, url: str, **kwargs: Any) -> requests.Response:
-        """Atalho para requisição ``GET`` resiliente."""
+        """Atalho para requisição ``GET`` resiliente.
+
+        Args:
+            url: Endereço URL da requisição ``GET``.
+            **kwargs: Argumentos nomeados repassados a ``requisitar``.
+
+        Returns:
+            Instância de ``requests.Response``.
+        """
         return self.requisitar("GET", url, **kwargs)
 
     def head(self, url: str, **kwargs: Any) -> requests.Response:
-        """Atalho para requisição ``HEAD`` resiliente."""
+        """Atalho para requisição ``HEAD`` resiliente.
+
+        Args:
+            url: Endereço URL da requisição ``HEAD``.
+            **kwargs: Argumentos nomeados repassados a ``requisitar``.
+
+        Returns:
+            Instância de ``requests.Response``.
+        """
         return self.requisitar("HEAD", url, **kwargs)
 
     def get_json(
@@ -301,7 +413,18 @@ class ClienteHTTPResiliente:
         headers: dict[str, str] | None = None,
         timeout: int | float | None = None,
     ) -> dict[str, Any] | None:
-        """Executa ``GET`` e retorna o payload JSON decodificado (ou ``None`` se falhar)."""
+        """Executa ``GET`` e retorna o payload JSON decodificado (ou ``None`` se falhar).
+
+        Args:
+            url: Endereço URL do recurso JSON.
+            params: Parâmetros de *query string* opcionais.
+            headers: Cabeçalhos HTTP adicionais opcionais.
+            timeout: *Timeout* em segundos para a requisição.
+
+        Returns:
+            Dicionário decodificado do JSON quando a resposta é ``ok`` e
+            representa um objeto JSON; caso contrário, ``None``.
+        """
         resposta = self.get(
             url,
             params=params,
@@ -317,7 +440,12 @@ class ClienteHTTPResiliente:
             return None
 
     def obter_taxas_atuais(self) -> dict[str, float]:
-        """Retorna cópia dos intervalos mínimos vigentes por domínio (em segundos)."""
+        """Retorna cópia dos intervalos mínimos vigentes por domínio (em segundos).
+
+        Returns:
+            Novo dicionário mapeando cada host para seu intervalo atual em
+            segundos.
+        """
         with self._rate_lock:
             return dict(self._intervalos_host)
 
