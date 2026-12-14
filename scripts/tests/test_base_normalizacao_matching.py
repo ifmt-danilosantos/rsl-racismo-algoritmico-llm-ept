@@ -51,6 +51,7 @@ class TestNormalizacaoCampos(unittest.TestCase):
     """Testes unitários para ``base.normalizacao_campos``."""
 
     def test_reparar_mojibake_converte_utf8_duplo_e_preserva_texto_limpo(self) -> None:
+        """Verifica reparo de *mojibake* e preservação de strings UTF-8 válidas."""
         corrompido = "EducaÃ§Ã£o Profissional e TecnolÃ³gica: anÃ¡lise social"
         esperado = "Educação Profissional e Tecnológica: análise social"
         self.assertEqual(reparar_mojibake(corrompido), esperado)
@@ -61,6 +62,7 @@ class TestNormalizacaoCampos(unittest.TestCase):
         self.assertEqual(reparar_mojibake(""), "")
 
     def test_limpar_texto_bibliografico_remove_html_entidades_e_sentinelas(self) -> None:
+        """Verifica remoção de tags/entidades HTML, espaços extras e sentinelas."""
         bruto = "<p>Análise de <i>Large Language Models</i> &amp; Viés\n\tRacial</p>"
         self.assertEqual(
             limpar_texto_bibliografico(bruto),
@@ -74,6 +76,7 @@ class TestNormalizacaoCampos(unittest.TestCase):
         self.assertEqual(limpar_texto_bibliografico(None), "")  # type: ignore[arg-type]
 
     def test_extrair_doi_puro_e_normalizar_doi_ou_url(self) -> None:
+        """Verifica extração de DOI puro e canonicalização de DOI ou URL."""
         self.assertEqual(
             extrair_doi_puro("https://doi.org/10.1590/0102-311X00123423."),
             "10.1590/0102-311x00123423",
@@ -100,6 +103,7 @@ class TestNormalizacaoCampos(unittest.TestCase):
         self.assertEqual(normalizar_doi_ou_url("N/A"), "")
 
     def test_normalizar_ano_aceita_seculos_20_21_e_sentinela_xxxx(self) -> None:
+        """Verifica normalização de anos válidos, ``XXXX`` e rejeição de inválidos."""
         self.assertEqual(normalizar_ano("2024"), "2024")
         self.assertEqual(normalizar_ano("Publicado em 1998."), "1998")
         self.assertEqual(normalizar_ano("xxxx"), "XXXX")
@@ -114,6 +118,7 @@ class TestMatchingBibliografico(unittest.TestCase):
     """Testes unitários para ``base.matching_bibliografico``."""
 
     def test_remover_acentos_e_normalizar_texto_comparacao(self) -> None:
+        """Verifica remoção de acentos e normalização para comparação textual."""
         self.assertEqual(
             remover_acentos("Ação Afirmativa, Étnico-Racial & Educação"),
             "Acao Afirmativa, Etnico-Racial & Educacao",
@@ -125,6 +130,7 @@ class TestMatchingBibliografico(unittest.TestCase):
         self.assertEqual(normalizar_texto_comparacao(None), "")
 
     def test_chave_prefixo_titulo_ignora_artigos_iniciais(self) -> None:
+        """Verifica que prefixos de título ignoram artigos iniciais em EN e PT."""
         c1 = chave_prefixo_titulo("The Algorithmic Bias in Education", tamanho=20)
         c2 = chave_prefixo_titulo("Algorithmic Bias in Education", tamanho=20)
         self.assertEqual(c1, c2)
@@ -135,6 +141,7 @@ class TestMatchingBibliografico(unittest.TestCase):
         self.assertEqual(c_pt1, c_pt2)
 
     def test_extrair_marcadores_seriados_distingue_partes_e_volumes(self) -> None:
+        """Verifica extração e distinção de marcadores seriados em títulos."""
         m_parte_1 = extrair_marcadores_seriados("Algoritmos e Justiça Social - Parte I")
         m_parte_2 = extrair_marcadores_seriados("Algoritmos e Justiça Social - Parte II")
         self.assertEqual(m_parte_1, {"parte i"})
@@ -146,6 +153,7 @@ class TestMatchingBibliografico(unittest.TestCase):
         self.assertIn("2023", m_vol)
 
     def test_extrair_sobrenomes_suporta_formatos_invertidos_e_diretos(self) -> None:
+        """Verifica extração de sobrenomes válidos em múltiplos formatos de autor."""
         autores_inv = "SILVA, João Pedro; Almeida, Maria Clara"
         self.assertEqual(extrair_sobrenomes(autores_inv), {"silva", "almeida"})
 
@@ -157,6 +165,7 @@ class TestMatchingBibliografico(unittest.TestCase):
         self.assertEqual(extrair_sobrenomes(""), set())
 
     def test_calcular_similaridade_titulos(self) -> None:
+        """Verifica similaridade entre títulos idênticos, distintos e abaixo do mínimo."""
         t1 = "Algorithmic Racism in Large Language Models"
         t2 = "Algorithmic Racism in Large Language Models!"
         self.assertEqual(calcular_similaridade_titulos(t1, t2), 1.0)
@@ -171,6 +180,7 @@ class TestMatchingBibliografico(unittest.TestCase):
         )
 
     def test_normalizar_url_canonica(self) -> None:
+        """Verifica canonicalização de URLs com caminho e rejeição de raiz/DOI."""
         self.assertEqual(
             normalizar_url_canonica("HTTP://www.Scielo.br/j/es/a/12345/"),
             "scielo.br/j/es/a/12345",
@@ -180,6 +190,7 @@ class TestMatchingBibliografico(unittest.TestCase):
         self.assertEqual(normalizar_url_canonica("10.1590/1234"), "")
 
     def test_detectar_idioma_predominante_e_extrair_radicais(self) -> None:
+        """Verifica detecção de idioma predominante e extração de radicais lexicais."""
         self.assertEqual(
             detectar_idioma_predominante(
                 "A systematic analysis of algorithmic bias in the education system"
