@@ -2,17 +2,30 @@
 
 Centraliza constantes de caminhos e esquemas de colunas, utilitários de E/S
 atômica e resolução de contratos Frictionless Data (``datapackage.json``),
-normalização textual/bibliográfica, matching de títulos e autoria e cache
-negativo persistente para os pipelines das famílias ``00`` a ``04``.
+normalização textual/bibliográfica, matching de títulos e autoria, cache
+negativo persistente, manifesto de execução, cliente HTTP resiliente,
+protocolo de etapas e logging unificado para os pipelines das famílias ``00``
+a ``04``.
 
 Submódulos expostos:
-    - ``constantes``: Caminhos canônicos do repositório e tuplas de esquemas.
-    - ``io_datapackage``: Resolução de recursos/esquemas FAIR e escrita atômica.
-    - ``normalizacao_campos``: Higienização de texto, anos, DOIs e URLs.
-    - ``matching_bibliografico``: Normalização lexical, extração de sobrenomes
-      e cálculo de similaridade entre títulos.
     - ``cache_negativo``: Persistência de consultas sem resultado e geração de
       assinaturas determinísticas de registros.
+    - ``config_global``: Carregamento e acesso tipado a ``00_config_global.csv``.
+    - ``constantes``: Caminhos canônicos do repositório, esquemas, limiares,
+      *stopwords* e sentinelas.
+    - ``io_datapackage``: Resolução de recursos/esquemas FAIR, restrições de
+      enumeração e escrita atômica.
+    - ``matching_bibliografico``: Normalização lexical, extração de sobrenomes,
+      marcadores seriados e validação de correspondência bibliográfica.
+    - ``normalizacao_campos``: Higienização de texto, anos, DOIs, URLs,
+      *mojibake* e *abstracts* da OpenAlex.
+    - ``manifesto_execucao``: Rastreabilidade de execução, hashes SHA-256 e
+      inventário de artefatos.
+    - ``http_client``: Cliente HTTP resiliente com retentativas e controle de
+      taxa.
+    - ``etapa_protocolo``: Contrato ``EtapaPipeline``, códigos de retorno,
+      execução segura e CLI padronizada.
+    - ``logger``: Configuração e obtenção de loggers estruturados da pipeline.
 """
 
 from __future__ import annotations
