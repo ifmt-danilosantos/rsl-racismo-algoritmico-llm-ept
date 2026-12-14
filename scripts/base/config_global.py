@@ -34,6 +34,13 @@ class ConfigGlobal:
         *,
         respeitar_env: bool = True,
     ) -> None:
+        """Inicializa o leitor de configuração global.
+
+        Args:
+            caminho_csv: Caminho para o arquivo ``00_config_global.csv``.
+            respeitar_env: Se ``True``, prioriza variáveis de ambiente não
+                vazias com o mesmo nome da chave antes de consultar o CSV.
+        """
         self._caminho_csv: Path = caminho_csv
         self._respeitar_env: bool = respeitar_env
         self._cache: dict[str, str] | None = None
@@ -42,7 +49,14 @@ class ConfigGlobal:
 
     @classmethod
     def obter_instancia(cls, caminho_csv: Path) -> ConfigGlobal:
-        """Retorna a instância compartilhada vinculada ao caminho informado."""
+        """Retorna a instância compartilhada vinculada ao caminho informado.
+
+        Args:
+            caminho_csv: Caminho do arquivo CSV de configuração alvo.
+
+        Returns:
+            Instância de ``ConfigGlobal`` associada a ``caminho_csv``.
+        """
         with cls._lock:
             if (
                 cls._instancia is None
@@ -58,7 +72,16 @@ class ConfigGlobal:
         *,
         respeitar_env: bool = False,
     ) -> ConfigGlobal:
-        """Cria uma instância isolada em memória a partir de um dicionário (útil em testes)."""
+        """Cria uma instância isolada em memória a partir de um dicionário.
+
+        Args:
+            dados: Mapeamento de chaves de configuração para seus valores.
+            respeitar_env: Se ``True``, permite sobrescrita via variáveis de
+                ambiente.
+
+        Returns:
+            Instância de ``ConfigGlobal`` configurada em modo somente memória.
+        """
         inst = cls(Path(":memory:"), respeitar_env=respeitar_env)
         inst._somente_memoria = True
         inst._cache = {
@@ -69,7 +92,11 @@ class ConfigGlobal:
         return inst
 
     def _garantir_cache(self) -> dict[str, str]:
-        """Carrega o CSV para o cache caso esteja vazio ou desatualizado."""
+        """Carrega o CSV para o cache caso esteja vazio ou desatualizado.
+
+        Returns:
+            Dicionário interno de pares ``cfg_key`` e ``cfg_value`` em cache.
+        """
         with self._lock:
             if self._somente_memoria:
                 if self._cache is None:
@@ -116,7 +143,17 @@ class ConfigGlobal:
                 self._mtime_carregado = None
 
     def get_str(self, chave: str, padrao: str = "") -> str:
-        """Obtém uma configuração textual ou retorna ``padrao`` se ausente."""
+        """Obtém uma configuração textual ou retorna ``padrao`` se ausente.
+
+        Args:
+            chave: Nome da chave de configuração (``cfg_key`` ou variável de
+                ambiente).
+            padrao: Valor de fallback retornado quando a chave não existe ou
+                está vazia.
+
+        Returns:
+            Valor textual normalizado ou ``padrao``.
+        """
         if self._respeitar_env:
             env_val = os.getenv(chave)
             if env_val is not None and env_val.strip() != "":
@@ -127,7 +164,15 @@ class ConfigGlobal:
         return valor if valor not in (None, "") else padrao
 
     def get_int(self, chave: str, padrao: int) -> int:
-        """Obtém uma configuração inteira com conversão segura."""
+        """Obtém uma configuração inteira com conversão segura.
+
+        Args:
+            chave: Nome da chave de configuração.
+            padrao: Valor inteiro de fallback quando ausente ou inválido.
+
+        Returns:
+            Valor convertido para ``int`` ou ``padrao``.
+        """
         bruto = self.get_str(chave, "")
         if not bruto:
             return padrao
@@ -137,7 +182,15 @@ class ConfigGlobal:
             return padrao
 
     def get_float(self, chave: str, padrao: float) -> float:
-        """Obtém uma configuração decimal (``float``) com conversão segura."""
+        """Obtém uma configuração decimal (``float``) com conversão segura.
+
+        Args:
+            chave: Nome da chave de configuração.
+            padrao: Valor decimal de fallback quando ausente ou inválido.
+
+        Returns:
+            Valor convertido para ``float`` ou ``padrao``.
+        """
         bruto = self.get_str(chave, "")
         if not bruto:
             return padrao
@@ -147,7 +200,19 @@ class ConfigGlobal:
             return padrao
 
     def get_bool(self, chave: str, padrao: bool) -> bool:
-        """Obtém uma configuração booleana (aceita ``Sim``/``Não``, ``True``/``False``, ``1``/``0``)."""
+        """Obtém uma configuração booleana com fallback seguro.
+
+        Aceita representações como ``Sim``/``Não``, ``True``/``False``,
+        ``Yes``/``No`` e ``1``/``0`` (sem distinção de maiúsculas/minúsculas).
+
+        Args:
+            chave: Nome da chave de configuração.
+            padrao: Valor booleano de fallback quando ausente ou não
+                reconhecido.
+
+        Returns:
+            Valor booleano interpretado ou ``padrao``.
+        """
         bruto = self.get_str(chave, "").lower()
         if not bruto:
             return padrao
@@ -163,7 +228,17 @@ class ConfigGlobal:
         padrao: tuple[str, ...],
         separador: str = "|",
     ) -> tuple[str, ...]:
-        """Obtém uma sequência imutável de strings separadas por ``separador``."""
+        """Obtém uma sequência imutável de strings separadas por ``separador``.
+
+        Args:
+            chave: Nome da chave de configuração.
+            padrao: Tupla de fallback quando a chave não existe ou não produz
+                itens não vazios.
+            separador: Delimitador textual usado para dividir o valor bruto.
+
+        Returns:
+            Tupla de strings aparadas ou ``padrao``.
+        """
         bruto = self.get_str(chave, "")
         if not bruto:
             return padrao
@@ -171,14 +246,25 @@ class ConfigGlobal:
             item.strip() for item in bruto.split(separador) if item.strip()
         )
         return itens if itens else padrao
-        
+
     def get_list(
         self,
         chave: str,
         padrao: tuple[str, ...],
         separador: str = "|",
     ) -> tuple[str, ...]:
-        """Obtém uma sequência mutável de strings separadas por ``separador``."""
+        """Obtém uma sequência mutável de strings separadas por ``separador``.
+
+        Args:
+            chave: Nome da chave de configuração.
+            padrao: Valor de fallback retornado quando a chave não existe ou
+                não produz itens não vazios.
+            separador: Delimitador textual usado para dividir o valor bruto.
+
+        Returns:
+            Lista de strings aparadas quando o valor é não vazio, ou
+            ``padrao`` caso contrário.
+        """
         bruto = self.get_str(chave, "")
         if not bruto:
             return padrao
@@ -188,9 +274,21 @@ class ConfigGlobal:
         return itens if itens else padrao
 
     def get(self, chave: str, padrao: str = "") -> str:
-        """Alias de ``get_str`` para compatibilidade com dicionários."""
+        """Alias de ``get_str`` para compatibilidade com dicionários.
+
+        Args:
+            chave: Nome da chave de configuração.
+            padrao: Valor textual de fallback quando ausente ou vazio.
+
+        Returns:
+            Valor textual obtido por ``get_str``.
+        """
         return self.get_str(chave, padrao)
 
     def todas(self) -> dict[str, str]:
-        """Retorna uma cópia rasa do dicionário de configurações em cache."""
+        """Retorna uma cópia rasa do dicionário de configurações em cache.
+
+        Returns:
+            Novo dicionário contendo as entradas atualmente em cache.
+        """
         return dict(self._garantir_cache())
