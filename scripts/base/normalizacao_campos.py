@@ -13,12 +13,13 @@ import html
 import re
 from typing import Any
 
-PADRAO_MOJIBAKE: re.Pattern[str] = re.compile(r"(?:Ã[§£¡©ª­³´º¼]|â€[œ”™–—])")
+PADRAO_MOJIBAKE: re.Pattern[str] = re.compile(r"(?:Ã[§£¡©ª\xad³´º¼]|â€[œ”™–—])")
 PADRAO_DOI_CRU: re.Pattern[str] = re.compile(
-    r"(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)",
-    flags=re.IGNORECASE,
+    r"(10\\.\\d{4,9}/[-._;()/:A-Za-z0-9]+)", flags=re.IGNORECASE
 )
-PADRAO_CONTROLE_ASCII: re.Pattern[str] = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+PADRAO_CONTROLE_ASCII: re.Pattern[str] = re.compile(
+    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]"
+)
 SENTINELAS_NULAS: frozenset[str] = frozenset(
     {"N/A", "NAN", "NONE", "NULL", "UNDEFINED", "<NA>", "NAT"}
 )
@@ -26,73 +27,87 @@ SENTINELAS_NULAS: frozenset[str] = frozenset(
 
 def reparar_mojibake(texto: str) -> str:
     """Reverte dupla codificação UTF-8 interpretada como Latin-1/CP1252."""
-    if not texto or not any(ch in texto for ch in ("Ã", "Â", "â")):
+    if not texto or not PADRAO_MOJIBAKE.search(texto):
         return texto
-    for codificacao in ("cp1252", "latin-1"):
+    try:
+        reparado = texto.encode("latin-1").decode("utf-8")
+        return reparado if reparado else texto
+    except (UnicodeEncodeError, UnicodeDecodeError):
         try:
-            reparado = texto.encode(codificacao).decode("utf-8")
-            if reparado != texto:
-                return reparado
+            reparado = texto.encode("cp1252").decode("utf-8")
+            return reparado if reparado else texto
         except (UnicodeEncodeError, UnicodeDecodeError):
-            continue
-    return texto
+            return texto
 
 
 def limpar_texto_bibliografico(texto: Any) -> str:
-    """Sanitiza metadados textuais removendo HTML/JATS, *mojibake* e ruídos."""
+    """Sanitiza metadados textuais removendo HTML/JATS, mojibake e ruídos."""
     if texto is None:
         return ""
-    # Proteção contra float('nan') / pd.NA sem depender de pandas
-    if isinstance(texto, float) and texto != texto:
-        return ""
-    bruto = str(texto)
-    if not bruto:
+    s = str(texto).strip()
+    if not s or s.upper() in SENTINELAS_NULAS:
         return ""
 
-    limpo = reparar_mojibake(bruto)
-    limpo = html.unescape(limpo)
-    limpo = re.sub(r"<[^>]+>", " ", limpo)
-    limpo = PADRAO_CONTROLE_ASCII.sub("", limpo)
-    limpo = re.sub(r"[\r\n\t]+", " ", limpo)
-    limpo = re.sub(r"\s+", " ", limpo).strip()
-    if limpo.upper() in SENTINELAS_NULAS:
+    s = reparar_mojibake(s)
+    s = html.unescape(s)
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = PADRAO_CONTROLE_ASCII.sub(" ", s)
+    s = re.sub(r"[\\r\\n\\t]+", " ", s)
+    s = re.sub(r"\\s+", " ", s).strip()
+    return s
+
+
+def reconstruir_abstract_openalex(
+    inverted_index: dict[str, list[int]] | None,
+) -> str:
+    """Reconstrói o texto contínuo do resumo a partir do índice invertido OpenAlex."""
+    if not inverted_index or not isinstance(inverted_index, dict):
         return ""
-    return limpo
+    palavras_pos: list[tuple[int, str]] = [
+        (pos, palavra)
+        for palavra, posicoes in inverted_index.items()
+        if isinstance(posicoes, list)
+        for pos in posicoes
+    ]
+    palavras_pos.sort(key=lambda item: item[0])
+    return limpar_texto_bibliografico(" ".join(p[1] for p in palavras_pos))
 
 
 def extrair_doi_puro(valor: Any) -> str:
     """Extrai o identificador DOI canônico em letras minúsculas."""
-    limpo = limpar_texto_bibliografico(valor)
-    if not limpo:
+    if valor is None:
         return ""
-    match = PADRAO_DOI_CRU.search(limpo)
-    if not match:
+    s = str(valor).strip()
+    if not s or s.upper() in SENTINELAS_NULAS:
         return ""
-    doi_puro = match.group(1).rstrip(".,;").lower()
-    while doi_puro.endswith(")") and doi_puro.count(")") > doi_puro.count("("):
-        doi_puro = doi_puro[:-1]
-    return doi_puro
+    m = PADRAO_DOI_CRU.search(s)
+    if not m:
+        return ""
+    doi = m.group(1).rstrip(".,;)]}")
+    return doi.lower()
 
 
 def normalizar_doi_ou_url(valor: Any) -> str:
     """Canonicaliza DOIs para ``https://doi.org/...`` preservando URLs comuns."""
-    limpo = limpar_texto_bibliografico(valor)
-    if not limpo:
+    if valor is None:
         return ""
-    doi_puro = extrair_doi_puro(limpo)
-    if doi_puro:
-        return f"https://doi.org/{doi_puro}"
-    if limpo.lower().startswith(("http://", "https://")):
-        return limpo.rstrip(".,;")
-    return limpo
+    s = str(valor).strip()
+    if not s or s.upper() in SENTINELAS_NULAS:
+        return ""
+    doi = extrair_doi_puro(s)
+    if doi and ("doi.org" in s.lower() or s.lower().startswith("10.") or "doi:" in s.lower()):
+        return f"https://doi.org/{doi}"
+    return s
 
 
 def normalizar_ano(valor: Any) -> str:
     """Padroniza o ano de publicação no formato ``YYYY`` ou ``XXXX``."""
-    limpo = limpar_texto_bibliografico(valor)
-    if not limpo:
-        return ""
-    if limpo.upper() == "XXXX":
+    if valor is None:
         return "XXXX"
-    match = re.search(r"\b(19\d{2}|20\d{2})\b", limpo)
-    return match.group(1) if match else ""
+    s = str(valor).strip()
+    if not s or s.upper() in SENTINELAS_NULAS:
+        return "XXXX"
+    m = re.search(r"\\b(19\\d{2}|20\\d{2})\\b", s)
+    if m:
+        return m.group(1)
+    return "XXXX"

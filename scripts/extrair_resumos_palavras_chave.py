@@ -54,6 +54,8 @@ from base import (
     resolver_recurso_datapackage,
     salvar_csv_atomico,
     salvar_texto_atomico,
+    validar_match_bibliografico,
+    reconstruir_abstract_openalex
 )
 
 ARQUIVO_LOG: Path = PASTA_LOGS / "relatorio_resumos.md"
@@ -191,49 +193,6 @@ def extrair_marcadores_seriados(titulo: str) -> set[str]:
     return marcadores
 
 
-def validar_match_bibliografico(
-    titulo_local: str,
-    titulo_api: str,
-    sim_titulo: float,
-    ano_local: str = "",
-    ano_api: int | str | None = None,
-    autores_local: str = "",
-    autores_api: list[str] | str = "",
-    limiar_base: float = 0.80,
-    limiar_sem_autor: float = 0.92,
-    tolerancia_anos: int = 1,
-) -> bool:
-    """Valida correspondência bibliográfica bloqueando falsos positivos."""
-    if not titulo_api:
-        return False
-    if extrair_marcadores_seriados(titulo_local) != extrair_marcadores_seriados(
-        titulo_api
-    ):
-        return False
-
-    ano_loc_digits = re.sub(r"\D", "", str(ano_local or ""))
-    ano_api_digits = re.sub(r"\D", "", str(ano_api or ""))
-    if len(ano_loc_digits) == 4 and len(ano_api_digits) == 4:
-        if abs(int(ano_loc_digits) - int(ano_api_digits)) > tolerancia_anos:
-            return False
-
-    sobrenomes_loc = extrair_sobrenomes(autores_local)
-    autores_api_fmt = (
-        "; ".join(str(autor) for autor in autores_api if autor)
-        if isinstance(autores_api, list)
-        else str(autores_api or "")
-    )
-    sobrenomes_api = extrair_sobrenomes(autores_api_fmt)
-
-    if sobrenomes_loc and sobrenomes_api:
-        if not sobrenomes_loc.intersection(sobrenomes_api):
-            return False
-        limiar_efetivo = limiar_base
-    else:
-        limiar_efetivo = max(limiar_base, limiar_sem_autor)
-
-    return sim_titulo >= limiar_efetivo
-
 
 def carregar_blacklist(caminho_blacklist: Path | None = None) -> dict[str, str]:
     """Carrega o dicionário de IDs bloqueados para enriquecimento."""
@@ -276,22 +235,6 @@ def carregar_mapa_triagem(arq_triagem: Path) -> dict[str, str]:
             df_tri["status_triagem"].str.strip(),
         )
     )
-
-
-def reconstruir_abstract_openalex(
-    inverted_index: dict[str, list[int]] | None,
-) -> str:
-    """Reconstrói o texto contínuo do resumo a partir do índice invertido OpenAlex."""
-    if not inverted_index or not isinstance(inverted_index, dict):
-        return ""
-    palavras_pos: list[tuple[int, str]] = [
-        (pos, palavra)
-        for palavra, posicoes in inverted_index.items()
-        if isinstance(posicoes, list)
-        for pos in posicoes
-    ]
-    palavras_pos.sort(key=lambda item: item[0])
-    return limpar_texto_bibliografico(" ".join(p[1] for p in palavras_pos))
 
 
 def extrair_keywords_openalex(obra: dict[str, Any]) -> str:

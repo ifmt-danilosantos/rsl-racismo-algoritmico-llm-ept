@@ -32,240 +32,181 @@ def _e_nulo(valor: Any) -> bool:
 
 
 def remover_acentos(texto: Any) -> str:
-    """Remove marcas diacríticas (acentos) de uma string Unicode via NFKD.
-
-    Args:
-        texto: String de entrada possivelmente contendo caracteres acentuados.
-
-    Returns:
-        Cadeia equivalente apenas com caracteres base sem marcas combinantes.
-    """
+    """Remove marcas diacríticas (acentos) de uma string Unicode via NFKD."""
     if _e_nulo(texto):
         return ""
     s = str(texto)
-    if not s:
-        return ""
     nfkd = unicodedata.normalize("NFKD", s)
-    return "".join(c for c in nfkd if not unicodedata.combining(c))
+    return "".join(ch for ch in nfkd if not unicodedata.combining(ch))
 
 
 def normalizar_texto_comparacao(texto: Any) -> str:
-    """Normaliza texto removendo HTML/mojibake, acentos, pontuação e caixa alta.
-
-    Args:
-        texto: Texto bruto a ser higienizado.
-
-    Returns:
-        String em minúsculas contendo apenas letras ASCII, dígitos e espaços.
-    """
+    """Normaliza texto removendo HTML/mojibake, acentos, pontuação e caixa alta."""
     if _e_nulo(texto):
         return ""
-    limpo = limpar_texto_bibliografico(texto)
-    if not limpo:
-        return ""
-    sem_acento = remover_acentos(limpo.lower())
-    return re.sub(r"[^a-z0-9\s]", " ", sem_acento).strip()
+    limpo = limpar_texto_bibliografico(str(texto))
+    sem_acento = remover_acentos(limpo).lower()
+    sem_pont = re.sub(r"[^a-z0-9\\s]", " ", sem_acento)
+    return re.sub(r"\\s+", " ", sem_pont).strip()
 
 
 def chave_prefixo_titulo(titulo: str, tamanho: int = 18) -> str:
-    """Gera chave de blocagem removendo artigos iniciais comuns.
-
-    Evita falhas de agrupamento quando uma base indexa o título com artigo
-    definido/indefinido inicial (ex.: ``"The ..."`` ou ``"A ..."``) e outra
-    base o omite.
-
-    Args:
-        titulo: Título da referência bibliográfica.
-        tamanho: Número máximo de caracteres do prefixo gerado.
-
-    Returns:
-        Prefixo normalizado sem artigos iniciais.
-    """
-    norm = re.sub(r"\s+", " ", normalizar_texto_comparacao(titulo))
+    """Gera chave de blocagem removendo artigos iniciais comuns."""
+    norm = normalizar_texto_comparacao(titulo)
     norm_sem_artigo = re.sub(
-        r"^(?:o|a|os|as|um|uma|the|an|el|la|los|las)\s+", "", norm
+        r"^(?:a|o|as|os|um|uma|uns|umas|the|an|el|la|los|las|un|una)\\s+",
+        "",
+        norm,
     )
     return norm_sem_artigo[:tamanho]
 
 
 def extrair_marcadores_seriados(titulo: str) -> set[str]:
-    """Detecta indicadores de partes, volumes, edições ou anos no título.
-
-    Utilizado como barreira de segurança para impedir que partes distintas
-    de uma mesma série (ex.: 'Parte 1' vs. 'Parte 2') sejam fundidas ou
-    enriquecidas cruzadamente.
-
-    Args:
-        titulo: Título da referência bibliográfica.
-
-    Returns:
-        Conjunto de marcadores seriais normalizados identificados.
-    """
-    t = f" {normalizar_texto_comparacao(titulo)} "
+    """Detecta indicadores de partes, volumes, edições ou anos no título."""
+    norm = normalizar_texto_comparacao(titulo)
+    if not norm:
+        return set()
     marcadores: set[str] = set()
     for padrao in PADROES_MARCADORES_SERIADOS:
-        for m in re.finditer(padrao, t):
-            marcadores.add(m.group(0).strip())
+        for match in re.finditer(padrao, norm):
+            trecho = " ".join(match.group(0).split())
+            if trecho:
+                marcadores.add(trecho)
     return marcadores
 
 
 def extrair_sobrenomes(autores_str: Any) -> set[str]:
-    """Extrai o conjunto de sobrenomes normalizados de uma string de autores.
-
-    Suporta formatos invertidos (``Sobrenome, Nome``) e diretos
-    (``Nome Sobrenome``), separados por ``;`` ou ``and``, ignorando
-    sufixos genealógicos comuns (``Júnior``, ``Neto``, ``Filho``, etc.).
-
-    Args:
-        autores_str: String contendo os autores da obra.
-
-    Returns:
-        Conjunto de sobrenomes normalizados com pelo menos 3 caracteres.
-    """
+    """Extrai o conjunto de sobrenomes normalizados de uma string de autores."""
     if _e_nulo(autores_str):
         return set()
-    s = limpar_texto_bibliografico(autores_str)
-    if not s:
+    bruto = str(autores_str).strip()
+    if not bruto:
         return set()
+
+    partes = re.split(r"\\s*(?:;|\\||\\s+and\\s+|\\s+e\\s+)\\s*", bruto, flags=re.IGNORECASE)
     sobrenomes: set[str] = set()
-    for autor in re.split(r";| and ", s, flags=re.IGNORECASE):
-        autor = autor.strip()
-        if not autor:
+    for parte in partes:
+        trecho = parte.strip()
+        if not trecho:
             continue
-        bloco_sobrenome = (
-            autor.split(",")[0].strip() if "," in autor else autor
-        )
-        partes = [
-            p
-            for p in bloco_sobrenome.split()
-            if normalizar_texto_comparacao(p) not in _SUFIXOS_GENEALOGICOS
-        ]
-        sob = partes[-1] if partes else ""
-        norm = normalizar_texto_comparacao(sob)
-        if len(norm) >= 3:
-            sobrenomes.add(norm)
+        if "," in trecho:
+            cand = trecho.split(",", 1)[0].strip()
+        else:
+            tokens = [t for t in re.split(r"\\s+", trecho) if t]
+            if not tokens:
+                continue
+            cand = tokens[-1]
+            if (
+                normalizar_texto_comparacao(cand) in _SUFIXOS_GENEALOGICOS
+                and len(tokens) >= 2
+            ):
+                cand = tokens[-2]
+        norm_sob = normalizar_texto_comparacao(cand)
+        tokens_sob = [t for t in norm_sob.split() if len(t) >= 2 and t not in _SUFIXOS_GENEALOGICOS]
+        if tokens_sob:
+            sobrenomes.add(tokens_sob[-1])
     return sobrenomes
 
 
-def calcular_similaridade_titulos(
-    t1: str,
-    t2: str,
-    tamanho_minimo: int = 1,
-) -> float:
-    """Calcula a similaridade lexical normalizada entre dois títulos.
-
-    Args:
-        t1: Primeiro título para comparação.
-        t2: Segundo título para comparação.
-        tamanho_minimo: Comprimento mínimo exigido para ambos os títulos
-            normalizados antes de calcular a razão.
-
-    Returns:
-        Razão de similaridade entre ``0.0`` e ``1.0`` via ``SequenceMatcher``.
-    """
-    s1 = re.sub(r"\s+", " ", normalizar_texto_comparacao(t1))
-    s2 = re.sub(r"\s+", " ", normalizar_texto_comparacao(t2))
-    if len(s1) < tamanho_minimo or len(s2) < tamanho_minimo:
+def calcular_similaridade_titulos(t1: str, t2: str, tamanho_minimo: int = 1) -> float:
+    """Calcula a similaridade lexical normalizada entre dois títulos."""
+    n1 = normalizar_texto_comparacao(t1)
+    n2 = normalizar_texto_comparacao(t2)
+    if len(n1) < tamanho_minimo or len(n2) < tamanho_minimo:
         return 0.0
-    if s1 == s2:
+    if n1 == n2:
         return 1.0
-    return SequenceMatcher(None, s1, s2).ratio()
+    return round(SequenceMatcher(None, n1, n2).ratio(), 4)
+
+
+def validar_match_bibliografico(
+    titulo_local: str,
+    titulo_api: str,
+    sim_titulo: float,
+    ano_local: str = "",
+    ano_api: int | str | None = None,
+    autores_local: str = "",
+    autores_api: list[str] | str = "",
+    limiar_base: float = 0.80,
+    limiar_sem_autor: float = 0.92,
+    tolerancia_anos: int = 1,
+) -> bool:
+    """Valida correspondência bibliográfica bloqueando falsos positivos."""
+    if not titulo_api:
+        return False
+    if extrair_marcadores_seriados(titulo_local) != extrair_marcadores_seriados(
+        titulo_api
+    ):
+        return False
+
+    ano_loc_digits = re.sub(r"\\D", "", str(ano_local or ""))
+    ano_api_digits = re.sub(r"\\D", "", str(ano_api or ""))
+    if len(ano_loc_digits) == 4 and len(ano_api_digits) == 4:
+        if abs(int(ano_loc_digits) - int(ano_api_digits)) > tolerancia_anos:
+            return False
+
+    sobrenomes_loc = extrair_sobrenomes(autores_local)
+    autores_api_fmt = (
+        "; ".join(str(autor) for autor in autores_api if autor)
+        if isinstance(autores_api, list)
+        else str(autores_api or "")
+    )
+    sobrenomes_api = extrair_sobrenomes(autores_api_fmt)
+
+    if sobrenomes_loc and sobrenomes_api:
+        if not sobrenomes_loc.intersection(sobrenomes_api):
+            return False
+        limiar_efetivo = limiar_base
+    else:
+        limiar_efetivo = max(limiar_base, limiar_sem_autor)
+
+    return sim_titulo >= limiar_efetivo
 
 
 def normalizar_url_canonica(valor: Any) -> str:
-    """Converte uma URL HTTP(S) em forma canônica comparável.
-
-    Remove esquema (``http://`` ou ``https://``), prefixo ``www.`` e barra
-    final, descartando domínios raiz sem caminho específico para evitar falsos
-    agrupamentos de portais institucionais.
-
-    Args:
-        valor: Endereço URL ou identificador bruto.
-
-    Returns:
-        URL canônica normalizada ou string vazia se inválida/genérica.
-    """
+    """Converte uma URL HTTP(S) em forma canônica comparável."""
     if _e_nulo(valor):
         return ""
-    u = str(valor).strip().lower()
-    if not u.startswith(("http://", "https://")):
+    s = str(valor).strip()
+    if not s:
         return ""
-    u = re.sub(r"^https?://(www\.)?", "", u).rstrip(".,;/")
-    if "/" not in u:
-        return ""
-    return u
+    s_lower = s.lower()
+    if s_lower.startswith("http://"):
+        s = "https://" + s[7:]
+    elif not s_lower.startswith("https://"):
+        return s.rstrip("/")
+    return s.rstrip("/")
 
 
 def detectar_idioma_predominante(texto: str) -> str:
-    """Identifica o idioma predominante do texto por contagem de stopwords.
-
-    Args:
-        texto: Trecho textual (título ou resumo) a ser classificado.
-
-    Returns:
-        Um dos rótulos: ``"en"``, ``"pt_es"``, ``"indefinido"`` ou
-        ``"desconhecido"``.
-    """
-    tokens = normalizar_texto_comparacao(texto).split()
+    """Identifica o idioma predominante do texto por contagem de stopwords."""
+    tokens = re.findall(r"[a-z]{2,}", normalizar_texto_comparacao(texto))
     if not tokens:
         return "desconhecido"
-    hits_pt_es = sum(1 for t in tokens if t in STOPWORDS_PT_ES)
-    hits_en = sum(1 for t in tokens if t in STOPWORDS_EN)
-    if hits_en > hits_pt_es and hits_en >= 2:
+    pt_hits = sum(1 for t in tokens if t in STOPWORDS_PT_ES)
+    en_hits = sum(1 for t in tokens if t in STOPWORDS_EN)
+    if en_hits > pt_hits:
         return "en"
-    if hits_pt_es > hits_en and hits_pt_es >= 2:
-        return "pt_es"
-    return "indefinido"
+    if pt_hits > 0:
+        return "pt"
+    return "outro"
 
 
 def extrair_radicais_lexicais(texto: str) -> set[str]:
-    """Extrai radicais lexicais significativos truncados aos 5 primeiros caracteres.
+    """Extrai radicais lexicais significativos truncados aos 5 primeiros caracteres."""
+    tokens = re.findall(r"[a-z0-9]{3,}", normalizar_texto_comparacao(texto))
+    return {
+        t[:5]
+        for t in tokens
+        if t not in STOPWORDS_TRILINGUES and not t.isdigit()
+    }
 
-    Descarta stopwords trilíngues e tokens curtos (< 3 caracteres), preservando
-    números inteiros (como anos e leis) sem truncamento.
-
-    Args:
-        texto: Texto de origem para extração de vocabulário.
-
-    Returns:
-        Conjunto de radicais normalizados representativos do texto.
-    """
-    limpo = normalizar_texto_comparacao(texto)
-    radicais: set[str] = set()
-    for token in limpo.split():
-        if len(token) < 3 or token in STOPWORDS_TRILINGUES:
-            continue
-        if token.isdigit():
-            radicais.add(token)
-        else:
-            radicais.add(token[:5])
-    return radicais
 
 def normalizar_titulo_para_match(texto: Any) -> str:
-    """Normaliza um título bibliográfico para comparação e blocagem.
-
-    Args:
-        texto: Título bruto ou parcialmente higienizado.
-
-    Returns:
-        Título normalizado para comparação lexical.
-    """
+    """Normaliza um título bibliográfico para comparação e blocagem."""
     return normalizar_texto_comparacao(texto)
 
 
-def similaridade_titulos(
-    t1: str,
-    t2: str,
-    tamanho_minimo: int = 1,
-) -> float:
-    """Calcula a similaridade lexical normalizada entre dois títulos.
-
-    Args:
-        t1: Primeiro título a comparar.
-        t2: Segundo título a comparar.
-        tamanho_minimo: Tamanho mínimo de token considerado na comparação.
-
-    Returns:
-        Escore de similaridade no intervalo de ``0.0`` a ``1.0``.
-    """
+def similaridade_titulos(t1: str, t2: str, tamanho_minimo: int = 1) -> float:
+    """Calcula a similaridade lexical normalizada entre dois títulos."""
     return calcular_similaridade_titulos(t1, t2, tamanho_minimo=tamanho_minimo)

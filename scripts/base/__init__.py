@@ -55,6 +55,9 @@ from .constantes import (
     LIMIAR_COMPATIBILIDADE_RESUMO,
     EXTENSAO_MINIMA_RESUMO_VALIDO,
     EXTENSAO_MINIMA_RESUMO_AUDITORIA,
+    MAX_WORKERS_VERIFICACAO_LINKS,
+    PADROES_MARCADORES_SERIADOS,
+    PADROES_RESUMOS_GENERICOS,
 )
 from .io_datapackage import (
     obter_esquema_datapackage,
@@ -66,17 +69,25 @@ from .io_datapackage import (
 )
 from .matching_bibliografico import (
     calcular_similaridade_titulos,
+    detectar_idioma_predominante,
+    extrair_marcadores_seriados,
+    extrair_radicais_lexicais,
     extrair_sobrenomes,
-    remover_acentos,
     normalizar_titulo_para_match,
+    normalizar_url_canonica,
+    remover_acentos,
     similaridade_titulos,
+    validar_match_bibliografico,
 )
 from .normalizacao_campos import (
     PADRAO_DOI_CRU,
+    PADRAO_MOJIBAKE,
     extrair_doi_puro,
     limpar_texto_bibliografico,
     normalizar_ano,
     normalizar_doi_ou_url,
+    reconstruir_abstract_openalex,
+    reparar_mojibake,
 )
 from .manifesto_execucao import (
     ARQUIVO_MANIFESTO_PADRAO,
