@@ -59,6 +59,12 @@ class _FormatadorConsole(logging.Formatter):
     _RESET: str = "\033[0m"
 
     def __init__(self, usar_cores: bool = False) -> None:
+        """Inicializa o formatador de console com nome curto de etapa.
+
+        Args:
+            usar_cores: Se ``True``, envolve a mensagem formatada com códigos
+                ANSI correspondentes ao nível do registro.
+        """
         super().__init__(
             fmt="[%(asctime)s] [%(levelname)-7s] [%(etapa_curta)s] %(message)s",
             datefmt="%H:%M:%S",
@@ -66,6 +72,14 @@ class _FormatadorConsole(logging.Formatter):
         self.usar_cores = usar_cores
 
     def format(self, record: logging.LogRecord) -> str:
+        """Formata o registro adicionando ``etapa_curta`` e cor opcional.
+
+        Args:
+            record: Registro de log a ser formatado.
+
+        Returns:
+            Texto formatado para exibição no console.
+        """
         nome = record.name
         record.etapa_curta = (
             nome[len(_LOGGER_RAIZ_NOME) + 1 :]
@@ -80,7 +94,17 @@ class _FormatadorConsole(logging.Formatter):
 
 
 def _parse_nivel(valor: str | int | None, padrao: int) -> int:
-    """Converte nome ou número de nível de log para constante ``logging``."""
+    """Converte nome ou número de nível de log para constante ``logging``.
+
+    Args:
+        valor: Nome textual de nível (ex.: ``"INFO"``), código numérico ou
+            ``None``.
+        padrao: Nível inteiro retornado quando ``valor`` é vazio, ``None`` ou
+            inválido.
+
+    Returns:
+        Constante numérica de nível do módulo ``logging``.
+    """
     if isinstance(valor, int):
         return valor
     if not valor:
@@ -90,7 +114,15 @@ def _parse_nivel(valor: str | int | None, padrao: int) -> int:
 
 
 def _suporta_ansi(stream: TextIO) -> bool:
-    """Detecta se o stream de saída suporta sequências de cor ANSI."""
+    """Detecta se o stream de saída suporta sequências de cor ANSI.
+
+    Args:
+        stream: Fluxo de saída onde o log de console será escrito.
+
+    Returns:
+        ``True`` quando ``NO_COLOR`` não está definido e o stream possui
+        ``isatty()`` verdadeiro; ``False`` caso contrário.
+    """
     if os.getenv("NO_COLOR"):
         return False
     try:
@@ -252,6 +284,11 @@ def configurar_modo_json(ativo: bool = True) -> None:
     Garante que o ``stdout``/terminal não receba mensagens informativas
     intercaladas ao payload JSON final, preservando o registro completo
     em ``logs/pipeline.log``.
+
+    Args:
+        ativo: Se ``True``, restringe o handler de console a ``logging.ERROR``;
+            se ``False``, restaura o nível de ``LOG_NIVEL_CONSOLE`` (padrão
+            ``INFO``).
     """
     logger_raiz = inicializar_logging()
     with _LOCK_CONFIG:
@@ -272,7 +309,13 @@ def registrar_separador_etapa(
     titulo: str,
     dry_run: bool = False,
 ) -> None:
-    """Emite cabeçalho visual padronizado no console e no arquivo de log."""
+    """Emite cabeçalho visual padronizado no console e no arquivo de log.
+
+    Args:
+        logger: Instância de ``logging.Logger`` usada para emitir as linhas.
+        titulo: Título descritivo da etapa ou bloco de execução.
+        dry_run: Se ``True``, prefixa o título com ``"[DRY-RUN] "``.
+    """
     prefixo = "[DRY-RUN] " if dry_run else ""
     logger.info("=" * 68)
     logger.info("%s%s", prefixo, titulo)
