@@ -55,6 +55,7 @@ class TestIoDatapackage(unittest.TestCase):
     """Testes unitários para ``base.io_datapackage``."""
 
     def setUp(self) -> None:
+        """Cria diretório temporário e ``datapackage.json`` de teste."""
         self._tmp_dir = tempfile.TemporaryDirectory()
         self.raiz = Path(self._tmp_dir.name)
         self.dp_path = self.raiz / "datapackage.json"
@@ -98,9 +99,11 @@ class TestIoDatapackage(unittest.TestCase):
         self.dp_path.write_text(json.dumps(contrato, ensure_ascii=False), encoding="utf-8")
 
     def tearDown(self) -> None:
+        """Remove o diretório temporário criado no ``setUp``."""
         self._tmp_dir.cleanup()
 
     def test_resolver_recurso_e_obter_esquema_datapackage(self) -> None:
+        """Verifica resolução de caminho, extração de campos e uso de *fallback*."""
         caminho = resolver_recurso_datapackage(
             "01_identificacao_unica",
             datapackage_path=self.dp_path,
@@ -126,6 +129,7 @@ class TestIoDatapackage(unittest.TestCase):
         self.assertEqual(caminho_fb, fallback.resolve())
 
     def test_obter_restricoes_e_normalizar_valor_por_enum(self) -> None:
+        """Verifica leitura de restrições e normalização por ``enum`` e *aliases*."""
         restricoes = obter_restricoes_recurso(
             "01_identificacao_unica",
             datapackage_path=self.dp_path,
@@ -155,6 +159,7 @@ class TestIoDatapackage(unittest.TestCase):
         )
 
     def test_salvar_csv_e_texto_atomico_sem_arquivos_temporarios_residuais(self) -> None:
+        """Verifica persistência atômica de CSV e texto sem sobras ``*.tmp``."""
         destino_csv = self.raiz / "dados" / "saida.csv"
         df = pd.DataFrame(
             [
@@ -178,6 +183,7 @@ class TestIoDatapackage(unittest.TestCase):
         self.assertEqual(destino_txt.read_text(encoding="utf-8"), "Linha 1\nLinha 2\n")
 
     def test_snapshot_pre_escrita_deduplica_conteudo_e_aplica_retencao(self) -> None:
+        """Verifica deduplicação de *snapshots* iguais e limite de retenção."""
         pasta_dados_tmp = self.raiz / "dados"
         pasta_hist_tmp = pasta_dados_tmp / ".historico"
         destino_csv = pasta_dados_tmp / "01_identificacao_unica.csv"
@@ -232,13 +238,16 @@ class TestCacheNegativoEConfigGlobal(unittest.TestCase):
     """Testes unitários para ``base.cache_negativo`` e ``base.config_global``."""
 
     def setUp(self) -> None:
+        """Cria diretório temporário para testes de cache e configuração."""
         self._tmp_dir = tempfile.TemporaryDirectory()
         self.raiz = Path(self._tmp_dir.name)
 
     def tearDown(self) -> None:
+        """Remove o diretório temporário criado no ``setUp``."""
         self._tmp_dir.cleanup()
 
     def test_gerar_assinatura_registro_deterministica_e_sensivel_a_mudancas(self) -> None:
+        """Verifica invariância a ordem/caixa/espaços e sensibilidade a alterações."""
         sig1 = gerar_assinatura_registro(
             {
                 "titulo": "  Racismo Algorítmico na Educação ",
@@ -267,6 +276,7 @@ class TestCacheNegativoEConfigGlobal(unittest.TestCase):
         self.assertNotEqual(sig1, sig_alterada)
 
     def test_cache_negativo_persiste_invalida_por_assinatura_e_expira_ttl(self) -> None:
+        """Verifica persistência em disco, invalidação por assinatura, TTL e limpeza."""
         caminho_cache = self.raiz / "cache" / "blacklist.json"
         cache = CacheNegativo(
             etapa="01.enriquecer_metadados",
@@ -317,6 +327,7 @@ class TestCacheNegativoEConfigGlobal(unittest.TestCase):
         self.assertFalse(cache_recarregado.deve_pular("REF_010", sig_inicial))
 
     def test_config_global_getters_tipados_e_compatibilidade_get(self) -> None:
+        """Verifica *getters* tipados e fallback de ``ConfigGlobal.get``."""
         arq_cfg = self.raiz / "00_config_global.csv"
         df_cfg = pd.DataFrame(
             [
