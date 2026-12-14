@@ -38,6 +38,7 @@ class _FakeHttpClient:
         raise_on_json: Exception | None = None,
         raise_on_req: Exception | None = None,
     ) -> None:
+        """Inicializa mapas de resposta e exceções simuladas para o cliente."""
         self.json_responses = json_responses or {}
         self.raw_responses = raw_responses or {}
         self.raise_on_json = raise_on_json
@@ -86,7 +87,16 @@ class _FakeHttpClient:
 def ambiente_isolado(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> dict[str, Path]:
-    """Cria estrutura temporária para ``datapackage.json``, CSVs, blacklist e logs."""
+    """Cria estrutura temporária para ``datapackage.json``, CSVs, blacklist e logs.
+
+    Args:
+        tmp_path: Diretório temporário fornecido pelo *fixture* do ``pytest``.
+        monkeypatch: Utilitário do ``pytest`` para redirecionar caminhos e
+            funções do módulo em teste.
+
+    Returns:
+        Dicionário mapeando nomes lógicos aos respectivos ``Path`` temporários.
+    """
     pasta_dados = tmp_path / "dados"
     pasta_logs = tmp_path / "logs"
     pasta_protocolo = tmp_path / "protocolo"
@@ -177,6 +187,7 @@ def ambiente_isolado(
         datapackage_path: Path | None = None,
         diretorio_raiz: Path | None = None,
     ) -> Path:
+        """Resolve recursos usando o ``datapackage.json`` temporário."""
         return _resolver_recurso_base(
             nome,
             fallback=fallback,
@@ -187,6 +198,7 @@ def ambiente_isolado(
     def _obter_esquema_local(
         nome: str, datapackage_path: Path | None = None
     ) -> list[str]:
+        """Obtém colunas do esquema a partir do ``datapackage.json`` temporário."""
         return _obter_esquema_base(nome, datapackage_path=datapackage)
 
     monkeypatch.setattr(mod, "resolver_recurso_datapackage", _resolver_recurso_local)
@@ -342,11 +354,14 @@ def test_fazer_scraping_metadados_ignora_pdf_e_tolera_resposta_sem_close() -> No
     )
 
     class _RespostaMinimaSemClose:
+        """Resposta HTTP mínima sem método ``close`` para testar tolerância."""
+
         status_code = 200
         encoding = "utf-8"
         headers = {"Content-Type": "text/html; charset=utf-8"}
 
         def iter_content(self, chunk_size: int = 65536) -> list[bytes]:
+            """Retorna HTML sintético com *meta tags* de resumo e palavras-chave."""
             html = (
                 "<html><head>"
                 '<meta name="citation_abstract" content="'
