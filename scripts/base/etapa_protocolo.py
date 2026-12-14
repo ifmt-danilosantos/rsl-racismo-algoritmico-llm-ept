@@ -61,17 +61,30 @@ class ResultadoEtapa:
 
     @property
     def avisos(self) -> list[str]:
-        """Alias retrocompatível para ``alertas``."""
+        """Alias retrocompatível para ``alertas``.
+
+        Returns:
+            Lista de alertas registrados na etapa.
+        """
         return self.alertas
 
     @property
     def artefatos(self) -> list[str]:
-        """Alias retrocompatível para ``artefatos_gerados``."""
+        """Alias retrocompatível para ``artefatos_gerados``.
+
+        Returns:
+            Lista de caminhos de artefatos gerados ou atualizados.
+        """
         return self.artefatos_gerados
 
     @property
     def sucesso(self) -> bool:
-        """Indica se a etapa concluiu sem erro bloqueante (código 0 ou 2)."""
+        """Indica se a etapa concluiu sem erro bloqueante (código 0 ou 2).
+
+        Returns:
+            ``True`` quando ``codigo_retorno`` é ``SUCESSO`` ou
+            ``ALERTA_NAO_BLOQUEANTE``; ``False`` caso contrário.
+        """
         return self.codigo_retorno in (
             CodigoRetorno.SUCESSO,
             CodigoRetorno.ALERTA_NAO_BLOQUEANTE,
@@ -79,7 +92,12 @@ class ResultadoEtapa:
 
     @property
     def status_textual(self) -> str:
-        """Retorna rótulo legível correspondente ao ``codigo_retorno``."""
+        """Retorna rótulo legível correspondente ao ``codigo_retorno``.
+
+        Returns:
+            Nome simbólico do status (``"SUCESSO"``, ``"ERRO_BLOQUEANTE"``,
+            ``"ALERTA_NAO_BLOQUEANTE"`` ou ``"DESCONHECIDO"``).
+        """
         mapa = {
             CodigoRetorno.SUCESSO: "SUCESSO",
             CodigoRetorno.ERRO_BLOQUEANTE: "ERRO_BLOQUEANTE",
@@ -90,13 +108,24 @@ class ResultadoEtapa:
     def registrar_metrica(
         self, chave: str, valor: int | float | str | bool
     ) -> None:
-        """Adiciona ou atualiza uma métrica quantitativa da etapa."""
+        """Adiciona ou atualiza uma métrica quantitativa da etapa.
+
+        Args:
+            chave: Nome identificador da métrica.
+            valor: Valor escalar associado à métrica.
+        """
         self.metricas[chave] = valor
 
     def registrar_alerta(
         self, texto: str, promover_codigo: bool = True
     ) -> None:
-        """Registra um aviso não-bloqueante e opcionalmente ajusta o código para 2."""
+        """Registra um aviso não-bloqueante e opcionalmente ajusta o código para 2.
+
+        Args:
+            texto: Descrição do alerta ou pendência não-bloqueante.
+            promover_codigo: Se ``True`` e o estado atual for ``SUCESSO``,
+                atualiza ``codigo_retorno`` para ``ALERTA_NAO_BLOQUEANTE``.
+        """
         self.alertas.append(texto)
         if (
             promover_codigo
@@ -105,18 +134,32 @@ class ResultadoEtapa:
             self.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE
 
     def registrar_erro(self, texto: str) -> None:
-        """Registra um erro bloqueante e define o código de retorno como 1."""
+        """Registra um erro bloqueante e define o código de retorno como 1.
+
+        Args:
+            texto: Descrição do erro bloqueante ocorrido na etapa.
+        """
         self.erros.append(texto)
         self.codigo_retorno = CodigoRetorno.ERRO_BLOQUEANTE
 
     def registrar_artefato(self, caminho: Path | str) -> None:
-        """Registra o caminho de um arquivo produzido/atualizado pela etapa."""
+        """Registra o caminho de um arquivo produzido/atualizado pela etapa.
+
+        Args:
+            caminho: Caminho do arquivo de saída a ser adicionado sem
+                duplicatas.
+        """
         caminho_str = str(caminho)
         if caminho_str not in self.artefatos_gerados:
             self.artefatos_gerados.append(caminho_str)
 
     def to_dict(self) -> dict[str, Any]:
-        """Serializa o resultado para dicionário compatível com JSON/Manifesto."""
+        """Serializa o resultado para dicionário compatível com JSON/Manifesto.
+
+        Returns:
+            Dicionário com status, métricas, diagnósticos, duração e
+            artefatos da etapa.
+        """
         return {
             "etapa": self.etapa,
             "familia": self.familia,
@@ -133,7 +176,12 @@ class ResultadoEtapa:
         }
 
     def formatar_resumo_markdown(self) -> str:
-        """Gera bloco Markdown padronizado para relatórios consolidados."""
+        """Gera bloco Markdown padronizado para relatórios consolidados.
+
+        Returns:
+            Texto formatado em Markdown contendo status, duração, mensagem e
+            listas opcionais de métricas, alertas e erros.
+        """
         icone = {
             CodigoRetorno.SUCESSO: "✅",
             CodigoRetorno.ALERTA_NAO_BLOQUEANTE: "⚠️",
@@ -174,7 +222,16 @@ class EtapaPipeline(Protocol):
     def executar(
         self, config: ConfigGlobal, dry_run: bool = False
     ) -> ResultadoEtapa:
-        """Executa a etapa do pipeline e retorna métricas estruturadas."""
+        """Executa a etapa do pipeline e retorna métricas estruturadas.
+
+        Args:
+            config: Configuração global carregada para a execução.
+            dry_run: Se ``True``, simula a operação sem persistir alterações
+                definitivas quando suportado pela etapa.
+
+        Returns:
+            Instância de ``ResultadoEtapa`` com métricas e status de saída.
+        """
         ...
 
 
@@ -184,6 +241,16 @@ class FuncaoEtapa(Protocol):
     def __call__(
         self, config: ConfigGlobal, dry_run: bool = False
     ) -> ResultadoEtapa:
+        """Executa a função de etapa e retorna o resultado estruturado.
+
+        Args:
+            config: Configuração global carregada para a execução.
+            dry_run: Se ``True``, executa em modo de simulação quando
+                suportado.
+
+        Returns:
+            Instância de ``ResultadoEtapa`` com métricas e status de saída.
+        """
         ...
 
 
@@ -200,6 +267,18 @@ def invocar_etapa_segura(
     Garante que qualquer exceção não tratada seja convertida em um
     ``ResultadoEtapa`` com ``CodigoRetorno.ERRO_BLOQUEANTE (1)``, preservando
     a rastreabilidade no relatório consolidado.
+
+    Args:
+        fn_executar: Função invocável que implementa a lógica da etapa.
+        etapa: Nome identificador da etapa para telemetria e *logging*.
+        familia: Código da família metodológica da etapa (ex.: ``"01"``).
+        config: Instância de ``ConfigGlobal`` repassada a ``fn_executar``;
+            se ``None``, utiliza ``CONFIG``.
+        dry_run: Indica se a etapa está rodando em modo *dry-run*.
+
+    Returns:
+        Instância de ``ResultadoEtapa`` preenchida pela função executada ou
+        construída com erro bloqueante em caso de exceção não tratada.
     """
     cfg = config if config is not None else CONFIG
     inicio = time.perf_counter()
@@ -240,7 +319,18 @@ def executar_cli_etapa(
     emitir_json: bool = False,
     config: ConfigGlobal | None = None,
 ) -> None:
-    """Ponto de entrada CLI padronizado para encerrar o processo com o código correto."""
+    """Ponto de entrada CLI padronizado para encerrar o processo com o código correto.
+
+    Args:
+        fn_executar: Função de execução da etapa a ser invocada.
+        etapa: Nome identificador da etapa.
+        familia: Código da família metodológica da etapa.
+        dry_run: Se ``True``, executa a etapa em modo *dry-run*.
+        emitir_json: Se ``True``, ativa o modo JSON no *logger* e imprime o
+            resultado serializado em JSON em vez de resumo textual.
+        config: Instância opcional de ``ConfigGlobal``; se ``None``, usa
+            ``CONFIG``.
+    """
     if emitir_json:
         configurar_modo_json(True)
 
