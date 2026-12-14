@@ -62,6 +62,7 @@ class TestEtapaProtocolo(unittest.TestCase):
     """Testes unitários para ``base.etapa_protocolo``."""
 
     def setUp(self) -> None:
+        """Cria diretório temporário e ``00_config_global.csv`` vazio de teste."""
         self._tmp_dir = tempfile.TemporaryDirectory()
         self.raiz = Path(self._tmp_dir.name)
         arq_cfg = self.raiz / "00_config_global.csv"
@@ -69,9 +70,11 @@ class TestEtapaProtocolo(unittest.TestCase):
         self.config = ConfigGlobal(arq_cfg)
 
     def tearDown(self) -> None:
+        """Remove o diretório temporário criado no ``setUp``."""
         self._tmp_dir.cleanup()
 
     def test_resultado_etapa_promove_codigo_e_formata_markdown(self) -> None:
+        """Verifica promoção de códigos de retorno, serialização e resumo Markdown."""
         res = ResultadoEtapa(etapa="01.teste_etapa", familia="01", dry_run=True)
         self.assertEqual(res.codigo_retorno, CodigoRetorno.SUCESSO)
 
@@ -95,7 +98,9 @@ class TestEtapaProtocolo(unittest.TestCase):
         self.assertIn("42", md)
 
     def test_invocar_etapa_segura_captura_excecoes_e_preenche_duracao(self) -> None:
+        """Verifica execução normal, duração e conversão de exceções em erro."""
         def etapa_ok(cfg: ConfigGlobal, dry_run: bool = False) -> ResultadoEtapa:
+            """Simula etapa concluída com sucesso."""
             r = ResultadoEtapa(etapa="01.ok", familia="01", dry_run=dry_run)
             r.registrar_metrica("processados", 10)
             return r
@@ -111,6 +116,7 @@ class TestEtapaProtocolo(unittest.TestCase):
         self.assertGreaterEqual(res_ok.duracao_segundos, 0.0)
 
         def etapa_falha_rede(cfg: ConfigGlobal, dry_run: bool = False) -> ResultadoEtapa:
+            """Simula falha de conexão de rede."""
             raise requests.ConnectionError("Timeout simulado na API externa")
 
         res_rede = invocar_etapa_segura(
@@ -123,6 +129,7 @@ class TestEtapaProtocolo(unittest.TestCase):
         self.assertTrue(any("Timeout simulado" in e for e in res_rede.erros))
 
         def etapa_falha_generica(cfg: ConfigGlobal, dry_run: bool = False) -> ResultadoEtapa:
+            """Simula falha de validação de dados."""
             raise ValueError("Coluna obrigatória inexistente")
 
         res_err = invocar_etapa_segura(
@@ -144,6 +151,17 @@ class TestClienteHTTPResiliente(unittest.TestCase):
         payload: dict | None = None,
         headers: dict[str, str] | None = None,
     ) -> requests.Response:
+        """Constrói uma instância ``requests.Response`` simulada para testes.
+
+        Args:
+            status_code: Código HTTP da resposta simulada.
+            payload: Dicionário opcional serializado como corpo JSON.
+            headers: Cabeçalhos HTTP adicionais da resposta.
+
+        Returns:
+            Resposta ``requests.Response`` configurada com URL, status,
+            cabeçalhos e conteúdo.
+        """
         resp = requests.Response()
         resp.status_code = status_code
         resp.url = "https://api.exemplo.org/works"
@@ -156,6 +174,7 @@ class TestClienteHTTPResiliente(unittest.TestCase):
         return resp
 
     def test_get_json_faz_retry_em_429_e_retorna_json_na_tentativa_seguinte(self) -> None:
+        """Verifica *retry* em HTTP 429 com espera e retorno JSON válido."""
         cliente = ClienteHTTPResiliente(
             timeout_padrao=5,
             max_tentativas=3,
@@ -183,6 +202,7 @@ class TestClienteHTTPResiliente(unittest.TestCase):
 
         
     def test_get_json_propaga_connection_error_quando_esgota_tentativas(self) -> None:
+        """Verifica propagação de ``ConnectionError`` ao esgotar tentativas."""
         cliente = ClienteHTTPResiliente(
             timeout_padrao=5,
             max_tentativas=2,
@@ -208,16 +228,19 @@ class TestLoggerEManifestoExecucao(unittest.TestCase):
     """Testes unitários para ``base.logger`` e ``base.manifesto_execucao``."""
 
     def setUp(self) -> None:
+        """Cria diretório temporário para testes de *logging* e manifesto."""
         self._tmp_dir = tempfile.TemporaryDirectory()
         self.raiz = Path(self._tmp_dir.name)
 
     def tearDown(self) -> None:
+        """Fecha e remove *handlers* do logger ``rsl`` e limpa o diretório."""
         for handler in list(logging.getLogger("rsl").handlers):
             handler.close()
             logging.getLogger("rsl").removeHandler(handler)
         self._tmp_dir.cleanup()
 
     def test_inicializar_logging_grava_arquivo_e_configura_modo_json(self) -> None:
+        """Verifica gravação em arquivo, separador e ajuste de console em ``--json``."""
         arq_log = self.raiz / "logs" / "teste_pipeline.log"
         inicializar_logging(
             arquivo_log=arq_log,
@@ -247,6 +270,7 @@ class TestLoggerEManifestoExecucao(unittest.TestCase):
         self.assertIn("Mensagem de auditoria registrada apenas em arquivo durante --json", conteudo_log)
 
     def test_manifesto_execucao_calcula_hashes_e_rotaciona_historico(self) -> None:
+        """Verifica hashes SHA-256, inventário, persistência e rotação de histórico."""
         arq_entrada = self.raiz / "dados" / "entrada.csv"
         arq_saida = self.raiz / "dados" / "saida.csv"
         arq_entrada.parent.mkdir(parents=True, exist_ok=True)
