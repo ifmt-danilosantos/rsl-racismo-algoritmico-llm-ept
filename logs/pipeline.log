@@ -1533,3 +1533,39 @@ ValueError: Coluna obrigatória inexistente
 2026-12-14 00:37:21 UTC | WARNING  | rsl.01.verificar_links             | MainThread | 1 link(s) apresentaram pendência ou falha de acesso (1 em registros aprovados na triagem).
 2026-12-14 00:37:21 UTC | INFO     | rsl.01.verificar_links             | MainThread | Simulação (dry-run) concluída (01_identificacao_unica.csv): 1/2 válidos (1 pendência(s), 1 em aprovados).
 2026-12-14 00:41:19 UTC | DEBUG    | rsl.normalizar_csv                 | MainThread | Processado '01_identificacao_bruta.csv': encoding=utf-8, registros=1, vazias_removidas=0, dois_corrigidos=0, colunas_adicionadas=nenhuma
+2026-12-14 01:38:24 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF002] Sinalizado (status=Excluído, blacklist=sim, compat=0%): Baixa correspondência temática entre título e resumo
+2026-12-14 01:38:24 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF001] Sinalizado (status=Aprovado, blacklist=não, compat=0%): Baixa correspondência temática entre título e resumo
+2026-12-14 01:38:24 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF003] Sinalizado (status=Pendente, blacklist=não, compat=20%): Possível obra bilíngue (título e resumo em idiomas distintos — conferir antes de bloquear)
+2026-12-14 01:38:24 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 01:38:24 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de Falsos Positivos (Título × Resumo)
+2026-12-14 01:38:24 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 01:38:24 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF001] Sinalizado (status=Aprovado, blacklist=não, compat=0%): Resumo genérico de coletânea/dossiê/e-book/expediente
+2026-12-14 01:38:24 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Relatório de falsos positivos salvo em: /tmp/pytest-of-danilo/pytest-32/test_executar_gera_relatorio_e0/relatorio_falsos_positivos.md
+2026-12-14 01:38:24 UTC | WARNING  | rsl.01.auditar_falsos_positivos    | MainThread | 1 novo(s) candidato(s) crítico(s) para blacklist e 1 obra(s) aprovada(s) com resumo suspeito (veja `/tmp/pytest-of-danilo/pytest-32/test_executar_gera_relatorio_e0/relatorio_falsos_positivos.md`).
+2026-12-14 01:38:24 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de falsos positivos concluída (01_identificacao_completa.csv): 1 sinalizado(s) em 1 obra(s) com resumo (1 recomendado(s) para blacklist).
+2026-12-14 01:38:24 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 01:38:24 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | [DRY-RUN] Auditoria de Falsos Positivos (Título × Resumo)
+2026-12-14 01:38:24 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 01:38:24 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Simulação (dry-run) concluída (01_identificacao_completa.csv): 0 sinalizado(s) em 1 obra(s) com resumo (0 recomendado(s) para blacklist).
+2026-12-14 01:38:24 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 01:38:24 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de Falsos Positivos (Título × Resumo)
+2026-12-14 01:38:24 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 01:38:24 UTC | ERROR    | rsl.01.auditar_falsos_positivos    | MainThread | Base de identificação completa não encontrada: `/tmp/pytest-of-danilo/pytest-32/test_executar_arquivo_ausente_0/nao_existe.csv`.
+2026-12-14 01:39:09 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF002] Sinalizado (status=Excluído, blacklist=sim, compat=0%): Baixa correspondência temática entre título e resumo
+2026-12-14 01:39:09 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF001] Sinalizado (status=Aprovado, blacklist=não, compat=0%): Baixa correspondência temática entre título e resumo
+2026-12-14 01:39:09 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF003] Sinalizado (status=Pendente, blacklist=não, compat=0%): Possível obra bilíngue (título e resumo em idiomas distintos — conferir antes de bloquear)
+2026-12-14 01:39:09 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 01:39:09 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de Falsos Positivos (Título × Resumo)
+2026-12-14 01:39:09 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 01:39:09 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF001] Sinalizado (status=Aprovado, blacklist=não, compat=0%): Resumo genérico de coletânea/dossiê/e-book/expediente
+2026-12-14 01:39:09 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Relatório de falsos positivos salvo em: /tmp/pytest-of-danilo/pytest-33/test_executar_gera_relatorio_e0/relatorio_falsos_positivos.md
+2026-12-14 01:39:09 UTC | WARNING  | rsl.01.auditar_falsos_positivos    | MainThread | 1 novo(s) candidato(s) crítico(s) para blacklist e 1 obra(s) aprovada(s) com resumo suspeito (veja `/tmp/pytest-of-danilo/pytest-33/test_executar_gera_relatorio_e0/relatorio_falsos_positivos.md`).
+2026-12-14 01:39:09 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de falsos positivos concluída (01_identificacao_completa.csv): 1 sinalizado(s) em 1 obra(s) com resumo (1 recomendado(s) para blacklist).
+2026-12-14 01:39:09 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 01:39:09 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | [DRY-RUN] Auditoria de Falsos Positivos (Título × Resumo)
+2026-12-14 01:39:09 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 01:39:09 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Simulação (dry-run) concluída (01_identificacao_completa.csv): 0 sinalizado(s) em 1 obra(s) com resumo (0 recomendado(s) para blacklist).
+2026-12-14 01:39:09 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 01:39:09 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de Falsos Positivos (Título × Resumo)
+2026-12-14 01:39:09 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 01:39:09 UTC | ERROR    | rsl.01.auditar_falsos_positivos    | MainThread | Base de identificação completa não encontrada: `/tmp/pytest-of-danilo/pytest-33/test_executar_arquivo_ausente_0/nao_existe.csv`.

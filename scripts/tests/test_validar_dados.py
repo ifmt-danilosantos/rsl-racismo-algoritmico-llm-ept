@@ -519,6 +519,7 @@ def test_executar_com_config_invalida_retorna_erro_bloqueante(
     # Arrange
     pasta_dados = tmp_path / "dados_executar_invalido"
     pasta_dados.mkdir(parents=True)
+    _popular_familia_00(pasta_dados)
     (pasta_dados / "00_config_global.csv").write_text(
         "id_cfg,cfg_key,cfg_value\nINVALIDO,CHAVE_OK,\n",
         encoding="utf-8",
@@ -548,6 +549,7 @@ def test_validar_repositorio_encerra_com_codigo_esperado(
     # Arrange
     pasta_dados = tmp_path / "dados_invalido"
     pasta_dados.mkdir(parents=True)
+    _popular_familia_00(pasta_dados)
     (pasta_dados / "00_config_global.csv").write_text(
         "id_cfg,cfg_key,cfg_value\nINVALIDO,CHAVE_OK,\n",
         encoding="utf-8",
