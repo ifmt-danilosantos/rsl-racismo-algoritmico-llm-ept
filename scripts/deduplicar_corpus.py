@@ -1,8 +1,21 @@
 #!/usr/bin/env python3
 """Deduplica registros da identificação bruta da RSL (fluxograma PRISMA).
 
-Consolida registros da etapa de identificação eliminando duplicatas intra-base
-e inter-bases antes da triagem, preservando rastreabilidade via CSV e Markdown.
+Consolida registros da etapa de identificação (`01_identificacao_bruta.csv`)
+eliminando duplicatas intra-base e inter-bases antes da triagem, com blocagem
+por DOI e prefixo de título, equivalência por DOI exato, título/ano/autor ou
+título estrito e agrupamento transitivo via estrutura ``UnionFind``.
+
+Elege o registro canônico de cada cluster por completude de metadados e
+extensão do resumo, herda campos ausentes dos duplicados e preserva
+rastreabilidade completa via ``01_identificacao_unica.csv``,
+``01_deduplicacao_log.csv`` e ``logs/relatorio_deduplicacao_prisma.md``.
+
+Implementa o contrato padrão ``EtapaPipeline`` (``executar(config, dry_run) ->
+ResultadoEtapa``) e o sistema unificado de logging (``obter_logger``),
+emitindo métricas estruturadas, alertas não-bloqueantes (código 2), erros
+bloqueantes (código 1) e suporte completo a execução simulada (``--dry-run``)
+e saída JSON (``--json``).
 """
 
 from __future__ import annotations
@@ -127,7 +140,15 @@ class UnionFind:
 
 @dataclass(frozen=True)
 class ParametrosDeduplicacao:
-    """Parâmetros governáveis do algoritmo de deduplicação bibliográfica."""
+    """Parâmetros governáveis do algoritmo de deduplicação bibliográfica.
+
+    Attributes:
+        limiar_sim_autor: Similaridade mínima de título exigida quando há sobrenome comum.
+        limiar_sim_titulo_estrito: Similaridade mínima de título quando não há autores.
+        tolerancia_anos: Diferença máxima absoluta permitida entre anos de publicação.
+        tamanho_prefixo: Quantidade máxima de caracteres da chave de prefixo de título.
+        tamanho_minimo_prefixo: Tamanho mínimo da chave de prefixo para formar bloco.
+    """
 
     limiar_sim_autor: float = 0.90
     limiar_sim_titulo_estrito: float = 0.96
@@ -159,7 +180,14 @@ class ParametrosDeduplicacao:
 
 
 def _resolver_caminho_opcional(valor: str | Path) -> Path:
-    """Converte ``str`` ou ``Path`` em caminho absoluto ancorado em ``DIRETORIO_RAIZ``."""
+    """Converte ``str`` ou ``Path`` em caminho absoluto ancorado em ``DIRETORIO_RAIZ``.
+
+    Args:
+        valor: Caminho relativo ou absoluto a ser resolvido.
+
+    Returns:
+        Objeto ``Path`` absoluto.
+    """
     caminho = Path(valor)
     return caminho if caminho.is_absolute() else DIRETORIO_RAIZ / caminho
 
@@ -200,17 +228,39 @@ def resolver_caminhos(
 
 
 def _chave_prefixo_titulo(titulo: str, tamanho_prefixo: int = 18) -> str:
-    """Gera chave de blocagem delegando à função canônica da camada ``base``."""
+    """Gera chave de blocagem delegando à função canônica da camada ``base``.
+
+    Args:
+        titulo: Título bruto da referência bibliográfica.
+        tamanho_prefixo: Comprimento máximo da chave de prefixo.
+
+    Returns:
+        Chave de prefixo normalizada para blocagem.
+    """
     return chave_prefixo_titulo(titulo, tamanho=tamanho_prefixo)
 
 
 def extrair_marcadores_seriados(titulo: str) -> set[str]:
-    """Detecta marcadores seriados ou anos no título via camada ``base``."""
+    """Detecta marcadores seriados ou anos no título via camada ``base``.
+
+    Args:
+        titulo: Título da obra a ser inspecionado.
+
+    Returns:
+        Conjunto de marcadores de parte, volume, edição ou ano encontrados.
+    """
     return _extrair_marcadores_base(titulo)
 
 
 def _pontuar_completude_registro(registro: dict[str, str]) -> tuple[int, int]:
-    """Calcula pontuação de completude de metadados e tamanho do resumo."""
+    """Calcula pontuação de completude de metadados e tamanho do resumo.
+
+    Args:
+        registro: Dicionário representando um registro bibliográfico.
+
+    Returns:
+        Tupla ``(quantidade_campos_preenchidos, tamanho_resumo_limpo)``.
+    """
     score = sum(
         1
         for campo in CAMPOS_COMPLETUDE
@@ -277,7 +327,15 @@ def _construir_candidatos_pares(
     registros: list[dict[str, str]],
     params: ParametrosDeduplicacao,
 ) -> tuple[set[tuple[int, int]], int, int]:
-    """Indexa registros por DOI e prefixo de título para gerar pares candidatos."""
+    """Indexa registros por DOI e prefixo de título para gerar pares candidatos.
+
+    Args:
+        registros: Lista de registros bibliográficos da base bruta.
+        params: Parâmetros de blocagem por prefixo.
+
+    Returns:
+        Tupla ``(candidatos_pares, qtd_blocos_doi, qtd_blocos_prefixo)``.
+    """
     indice_doi: dict[str, list[int]] = defaultdict(list)
     indice_prefixo: dict[str, list[int]] = defaultdict(list)
 
@@ -349,7 +407,12 @@ def agrupar_duplicatas(
 def _herdar_campos_faltantes(
     canonico: dict[str, str], duplicado: dict[str, str]
 ) -> None:
-    """Preenche campos ausentes do registro canônico com dados do duplicado."""
+    """Preenche campos ausentes do registro canônico com dados do duplicado.
+
+    Args:
+        canonico: Dicionário do registro canônico atualizado in-place.
+        duplicado: Dicionário de um registro duplicado do mesmo cluster.
+    """
     for campo in CAMPOS_HERDAVEIS:
         val_canon = limpar_texto_bibliografico(canonico.get(campo, ""))
         val_dup = limpar_texto_bibliografico(duplicado.get(campo, ""))
@@ -365,7 +428,17 @@ def _consolidar_unico_cluster(
     pares_detectados: dict[tuple[int, int], tuple[str, float]],
     logger: logging.Logger,
 ) -> tuple[dict[str, str], list[dict[str, str]]]:
-    """Consolida um cluster individual elegendo o canônico e gerando seus logs."""
+    """Consolida um cluster individual elegendo o canônico e gerando seus logs.
+
+    Args:
+        registros: Lista completa de registros bibliográficos.
+        indices: Índices dos registros pertencentes ao cluster.
+        pares_detectados: Dicionário de pares confirmados e suas regras/similaridades.
+        logger: Logger estruturado da etapa.
+
+    Returns:
+        Tupla ``(registro_canonico_consolidado, linhas_de_log_do_cluster)``.
+    """
     indices_ordenados = sorted(
         indices,
         key=lambda idx: (_pontuar_completude_registro(registros[idx]), -idx),
@@ -467,7 +540,16 @@ def consolidar_clusters(
 def _alinhar_colunas_datapackage(
     df: pd.DataFrame, nome_recurso: str, colunas_fallback: list[str]
 ) -> pd.DataFrame:
-    """Alinha a ordem de colunas ao esquema declarado em ``datapackage.json``."""
+    """Alinha a ordem de colunas ao esquema declarado em ``datapackage.json``.
+
+    Args:
+        df: ``DataFrame`` a ser reordenado e completado com colunas faltantes.
+        nome_recurso: Nome lógico do recurso no ``datapackage.json``.
+        colunas_fallback: Ordem de colunas utilizada quando não há esquema no pacote.
+
+    Returns:
+        ``DataFrame`` alinhado ao esquema esperado.
+    """
     esquema = obter_esquema_datapackage(nome_recurso)
     colunas_alvo = esquema if esquema else colunas_fallback
     for col in colunas_alvo:
@@ -558,7 +640,16 @@ def gerar_relatorio_markdown(
 def _carregar_base_bruta(
     arq_bruto: Path, resultado: ResultadoEtapa, logger: logging.Logger
 ) -> pd.DataFrame | None:
-    """Carrega e higieniza minimamente o CSV de identificação bruta."""
+    """Carrega e higieniza minimamente o CSV de identificação bruta.
+
+    Args:
+        arq_bruto: Caminho do arquivo CSV da base bruta.
+        resultado: Instância de ``ResultadoEtapa`` para registro de erros ou alertas.
+        logger: Logger estruturado da etapa.
+
+    Returns:
+        ``DataFrame`` carregado ou ``None`` em caso de ausência ou falha de leitura.
+    """
     if not arq_bruto.exists():
         msg_erro = f"Arquivo bruto de identificação não encontrado: `{arq_bruto}`."
         resultado.registrar_erro(msg_erro)
@@ -611,7 +702,21 @@ def _persistir_artefatos(
     resultado: ResultadoEtapa,
     logger: logging.Logger,
 ) -> None:
-    """Salva CSVs únicos/log e relatório Markdown de forma atômica."""
+    """Salva CSVs únicos/log e relatório Markdown de forma atômica.
+
+    Args:
+        df_unico: ``DataFrame`` consolidado de registros únicos.
+        df_log: ``DataFrame`` granular de duplicatas removidas.
+        logs_duplicatas: Lista de dicionários que compõem o log de deduplicação.
+        df_bruto: ``DataFrame`` original da identificação bruta.
+        arq_bruto: Caminho do CSV de entrada.
+        arq_unico: Caminho do CSV de saída única.
+        arq_log_csv: Caminho do CSV de log de deduplicação.
+        caminho_relatorio: Caminho de saída do relatório Markdown.
+        criar_backup: Indica se snapshots pré-escrita devem ser gerados.
+        resultado: Instância de ``ResultadoEtapa`` onde os artefatos são registrados.
+        logger: Logger estruturado da etapa.
+    """
     salvar_csv_atomico(df_unico, arq_unico, criar_backup=criar_backup)
     salvar_csv_atomico(df_log, arq_log_csv, criar_backup=criar_backup)
     gerar_relatorio_markdown(
