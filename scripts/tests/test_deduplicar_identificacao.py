@@ -72,11 +72,28 @@ def _escrever_csv_bruto(caminho: Path, registros: list[dict[str, str]]) -> Path:
 
 def test_normalizar_titulo_para_match_remove_acentos_e_pontuacao() -> None:
     """Verifica normalização de título para comparação lexical."""
+    # Arrange
     titulo = "Algoritmos, Racismo e LLMs: Uma Análise Crítica!"
 
+    # Act
     normalizado = normalizar_titulo_para_match(titulo)
 
-    assert normalizado == "algoritmos  racismo e llms  uma analise critica"
+    # Assert: espaços consecutivos são colapsados em espaço simples pela camada base.
+    assert normalizado == "algoritmos racismo e llms uma analise critica"
+
+
+def test_extrair_marcadores_seriados_identifica_parte_volume_e_ano() -> None:
+    """Verifica detecção de marcadores seriados no título normalizado."""
+    # Arrange
+    titulo = "Estudo sobre vieses algorítmicos - Parte 2, Vol. 3 (2024)"
+
+    # Act
+    marcadores = extrair_marcadores_seriados(titulo)
+
+    # Assert
+    assert "parte 2" in marcadores
+    assert "vol 3" in marcadores
+    assert "2024" in marcadores
 
 
 def test_similaridade_titulos_retorna_escore_esperado() -> None:
@@ -125,17 +142,6 @@ def test_parametros_deduplicacao_a_partir_config_carrega_valores() -> None:
     assert params.tolerancia_anos == 2
     assert params.tamanho_prefixo == 20
     assert params.tamanho_minimo_prefixo == 10
-
-
-def test_extrair_marcadores_seriados_identifica_parte_volume_e_ano() -> None:
-    """Verifica detecção de marcadores seriados no título normalizado."""
-    titulo = "Estudo sobre vieses algorítmicos - Parte 2, Vol. 3 (2024)"
-
-    marcadores = extrair_marcadores_seriados(titulo)
-
-    assert "parte 2" in marcadores
-    assert "vol  3" in marcadores
-    assert "2024" in marcadores
 
 
 def test_pontuar_completude_prioriza_metadados_mais_completos() -> None:

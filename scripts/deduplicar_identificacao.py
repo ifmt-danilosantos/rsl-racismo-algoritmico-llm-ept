@@ -25,12 +25,13 @@ from base import (
     CodigoRetorno,
     ConfigGlobal,
     ResultadoEtapa,
+    chave_prefixo_titulo,
     executar_cli_etapa,
     extrair_doi_puro,
+    extrair_marcadores_seriados as _extrair_marcadores_base,
     extrair_sobrenomes,
     limpar_texto_bibliografico,
     normalizar_ano,
-    normalizar_titulo_para_match,
     obter_esquema_datapackage,
     obter_logger,
     registrar_separador_etapa,
@@ -38,6 +39,7 @@ from base import (
     salvar_csv_atomico,
     salvar_texto_atomico,
     similaridade_titulos,
+    validar_match_bibliografico,
 )
 
 ARQUIVO_LOG_CSV_PADRAO: Path = PASTA_DADOS / "01_deduplicacao_log.csv"
@@ -61,12 +63,6 @@ CAMPOS_HERDAVEIS: tuple[str, ...] = (
     "veiculo_publicacao",
     "doi_ou_url",
     "resumo",
-)
-
-_PADROES_MARCADORES_SERIADOS: tuple[str, ...] = (
-    r"\b(?:parte|part|pt|vol|volume|v|etapa|fase|capitulo|cap|ed|edicao|tomo|t)\s*([ivxlcdm]+|\d+)\b",
-    r"\b([ivxlcdm]{1,5}|\d{1,2})\s*(?:parte|etapa|fase|edicao)\b",
-    r"\b(20\d{2})\b",
 )
 
 
@@ -187,13 +183,12 @@ def _limpar_str(val: str | None) -> str:
 
 
 def _chave_prefixo_titulo(titulo: str, tamanho_prefixo: int = 18) -> str:
-    """Gera chave de blocagem a partir do título normalizado."""
-    norm = normalizar_titulo_para_match(titulo)
-    return norm[:tamanho_prefixo]
+    """Gera chave de blocagem delegando à camada ``base``."""
+    return chave_prefixo_titulo(titulo, tamanho=tamanho_prefixo)
 
 
 def extrair_marcadores_seriados(titulo: str) -> set[str]:
-    """Detecta indicadores de partes, volumes, edições ou anos no título.
+    """Detecta indicadores de partes, volumes, edições ou anos delegando a ``base``.
 
     Args:
         titulo: Título bibliográfico bruto ou higienizado.
@@ -201,12 +196,7 @@ def extrair_marcadores_seriados(titulo: str) -> set[str]:
     Returns:
         Conjunto de marcadores de série, volume, edição ou ano encontrados.
     """
-    t = normalizar_titulo_para_match(titulo)
-    marcadores: set[str] = set()
-    for padrao in _PADROES_MARCADORES_SERIADOS:
-        for match in re.finditer(padrao, t):
-            marcadores.add(match.group(0).strip())
-    return marcadores
+    return _extrair_marcadores_base(titulo)
 
 
 def calcular_similaridade(t1: str, t2: str) -> float:
@@ -265,6 +255,7 @@ def verificar_duplicata(
     doi1 = extrair_doi_puro(r1.get("doi_ou_url", ""))
     doi2 = extrair_doi_puro(r2.get("doi_ou_url", ""))
 
+    # DOI explícito e idêntico tem precedência absoluta; DOIs distintos bloqueiam match.
     if doi1 and doi2:
         if doi1 == doi2:
             return True, "DOI_EXATO", 1.0
@@ -275,28 +266,27 @@ def verificar_duplicata(
     if not t1 or not t2:
         return False, "", 0.0
 
-    if extrair_marcadores_seriados(t1) != extrair_marcadores_seriados(t2):
-        return False, "", 0.0
-
-    ano1 = re.sub(r"\D", "", normalizar_ano(r1.get("ano", "")))
-    ano2 = re.sub(r"\D", "", normalizar_ano(r2.get("ano", "")))
-    if len(ano1) == 4 and len(ano2) == 4:
-        if abs(int(ano1) - int(ano2)) > params.tolerancia_anos:
-            return False, "", 0.0
-
     sim = calcular_similaridade(t1, t2)
-    sob1 = extrair_sobrenomes(r1.get("autores", ""))
-    sob2 = extrair_sobrenomes(r2.get("autores", ""))
-
-    if sob1 and sob2:
-        if sob1.intersection(sob2) and sim >= params.limiar_sim_autor:
-            return True, "TITULO_ANO_AUTOR", sim
+    autores1 = r1.get("autores", "")
+    autores2 = r2.get("autores", "")
+    valido = validar_match_bibliografico(
+        titulo_local=t1,
+        titulo_api=t2,
+        sim_titulo=sim,
+        ano_local=normalizar_ano(r1.get("ano", "")),
+        ano_api=normalizar_ano(r2.get("ano", "")),
+        autores_local=autores1,
+        autores_api=autores2,
+        limiar_base=params.limiar_sim_autor,
+        limiar_sem_autor=params.limiar_sim_titulo_estrito,
+        tolerancia_anos=params.tolerancia_anos,
+    )
+    if not valido:
         return False, "", sim
 
-    if sim >= params.limiar_sim_titulo_estrito:
-        return True, "TITULO_ESTRITO", sim
-
-    return False, "", sim
+    if extrair_sobrenomes(autores1) and extrair_sobrenomes(autores2):
+        return True, "TITULO_ANO_AUTOR", sim
+    return True, "TITULO_ESTRITO", sim
 
 
 def _gerar_candidatos_pares(
@@ -622,7 +612,12 @@ def executar(
         df = pd.read_csv(
             arq_bruto, sep=",", encoding="utf-8", dtype=str
         ).fillna("")
-    except (OSError, UnicodeDecodeError, pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
+    except (
+        OSError,
+        UnicodeDecodeError,
+        pd.errors.ParserError,
+        pd.errors.EmptyDataError,
+    ) as exc:
         msg_erro = (
             f"Falha ao ler `{arq_bruto.name}` (verifique UTF-8 e delimitadores): {exc}"
         )

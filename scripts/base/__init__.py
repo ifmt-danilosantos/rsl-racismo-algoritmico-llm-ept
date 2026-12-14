@@ -77,6 +77,7 @@ from .matching_bibliografico import (
     remover_acentos,
     similaridade_titulos,
     validar_match_bibliografico,
+    chave_prefixo_titulo,
 )
 from .normalizacao_campos import (
     PADRAO_DOI_CRU,
@@ -186,5 +187,6 @@ __all__: list[str] = [
     "similaridade_titulos",
     "validar_match_bibliografico",
     "reconstruir_abstract_openalex",
+    "chave_prefixo_titulo",
     
 ]
