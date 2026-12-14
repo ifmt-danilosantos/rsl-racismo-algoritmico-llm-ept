@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Audita a acessibilidade HTTP e a validade de DOIs/URLs da RSL."""
+"""Audita a acessibilidade HTTP e a validade de DOIs/URLs da RSL.
+
+Verifica concorrentemente os links e identificadores DOI dos registros da
+Família 01 (com cruzamento opcional de *status* de triagem), recorrendo a
+contingência nas APIs Crossref e OpenAlex diante de bloqueios *anti-bot*,
+erros 404 ou *timeouts*, e consolidando os resultados em relatório
+Markdown.
+"""
 
 from __future__ import annotations
 
@@ -77,7 +84,14 @@ _PADRAO_HOME_OJS = re.compile(
 
 @dataclass(frozen=True)
 class ParametrosVerificacaoLinks:
-    """Parâmetros governáveis para auditoria concorrente de links e DOIs."""
+    """Parâmetros governáveis para auditoria concorrente de links e DOIs.
+
+    Attributes:
+        timeout_verificacao: Tempo limite em segundos para cada sondagem HTTP.
+        timeout_api_doi: Tempo limite em segundos para consultas de validação de DOI.
+        timeout_global: Tempo máximo total da execução concorrente em segundos.
+        max_workers: Quantidade máxima de *threads* trabalhadoras na verificação.
+    """
 
     timeout_verificacao: int = TIMEOUT_VERIFICACAO
     timeout_api_doi: int = TIMEOUT_API_DOI
@@ -112,7 +126,15 @@ def _resolver_caminho_opcional(
     valor: str | Path,
     diretorio_raiz: Path | None = None,
 ) -> Path:
-    """Converte string ou Path em caminho absoluto ancorado em ``diretorio_raiz``."""
+    """Converte string ou Path em caminho absoluto ancorado em ``diretorio_raiz``.
+
+    Args:
+        valor: Caminho relativo ou absoluto a ser resolvido.
+        diretorio_raiz: Diretório base alternativo para caminhos relativos.
+
+    Returns:
+        Objeto ``Path`` absoluto resolvido.
+    """
     # Resolve em tempo de execução para respeitar monkeypatches de DIRETORIO_RAIZ.
     raiz = diretorio_raiz or DIRETORIO_RAIZ
     caminho = Path(valor)
@@ -122,7 +144,14 @@ def _resolver_caminho_opcional(
 def _resolver_arquivo_triagem(
     caminho_triagem_customizado: str | Path | None = None,
 ) -> Path:
-    """Resolve o caminho do CSV de triagem via override ou ``datapackage.json``."""
+    """Resolve o caminho do CSV de triagem via override ou ``datapackage.json``.
+
+    Args:
+        caminho_triagem_customizado: Caminho opcional informado pelo chamador.
+
+    Returns:
+        Objeto ``Path`` do arquivo de triagem.
+    """
     if caminho_triagem_customizado:
         return _resolver_caminho_opcional(caminho_triagem_customizado)
     return resolver_recurso_datapackage(
@@ -133,7 +162,14 @@ def _resolver_arquivo_triagem(
 def _selecionar_arquivo_familia_01(
     caminho_customizado: str | Path | None = None,
 ) -> Path:
-    """Seleciona o artefato mais atualizado disponível da Família 01."""
+    """Seleciona o artefato mais atualizado disponível da Família 01.
+
+    Args:
+        caminho_customizado: Caminho explícito que sobrepõe a busca padrão.
+
+    Returns:
+        Objeto ``Path`` do CSV selecionado da Família 01.
+    """
     if caminho_customizado:
         return _resolver_caminho_opcional(caminho_customizado)
 
@@ -214,12 +250,26 @@ def verificar_doi_apis(
 
 
 def _eh_valor_ausente(valor: str) -> bool:
-    """Verifica se uma string representa ausência ou sentinela nula."""
+    """Verifica se uma string representa ausência ou sentinela nula.
+
+    Args:
+        valor: Conteúdo textual de um campo ou link.
+
+    Returns:
+        ``True`` se o valor for vazio ou sentinela de ausência; caso contrário, ``False``.
+    """
     return valor.strip().lower() in _SENTINELAS_AUSENCIA
 
 
 def _normalizar_url_alvo(url_bruta: str) -> str:
-    """Canonicaliza URLs HTTP(S) usando ``base.normalizar_url_canonica``."""
+    """Canonicaliza URLs HTTP(S) usando ``base.normalizar_url_canonica``.
+
+    Args:
+        url_bruta: URL ou identificador bruto informado no registro.
+
+    Returns:
+        URL normalizada com esquema HTTP/HTTPS ou string aparada original.
+    """
     url_canonica = normalizar_url_canonica(url_bruta)
     if url_canonica.startswith(("http://", "https://")):
         return url_canonica
@@ -231,7 +281,16 @@ def _criar_item_resultado(
     situacao: str = "",
     codigo_http: str = "—",
 ) -> dict[str, str]:
-    """Constrói dicionário padronizado de saída para um registro auditado."""
+    """Constrói dicionário padronizado de saída para um registro auditado.
+
+    Args:
+        registro: Dicionário com metadados do registro bibliográfico.
+        situacao: Rótulo descritivo da situação de acesso.
+        codigo_http: Código de status HTTP observado ou ``"—"``.
+
+    Returns:
+        Dicionário com campos formatados para consolidação e relatório.
+    """
     titulo = limpar_texto_bibliografico(str(registro.get("titulo", "")))
     return {
         "id_ref": str(registro.get("id_ref", "")).strip(),
@@ -251,7 +310,18 @@ def _avaliar_doi_contingencia(
     situacao_sem_api: str,
     contexto_sucesso: str,
 ) -> str:
-    """Resolve situação final usando consulta de contingência de DOI quando aplicável."""
+    """Resolve situação final usando consulta de contingência de DOI quando aplicável.
+
+    Args:
+        http: Cliente HTTP resiliente utilizado na consulta às APIs.
+        doi_puro: Identificador DOI puro para validação de contingência.
+        timeout_api: Tempo limite por consulta de API em segundos.
+        situacao_sem_api: Rótulo retornado quando nenhuma API confirma o DOI.
+        contexto_sucesso: Descrição complementar quando o DOI é validado pela API.
+
+    Returns:
+        Situação final formatada para o registro.
+    """
     fonte_api = verificar_doi_apis(http, doi_puro, timeout_api)
     if fonte_api:
         return f"OK (DOI {contexto_sucesso} na {fonte_api})"
@@ -265,7 +335,18 @@ def _classificar_resposta_http(
     doi_puro: str,
     timeout_api: int,
 ) -> str:
-    """Traduz código HTTP e URL final em rótulo de auditoria."""
+    """Traduz código HTTP e URL final em rótulo de auditoria.
+
+    Args:
+        http: Cliente HTTP resiliente para eventual contingência via DOI.
+        status_code: Código de status HTTP retornado na sondagem.
+        url_final: URL final após o acompanhamento de redirecionamentos.
+        doi_puro: DOI puro associado ao registro, se houver.
+        timeout_api: Tempo limite em segundos para validação de DOI via API.
+
+    Returns:
+        Rótulo padronizado de classificação do link.
+    """
     if 200 <= status_code < 400:
         if _PADRAO_HOME_OJS.search(url_final):
             return "ALERTA SOFT-404 (redirecionou para home do periódico)"
@@ -301,7 +382,16 @@ def _executar_sondagem_http(
     url: str,
     timeout_verificacao: int,
 ) -> tuple[int, str]:
-    """Executa HEAD com fallback GET em códigos restritivos e fecha streams."""
+    """Executa HEAD com fallback GET em códigos restritivos e fecha streams.
+
+    Args:
+        http: Cliente HTTP resiliente usado na sondagem.
+        url: URL alvo já normalizada.
+        timeout_verificacao: Tempo limite da requisição em segundos.
+
+    Returns:
+        Tupla ``(status_code, url_final)``.
+    """
     resp_head = http.head(
         url,
         headers=HEADERS_NAVEGADOR,
@@ -524,7 +614,15 @@ def _formatar_caminho_relatorio(
     caminho: Path,
     diretorio_raiz: Path | None = None,
 ) -> str:
-    """Formata um caminho relativo à raiz do projeto quando possível."""
+    """Formata um caminho relativo à raiz do projeto quando possível.
+
+    Args:
+        caminho: Caminho de arquivo a ser formatado.
+        diretorio_raiz: Diretório raiz alternativo para cálculo relativo.
+
+    Returns:
+        Caminho relativo em formato POSIX ou caminho absoluto caso fora da raiz.
+    """
     raiz = diretorio_raiz or DIRETORIO_RAIZ
     try:
         return caminho.relative_to(raiz).as_posix()
