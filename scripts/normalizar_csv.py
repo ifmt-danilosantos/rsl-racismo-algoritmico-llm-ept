@@ -351,7 +351,15 @@ def padronizar_ano_coluna(valor: str) -> str:
 
 
 def _ordenar_estavel(df: pd.DataFrame, coluna: str) -> pd.DataFrame:
-    """Ordena o DataFrame de forma estável pela coluna informada, se existir."""
+    """Ordena o DataFrame de forma estável pela coluna informada, se existir.
+
+    Args:
+        df: ``DataFrame`` a ser ordenado.
+        coluna: Nome da coluna de ordenação.
+
+    Returns:
+        ``DataFrame`` ordenado estavelmente ou inalterado caso a coluna não exista.
+    """
     if coluna not in df.columns:
         return df
     return df.sort_values(by=coluna, kind="mergesort").reset_index(drop=True)
@@ -360,7 +368,15 @@ def _ordenar_estavel(df: pd.DataFrame, coluna: str) -> pd.DataFrame:
 def _aplicar_regras_familia_00(
     nome_arquivo: str, df: pd.DataFrame
 ) -> pd.DataFrame:
-    """Aplica padronizações específicas aos arquivos da Família 00."""
+    """Aplica padronizações específicas aos arquivos da Família 00.
+
+    Args:
+        nome_arquivo: Nome do arquivo CSV pertencente à Família 00.
+        df: ``DataFrame`` higienizado do arquivo.
+
+    Returns:
+        ``DataFrame`` após padronização e ordenação específicas da Família 00.
+    """
     if nome_arquivo == "00_criterios_inclusao_exclusao.csv":
         return _ordenar_estavel(df, "codigo_criterio")
     if nome_arquivo == "00_config_global.csv":
@@ -379,7 +395,15 @@ def _aplicar_regras_familia_00(
 def _aplicar_regras_familia(
     nome_arquivo: str, df: pd.DataFrame
 ) -> tuple[pd.DataFrame, int]:
-    """Aplica transformações estruturais e ordenação específicas de cada família."""
+    """Aplica transformações estruturais e ordenação específicas de cada família.
+
+    Args:
+        nome_arquivo: Nome do arquivo CSV processado.
+        df: ``DataFrame`` já alinhado ao esquema.
+
+    Returns:
+        Tupla ``(dataframe_atualizado, quantidade_dois_padronizados)``.
+    """
     dois_corrigidos = 0
     df = _aplicar_regras_familia_00(nome_arquivo, df)
 
@@ -409,7 +433,16 @@ def _aplicar_regras_familia(
 def _detectar_anos_fora_janela(
     df: pd.DataFrame, ano_minimo: int, ano_maximo: int
 ) -> list[str]:
-    """Identifica registros cujo ``ano`` está fora do intervalo permitido."""
+    """Identifica registros cujo ``ano`` está fora do intervalo permitido.
+
+    Args:
+        df: ``DataFrame`` contendo a coluna ``ano`` a ser inspecionada.
+        ano_minimo: Limite inferior inclusivo da janela temporal.
+        ano_maximo: Limite superior inclusivo da janela temporal.
+
+    Returns:
+        Lista de rótulos ``id_ref(ano)`` fora do intervalo configurado.
+    """
     if "ano" not in df.columns:
         return []
     fora: list[str] = []
@@ -425,7 +458,15 @@ def _detectar_anos_fora_janela(
 
 
 def _resolver_caminho_arquivo(nome_arquivo: str, pasta_dados: Path) -> Path:
-    """Resolve o caminho do CSV respeitando ``datapackage.json`` na pasta padrão."""
+    """Resolve o caminho do CSV respeitando ``datapackage.json`` na pasta padrão.
+
+    Args:
+        nome_arquivo: Nome do arquivo CSV alvo.
+        pasta_dados: Diretório base onde o arquivo é procurado.
+
+    Returns:
+        Objeto ``Path`` resolvido para o arquivo CSV.
+    """
     nome_recurso = Path(nome_arquivo).stem
     fallback = pasta_dados / nome_arquivo
     # Resolve em tempo de execução para respeitar monkeypatches de PASTA_DADOS.
@@ -439,7 +480,16 @@ def _higienizar_e_alinhar_df(
     nome_arquivo: str,
     schemas_dp: dict[str, list[str]],
 ) -> tuple[pd.DataFrame, int, list[str]]:
-    """Limpa células, remove linhas vazias, alinha colunas e padroniza chaves/ano."""
+    """Limpa células, remove linhas vazias, alinha colunas e padroniza chaves/ano.
+
+    Args:
+        df: ``DataFrame`` bruto recém-lido do CSV.
+        nome_arquivo: Nome do arquivo CSV correspondente.
+        schemas_dp: Esquemas de colunas esperados por arquivo.
+
+    Returns:
+        Tupla ``(df_higienizado, linhas_vazias_removidas, colunas_adicionadas)``.
+    """
     df.columns = [limpar_texto_bibliografico(col) for col in df.columns]
     for col in df.columns:
         df[col] = df[col].fillna("").apply(limpar_texto_bibliografico)
@@ -477,7 +527,16 @@ def _higienizar_e_alinhar_df(
 def _resultado_ausente(
     nome_arquivo: str, pasta_dados: Path, caminho: Path
 ) -> dict[str, Any]:
-    """Monta o dicionário de retorno padrão para arquivos ausentes."""
+    """Monta o dicionário de retorno padrão para arquivos ausentes.
+
+    Args:
+        nome_arquivo: Nome do arquivo CSV ausente.
+        pasta_dados: Diretório base do arquivo.
+        caminho: Caminho completo esperado do arquivo.
+
+    Returns:
+        Dicionário estruturado indicando ausência do arquivo.
+    """
     return {
         "arquivo": f"{pasta_dados.name}/{nome_arquivo}",
         "caminho": caminho,
@@ -612,7 +671,14 @@ def gerar_log_normalizacao(
 
 
 def _selecionar_arquivos_por_familia(familia: str) -> tuple[str, ...]:
-    """Filtra o catálogo de CSVs pelo prefixo numérico da família (ou ``all``)."""
+    """Filtra o catálogo de CSVs pelo prefixo numérico da família (ou ``all``).
+
+    Args:
+        familia: Identificador de família (``"00"``..``"04"``) ou ``"all"``.
+
+    Returns:
+        Tupla com os nomes de arquivos CSV selecionados.
+    """
     if familia == "all":
         return ARQUIVOS_CSV
     return tuple(arq for arq in ARQUIVOS_CSV if arq.startswith(f"{familia}_"))
@@ -625,7 +691,18 @@ def _registrar_alertas_arquivo(
     resultado: ResultadoEtapa,
     logger: logging.Logger,
 ) -> bool:
-    """Registra alertas de encoding ou janela temporal e retorna se houve encoding legado."""
+    """Registra alertas de encoding ou janela temporal e retorna se houve encoding legado.
+
+    Args:
+        res_arq: Resultado de normalização retornado para o arquivo.
+        ano_minimo: Limite inferior da janela temporal válida.
+        ano_maximo: Limite superior da janela temporal válida.
+        resultado: Objeto ``ResultadoEtapa`` onde os alertas são registrados.
+        logger: Logger da etapa para emissão de avisos.
+
+    Returns:
+        ``True`` se o arquivo de origem usava codificação legada; caso contrário, ``False``.
+    """
     enc_origem = str(res_arq["encoding_origem"])
     encoding_legado = False
     if enc_origem.lower() not in {"utf-8", "—"}:
