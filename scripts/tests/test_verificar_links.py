@@ -278,8 +278,89 @@ def test_executar_verificacao_concorrente_timeout_global_marca_pendentes(
         logger: Any = None,
         http_client: Any = None,
     ) -> dict[str, str]:
-        """Retorna OK imediato para o primeiro registro.
+        """Retorna OK imediato para o primeiro registro."""
+        return {
+            "id_ref": str(reg["id_ref"]),
+            "origem_dados": "N/A",
+            "status_triagem": "N/A",
+            "titulo": str(reg["titulo"]),
+            "url": str(reg["doi_ou_url"]),
+            "situacao": "OK",
+            "codigo_http": "200",
+        }
 
-        Args:
-            reg: Dicionário com campos do registro bibliográfico.
-            params: Parâmetros de verificação de links (não utilizados no
+    def _estourar_timeout(futuros: Any, timeout: float | None = None) -> Any:
+        """Entrega um futuro concluído e em seguida levanta TimeoutError."""
+        iterator = iter(futuros)
+        yield next(iterator)
+        raise verificar_links.FuturesTimeoutError("estouro simulado")
+
+    monkeypatch.setattr(verificar_links, "testar_url", _testar_rapido)
+    monkeypatch.setattr(verificar_links, "as_completed", _estourar_timeout)
+    params = verificar_links.ParametrosVerificacaoLinks(
+        timeout_global=1, max_workers=2
+    )
+
+    df_res, timeouts = verificar_links.executar_verificacao_concorrente(
+        registros, params=params, logger=MagicMock()
+    )
+
+    assert timeouts == 1
+    assert len(df_res) == 2
+    situacoes = set(df_res["situacao"].tolist())
+    assert "OK" in situacoes
+    assert "TIMEOUT GLOBAL (servidor não respondeu)" in situacoes
+
+
+def test_executar_dry_run_nao_grava_relatorio_e_retorna_metricas(
+    tmp_path: Path,
+) -> None:
+    """Executa etapa em dry_run e valida métricas sem gravar arquivo Markdown."""
+    arq_01 = tmp_path / "01_identificacao_unica.csv"
+    arq_triagem = tmp_path / "02_triagem_decisao.csv"
+    relatorio = tmp_path / "relatorio_links.md"
+    pd.DataFrame(
+        [
+            {
+                "id_ref": "REF001",
+                "origem_dados": "Crossref",
+                "titulo": "Estudo Válido",
+                "doi_ou_url": "https://valido.org/1",
+            },
+            {
+                "id_ref": "REF002",
+                "origem_dados": "Crossref",
+                "titulo": "Sem Link",
+                "doi_ou_url": "",
+            },
+        ]
+    ).to_csv(arq_01, index=False)
+    pd.DataFrame(
+        [
+            {"id_ref": "REF001", "status_triagem": "Aprovado"},
+            {"id_ref": "REF002", "status_triagem": "Aprovado"},
+        ]
+    ).to_csv(arq_triagem, index=False)
+    cliente = _ClienteHTTPFake(
+        respostas_head={
+            "https://valido.org/1": _RespostaFake(
+                status_code=200, url="https://valido.org/1"
+            )
+        }
+    )
+
+    resultado = verificar_links.executar(
+        config=ConfigGlobal.de_dicionario({"LINKS_MAX_WORKERS": "2"}),
+        dry_run=True,
+        arquivo=arq_01,
+        arquivo_triagem=arq_triagem,
+        caminho_relatorio=relatorio,
+        http_client=cliente,
+    )
+
+    assert resultado.codigo_retorno == CodigoRetorno.ALERTA_NAO_BLOQUEANTE
+    assert resultado.metricas["links_analisados"] == 2
+    assert resultado.metricas["links_validos"] == 1
+    assert resultado.metricas["links_com_pendencia"] == 1
+    assert resultado.metricas["aprovados_com_pendencia_link"] == 1
+    assert not relatorio.exists()

@@ -1833,3 +1833,213 @@ ValueError: Coluna obrigatória inexistente
 2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [ID_OK] Enriquecido via OpenAlex (sim=100.0%): Veículo: N/A → SoftwareX ; Link: https://doi.org/10.1016/j.softx.2025.001 ; Ano: 2025
 2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Artefatos salvos: '/tmp/pytest-of-danilo/pytest-48/test_executar_enriquece_regist0/enriquecido.csv' e '/tmp/pytest-of-danilo/pytest-48/test_executar_enriquece_regist0/relatorio.md'.
 2026-12-14 04:40:08 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Enriquecimento concluído: 1/1 registros enriquecidos (0 pulados via cache negativo; 0 pendentes).
+2026-12-14 16:40:37 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 16:40:37 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | [DRY-RUN] Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 16:40:37 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 16:40:37 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-49/test_executar_dry_run_nao_pers0/bases.csv' (2 linha(s)).
+2026-12-14 16:40:37 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-49/test_executar_dry_run_nao_pers0/strings.csv' (2 linha(s)).
+2026-12-14 16:40:37 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-49/test_executar_dry_run_nao_pers0/bruta.csv' (3 linha(s)).
+2026-12-14 16:40:37 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-49/test_executar_dry_run_nao_pers0/completa.csv' (2 linha(s)).
+2026-12-14 16:40:37 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 16:40:37 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 16:40:37 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 16:40:37 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-49/test_executar_fluxo_completo_g0/bases.csv' (2 linha(s)).
+2026-12-14 16:40:37 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-49/test_executar_fluxo_completo_g0/strings.csv' (2 linha(s)).
+2026-12-14 16:40:37 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-49/test_executar_fluxo_completo_g0/bruta.csv' (3 linha(s)).
+2026-12-14 16:40:37 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-49/test_executar_fluxo_completo_g0/completa.csv' (2 linha(s)).
+2026-12-14 16:40:37 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise da Família 01 concluída (2 registros únicos, 19 tabelas CSV, 0 figuras): /tmp/pytest-of-danilo/pytest-49/test_executar_fluxo_completo_g0/report/analise_familia_01.md
+2026-12-14 16:40:37 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 16:40:37 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 16:40:37 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 16:40:37 UTC | ERROR    | rsl.01.analisar_identificacao      | MainThread | Arquivo obrigatório ausente: /tmp/pytest-of-danilo/pytest-49/test_executar_arquivo_obrigato0/ausente_bases.csv
+2026-12-14 16:41:08 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF002] Sinalizado (status=Excluído, blacklist=sim, compat=0%): Baixa correspondência temática entre título e resumo
+2026-12-14 16:41:08 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF001] Sinalizado (status=Aprovado, blacklist=não, compat=0%): Baixa correspondência temática entre título e resumo
+2026-12-14 16:41:08 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF003] Sinalizado (status=Pendente, blacklist=não, compat=0%): Possível obra bilíngue (título e resumo em idiomas distintos — conferir antes de bloquear)
+2026-12-14 16:41:08 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 16:41:08 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de Falsos Positivos (Título × Resumo)
+2026-12-14 16:41:08 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 16:41:08 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF001] Sinalizado (status=Aprovado, blacklist=não, compat=0%): Resumo genérico de coletânea/dossiê/e-book/expediente
+2026-12-14 16:41:08 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Relatório de falsos positivos salvo em: /tmp/pytest-of-danilo/pytest-50/test_executar_gera_relatorio_e0/relatorio_falsos_positivos.md
+2026-12-14 16:41:08 UTC | WARNING  | rsl.01.auditar_falsos_positivos    | MainThread | 1 novo(s) candidato(s) crítico(s) para blacklist e 1 obra(s) aprovada(s) com resumo suspeito (veja `/tmp/pytest-of-danilo/pytest-50/test_executar_gera_relatorio_e0/relatorio_falsos_positivos.md`).
+2026-12-14 16:41:08 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de falsos positivos concluída (01_identificacao_completa.csv): 1 sinalizado(s) em 1 obra(s) com resumo (1 recomendado(s) para blacklist).
+2026-12-14 16:41:08 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 16:41:08 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | [DRY-RUN] Auditoria de Falsos Positivos (Título × Resumo)
+2026-12-14 16:41:08 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 16:41:08 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Simulação (dry-run) concluída (01_identificacao_completa.csv): 0 sinalizado(s) em 1 obra(s) com resumo (0 recomendado(s) para blacklist).
+2026-12-14 16:41:08 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 16:41:08 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de Falsos Positivos (Título × Resumo)
+2026-12-14 16:41:08 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 16:41:08 UTC | ERROR    | rsl.01.auditar_falsos_positivos    | MainThread | Base de identificação completa não encontrada: `/tmp/pytest-of-danilo/pytest-50/test_executar_arquivo_ausente_0/nao_existe.csv`.
+2026-12-14 16:41:19 UTC | ERROR    | rsl.01.01.rede                     | MainThread | Exceção não tratada na etapa '01.rede' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 287, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 120, in etapa_falha_rede
+    raise requests.ConnectionError("Timeout simulado na API externa")
+requests.exceptions.ConnectionError: Timeout simulado na API externa
+2026-12-14 16:41:19 UTC | ERROR    | rsl.01.01.dados                    | MainThread | Exceção não tratada na etapa '01.dados' (família 01).
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 287, in invocar_etapa_segura
+    resultado = fn_executar(cfg, dry_run=dry_run)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_base_infraestrutura.py", line 133, in etapa_falha_generica
+    raise ValueError("Coluna obrigatória inexistente")
+ValueError: Coluna obrigatória inexistente
+2026-12-14 16:45:34 UTC | DEBUG    | rsl.normalizar_csv                 | MainThread | Processado '01_identificacao_bruta.csv': encoding=utf-8, registros=1, vazias_removidas=0, dois_corrigidos=0, colunas_adicionadas=nenhuma
+2026-12-14 17:09:31 UTC | DEBUG    | rsl.01.verificar_links             | MainThread | [REF001] Sem URL/DOI registrado.
+2026-12-14 17:09:31 UTC | DEBUG    | rsl.01.verificar_links             | MainThread | [REF001] Sem URL/DOI registrado.
+2026-12-14 17:09:31 UTC | DEBUG    | rsl.01.verificar_links             | MainThread | [REF001] Sem URL/DOI registrado.
+2026-12-14 17:09:31 UTC | DEBUG    | rsl.01.verificar_links             | MainThread | [REF001] Formato de URL inválido: 'ftp://repositorio.org/artigo.pdf'
+2026-12-14 17:09:31 UTC | DEBUG    | rsl.01.verificar_links             | MainThread | [REF001] HTTP 200 | OK (https://periodico.exemplo.org/artigo/10)
+2026-12-14 17:09:31 UTC | DEBUG    | rsl.01.verificar_links             | MainThread | [REF001] HTTP 200 | ALERTA SOFT-404 (redirecionou para home do periódico) (https://revista.exemplo.org/index.php/rev/article/view/99)
+2026-12-14 17:09:31 UTC | DEBUG    | rsl.01.verificar_links             | MainThread | [REF001] HTTP 200 | OK (https://editora.exemplo.org/10.1000/xyz)
+2026-12-14 17:09:31 UTC | DEBUG    | rsl.01.verificar_links             | MainThread | [REF001] HTTP 404 | OK (DOI ativo; landing page retornou 404 na Crossref) (https://doi.org/10.1234/artigo.404)
+2026-12-14 17:09:31 UTC | DEBUG    | rsl.01.verificar_links             | MainThread | [REF001] HTTP 404 | QUEBRADO (404 Not Found) (https://portal.exemplo.org/inexistente)
+2026-12-14 17:09:31 UTC | DEBUG    | rsl.01.verificar_links             | MainThread | [REF001] HTTP — | TIMEOUT (demorou demais para responder) (https://lento.exemplo.org/paper)
+2026-12-14 17:09:32 UTC | INFO     | rsl.01.verificar_links             | MainThread | ====================================================================
+2026-12-14 17:09:32 UTC | INFO     | rsl.01.verificar_links             | MainThread | [DRY-RUN] Auditoria Concorrente de Links e DOIs
+2026-12-14 17:09:32 UTC | INFO     | rsl.01.verificar_links             | MainThread | ====================================================================
+2026-12-14 17:09:32 UTC | DEBUG    | rsl.01.verificar_links             | MainThread | Parâmetros ativos: arquivo='01_identificacao_unica.csv', apenas_aprovados=False, workers=2, timeout_http=8s, timeout_api=6s, timeout_global=180s
+2026-12-14 17:09:32 UTC | INFO     | rsl.01.verificar_links             | MainThread | Iniciando verificação concorrente de 2 link(s) (2 workers, timeout global 180s)...
+2026-12-14 17:09:32 UTC | DEBUG    | rsl.01.verificar_links             | ThreadPoolExecutor-1_0 | [REF001] HTTP 200 | OK (https://valido.org/1)
+2026-12-14 17:09:32 UTC | DEBUG    | rsl.01.verificar_links             | ThreadPoolExecutor-1_0 | [REF002] Sem URL/DOI registrado.
+2026-12-14 17:09:32 UTC | INFO     | rsl.01.verificar_links             | MainThread | Progresso: 2/2 links verificados (100.0%)...
+2026-12-14 17:09:32 UTC | WARNING  | rsl.01.verificar_links             | MainThread | 1 link(s) apresentaram pendência ou falha de acesso (1 em registros aprovados na triagem).
+2026-12-14 17:09:32 UTC | INFO     | rsl.01.verificar_links             | MainThread | Simulação (dry-run) concluída (01_identificacao_unica.csv): 1/2 válidos (1 pendência(s), 1 em aprovados).
+2026-12-14 17:09:51 UTC | DEBUG    | rsl.01.extrair_resumos_palavras_chave | MainThread | Falha na consulta OpenAlex por DOI '10.1000/exemplo': tempo esgotado
+2026-12-14 17:09:51 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | ====================================================================
+2026-12-14 17:09:51 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | Extração Incremental de Resumos e Palavras-Chave
+2026-12-14 17:09:51 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | ====================================================================
+2026-12-14 17:09:51 UTC | ERROR    | rsl.01.extrair_resumos_palavras_chave | MainThread | Base de entrada para extração de resumos não encontrada: `/tmp/pytest-of-danilo/pytest-53/test_executar_arquivo_inexiste0/dados/01_identificacao_bruta_enriquecido.csv`.
+2026-12-14 17:09:51 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | ====================================================================
+2026-12-14 17:09:51 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | [DRY-RUN] Extração Incremental de Resumos e Palavras-Chave
+2026-12-14 17:09:51 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | ====================================================================
+2026-12-14 17:09:51 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | [REF001] Buscando resumo,palavras-chave: Estudo sobre racismo algoritmico e modelos generativos
+2026-12-14 17:09:51 UTC | DEBUG    | rsl.01.extrair_resumos_palavras_chave | MainThread | Scraping ignorado para 'https://doi.org/10.5555/sem-resumo' (HTTP=404, type='text/html', size=0)
+2026-12-14 17:09:51 UTC | DEBUG    | rsl.01.extrair_resumos_palavras_chave | MainThread | [REF001] Nenhum novo resumo ou palavra-chave recuperado.
+2026-12-14 17:09:51 UTC | WARNING  | rsl.01.extrair_resumos_palavras_chave | MainThread | 1 registro(s) permanecem sem resumo recuperado (1 aprovado(s) na triagem; veja `logs/relatorio_resumos.md`).
+2026-12-14 17:09:51 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | Simulação (dry-run) concluída: 0/1 com resumo e 0/1 com palavras-chave (1 consulta(s) à rede).
+2026-12-14 17:09:51 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | ====================================================================
+2026-12-14 17:09:51 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | Extração Incremental de Resumos e Palavras-Chave
+2026-12-14 17:09:51 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | ====================================================================
+2026-12-14 17:09:51 UTC | INFO     | rsl.01.extrair_resumos_palavras_chave | MainThread | Extração de resumos concluída: 1/1 com resumo e 1/1 com palavras-chave (0 consulta(s) à rede).
+2026-12-14 17:10:09 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 1 blocos DOI, 1 blocos prefixo, 3 pares candidatos.
+2026-12-14 17:10:09 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Duplicata consolidada: REF003 -> REF002 (INTER_BASES | regra=DOI_EXATO | sim=1.0000)
+2026-12-14 17:10:09 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Duplicata consolidada: REF001 -> REF002 (INTRA_BASE | regra=DOI_EXATO | sim=1.0000)
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Deduplicação da Identificação Bruta (PRISMA)
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-14 17:10:09 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 2 blocos DOI, 2 blocos prefixo, 1 pares candidatos.
+2026-12-14 17:10:09 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Duplicata consolidada: REF002 -> REF001 (INTER_BASES | regra=DOI_EXATO | sim=1.0000)
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Deduplicação concluída: 3 brutos -> 2 únicos (1 duplicatas removidas: 1 inter-bases, 0 intra-base).
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-14 17:10:09 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 1 blocos DOI, 1 blocos prefixo, 0 pares candidatos.
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Simulação (dry-run) concluída: 1 brutos -> 1 únicos (0 duplicatas removidas: 0 inter-bases, 0 intra-base).
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-14 17:10:09 UTC | ERROR    | rsl.01.deduplicar_identificacao    | MainThread | Arquivo bruto de identificação não encontrado: `/tmp/pytest-of-danilo/pytest-54/test_executar_arquivo_inexiste0/nao_existe.csv`.
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-14 17:10:09 UTC | WARNING  | rsl.01.deduplicar_identificacao    | MainThread | A base `vazia.csv` está vazia (0 registros identificados).
+2026-12-14 17:10:09 UTC | DEBUG    | rsl.01.deduplicar_identificacao    | MainThread | Blocagem concluída: 0 blocos DOI, 0 blocos prefixo, 0 pares candidatos.
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | Simulação (dry-run) concluída: 0 brutos -> 0 únicos (0 duplicatas removidas: 0 inter-bases, 0 intra-base).
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | [DRY-RUN] Deduplicação da Identificação Bruta (PRISMA)
+2026-12-14 17:10:09 UTC | INFO     | rsl.01.deduplicar_identificacao    | MainThread | ====================================================================
+2026-12-14 17:10:09 UTC | ERROR    | rsl.01.deduplicar_identificacao    | MainThread | Falha ao ler `invalido.csv` (verifique UTF-8 e delimitadores): 'utf-8' codec can't decode bytes in position 0-0: erro
+2026-12-14 17:10:32 UTC | DEBUG    | rsl.01.deduplicar_corpus           | MainThread | Blocagem concluída: 1 blocos DOI, 1 blocos prefixo, 1 par(es) candidato(s).
+2026-12-14 17:10:32 UTC | DEBUG    | rsl.01.deduplicar_corpus           | MainThread | [REF002 -> REF001] INTER_BASES | regra=DOI_EXATO | sim=1.0000 (OpenAlex vs Scopus)
+2026-12-14 17:10:32 UTC | DEBUG    | rsl.01.deduplicar_corpus           | MainThread | Blocagem concluída: 1 blocos DOI, 1 blocos prefixo, 3 par(es) candidato(s).
+2026-12-14 17:10:32 UTC | DEBUG    | rsl.01.deduplicar_corpus           | MainThread | [REF002 -> REF003] INTER_BASES | regra=TITULO_ANO_AUTOR | sim=1.0000 (OpenAlex vs Web of Science)
+2026-12-14 17:10:32 UTC | DEBUG    | rsl.01.deduplicar_corpus           | MainThread | [REF001 -> REF003] INTER_BASES | regra=TITULO_ESTRITO | sim=1.0000 (Scopus vs Web of Science)
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | ====================================================================
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | Deduplicação Bibliográfica do Corpus Bruto (PRISMA)
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | ====================================================================
+2026-12-14 17:10:32 UTC | ERROR    | rsl.01.deduplicar_corpus           | MainThread | Arquivo bruto de identificação não encontrado: `/tmp/pytest-of-danilo/pytest-56/test_executar_arquivo_ausente_0/01_identificacao_bruta.csv`.
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | ====================================================================
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | [DRY-RUN] Deduplicação Bibliográfica do Corpus Bruto (PRISMA)
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | ====================================================================
+2026-12-14 17:10:32 UTC | WARNING  | rsl.01.deduplicar_corpus           | MainThread | A base `01_identificacao_bruta.csv` está vazia (0 registros identificados).
+2026-12-14 17:10:32 UTC | DEBUG    | rsl.01.deduplicar_corpus           | MainThread | Blocagem concluída: 0 blocos DOI, 0 blocos prefixo, 0 par(es) candidato(s).
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | Simulação (dry-run) concluída: 0 brutos -> 0 únicos (0 duplicatas removidas: 0 inter-bases, 0 intra-base).
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | ====================================================================
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | Deduplicação Bibliográfica do Corpus Bruto (PRISMA)
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | ====================================================================
+2026-12-14 17:10:32 UTC | DEBUG    | rsl.01.deduplicar_corpus           | MainThread | Blocagem concluída: 1 blocos DOI, 2 blocos prefixo, 1 par(es) candidato(s).
+2026-12-14 17:10:32 UTC | DEBUG    | rsl.01.deduplicar_corpus           | MainThread | [REF002 -> REF001] INTRA_BASE | regra=DOI_EXATO | sim=1.0000 (Scopus vs Scopus)
+2026-12-14 17:10:32 UTC | WARNING  | rsl.01.deduplicar_corpus           | MainThread | 1 registro(s) bruto(s) não possuem DOI válido e dependeram de matching lexical por título/autoria.
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | Artefatos salvos: '/tmp/pytest-of-danilo/pytest-56/test_executar_fluxo_completo_p0/01_identificacao_unica.csv', '/tmp/pytest-of-danilo/pytest-56/test_executar_fluxo_completo_p0/01_deduplicacao_log.csv' e '/tmp/pytest-of-danilo/pytest-56/test_executar_fluxo_completo_p0/relatorio_deduplicacao_prisma.md'.
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | Deduplicação concluída: 3 brutos -> 2 únicos (1 duplicatas removidas: 0 inter-bases, 1 intra-base).
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | ====================================================================
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | Deduplicação Bibliográfica do Corpus Bruto (PRISMA)
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | ====================================================================
+2026-12-14 17:10:32 UTC | DEBUG    | rsl.01.deduplicar_corpus           | MainThread | Blocagem concluída: 1 blocos DOI, 1 blocos prefixo, 0 par(es) candidato(s).
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | Artefatos salvos: '/tmp/pytest-of-danilo/pytest-56/test_executar_cria_snapshot_qu0/01_identificacao_unica.csv', '/tmp/pytest-of-danilo/pytest-56/test_executar_cria_snapshot_qu0/01_deduplicacao_log.csv' e '/tmp/pytest-of-danilo/pytest-56/test_executar_cria_snapshot_qu0/relatorio_deduplicacao_prisma.md'.
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | Deduplicação concluída: 1 brutos -> 1 únicos (0 duplicatas removidas: 0 inter-bases, 0 intra-base).
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | ====================================================================
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | [DRY-RUN] Deduplicação Bibliográfica do Corpus Bruto (PRISMA)
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | ====================================================================
+2026-12-14 17:10:32 UTC | DEBUG    | rsl.01.deduplicar_corpus           | MainThread | Blocagem concluída: 1 blocos DOI, 1 blocos prefixo, 0 par(es) candidato(s).
+2026-12-14 17:10:32 UTC | INFO     | rsl.01.deduplicar_corpus           | MainThread | Simulação (dry-run) concluída: 1 brutos -> 1 únicos (0 duplicatas removidas: 0 inter-bases, 0 intra-base).
+2026-12-14 17:10:48 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 17:10:48 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | [DRY-RUN] Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 17:10:48 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 17:10:48 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-57/test_executar_dry_run_nao_pers0/bases.csv' (2 linha(s)).
+2026-12-14 17:10:48 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-57/test_executar_dry_run_nao_pers0/strings.csv' (2 linha(s)).
+2026-12-14 17:10:48 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-57/test_executar_dry_run_nao_pers0/bruta.csv' (3 linha(s)).
+2026-12-14 17:10:48 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-57/test_executar_dry_run_nao_pers0/completa.csv' (2 linha(s)).
+2026-12-14 17:10:48 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 17:10:48 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 17:10:48 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 17:10:48 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-57/test_executar_fluxo_completo_g0/bases.csv' (2 linha(s)).
+2026-12-14 17:10:48 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-57/test_executar_fluxo_completo_g0/strings.csv' (2 linha(s)).
+2026-12-14 17:10:48 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-57/test_executar_fluxo_completo_g0/bruta.csv' (3 linha(s)).
+2026-12-14 17:10:48 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-57/test_executar_fluxo_completo_g0/completa.csv' (2 linha(s)).
+2026-12-14 17:10:48 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise da Família 01 concluída (2 registros únicos, 19 tabelas CSV, 0 figuras): /tmp/pytest-of-danilo/pytest-57/test_executar_fluxo_completo_g0/report/analise_familia_01.md
+2026-12-14 17:10:48 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 17:10:48 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-14 17:10:48 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-14 17:10:48 UTC | ERROR    | rsl.01.analisar_identificacao      | MainThread | Arquivo obrigatório ausente: /tmp/pytest-of-danilo/pytest-57/test_executar_arquivo_obrigato0/ausente_bases.csv
+2026-12-14 17:11:04 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Falha HTTP ao consultar DOI '10.1000/falha' no Crossref: timeout simulado
+2026-12-14 17:11:04 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 17:11:04 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-14 17:11:04 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 17:11:04 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='base.csv', saida='01_identificacao_bruta_enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 17:11:04 UTC | ERROR    | rsl.01.enriquecer_metadados        | MainThread | Base de entrada para enriquecimento não encontrada: `/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/caminho/inexistente/base.csv`.
+2026-12-14 17:11:04 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 17:11:04 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [DRY-RUN] Enriquecimento Automático de Metadados via APIs
+2026-12-14 17:11:04 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 17:11:04 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='entrada.csv', saida='enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 17:11:04 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Base carregada (1 registros); blacklist=0 item(ns); triagem_mapeada=0.
+2026-12-14 17:11:04 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | [ID_CACHE] Pulado via cache negativo.
+2026-12-14 17:11:04 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Simulação (dry-run) concluído: 0/0 registros enriquecidos (1 pulados via cache negativo; 0 pendentes).
+2026-12-14 17:11:04 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 17:11:04 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Enriquecimento Automático de Metadados via APIs
+2026-12-14 17:11:04 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | ====================================================================
+2026-12-14 17:11:04 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Parâmetros ativos: entrada='entrada.csv', saida='enriquecido.csv', limiar_sim=0.80, limiar_sem_autor=0.92, timeout=8s, core_api=inativa, forcar_reconsulta=False
+2026-12-14 17:11:04 UTC | DEBUG    | rsl.01.enriquecer_metadados        | MainThread | Base carregada (1 registros); blacklist=0 item(ns); triagem_mapeada=0.
+2026-12-14 17:11:04 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [ID_OK] Consultando metadados (veículo,DOI/link,ano): Automated Literature Screening in Python
+2026-12-14 17:11:04 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | [ID_OK] Enriquecido via OpenAlex (sim=100.0%): Veículo: N/A → SoftwareX ; Link: https://doi.org/10.1016/j.softx.2025.001 ; Ano: 2025
+2026-12-14 17:11:04 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Artefatos salvos: '/tmp/pytest-of-danilo/pytest-58/test_executar_enriquece_regist0/enriquecido.csv' e '/tmp/pytest-of-danilo/pytest-58/test_executar_enriquece_regist0/relatorio.md'.
+2026-12-14 17:11:04 UTC | INFO     | rsl.01.enriquecer_metadados        | MainThread | Enriquecimento concluído: 1/1 registros enriquecidos (0 pulados via cache negativo; 0 pendentes).
+2026-12-14 17:11:13 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF002] Sinalizado (status=Excluído, blacklist=sim, compat=0%): Baixa correspondência temática entre título e resumo
+2026-12-14 17:11:13 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF001] Sinalizado (status=Aprovado, blacklist=não, compat=0%): Baixa correspondência temática entre título e resumo
+2026-12-14 17:11:13 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF003] Sinalizado (status=Pendente, blacklist=não, compat=0%): Possível obra bilíngue (título e resumo em idiomas distintos — conferir antes de bloquear)
+2026-12-14 17:11:13 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 17:11:13 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de Falsos Positivos (Título × Resumo)
+2026-12-14 17:11:13 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 17:11:13 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF001] Sinalizado (status=Aprovado, blacklist=não, compat=0%): Resumo genérico de coletânea/dossiê/e-book/expediente
+2026-12-14 17:11:13 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Relatório de falsos positivos salvo em: /tmp/pytest-of-danilo/pytest-59/test_executar_gera_relatorio_e0/relatorio_falsos_positivos.md
+2026-12-14 17:11:13 UTC | WARNING  | rsl.01.auditar_falsos_positivos    | MainThread | 1 novo(s) candidato(s) crítico(s) para blacklist e 1 obra(s) aprovada(s) com resumo suspeito (veja `/tmp/pytest-of-danilo/pytest-59/test_executar_gera_relatorio_e0/relatorio_falsos_positivos.md`).
+2026-12-14 17:11:13 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de falsos positivos concluída (01_identificacao_completa.csv): 1 sinalizado(s) em 1 obra(s) com resumo (1 recomendado(s) para blacklist).
+2026-12-14 17:11:13 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 17:11:13 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | [DRY-RUN] Auditoria de Falsos Positivos (Título × Resumo)
+2026-12-14 17:11:13 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 17:11:13 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Simulação (dry-run) concluída (01_identificacao_completa.csv): 0 sinalizado(s) em 1 obra(s) com resumo (0 recomendado(s) para blacklist).
+2026-12-14 17:11:13 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 17:11:13 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de Falsos Positivos (Título × Resumo)
+2026-12-14 17:11:13 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-14 17:11:13 UTC | ERROR    | rsl.01.auditar_falsos_positivos    | MainThread | Base de identificação completa não encontrada: `/tmp/pytest-of-danilo/pytest-59/test_executar_arquivo_ausente_0/nao_existe.csv`.
