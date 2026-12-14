@@ -40,6 +40,13 @@ def calcular_sha256_arquivo(caminho: Path) -> str | None:
     """Calcula o digest SHA-256 de um arquivo em blocos de 64 KiB.
 
     Retorna ``None`` caso o arquivo não exista no momento da aferição.
+
+    Args:
+        caminho: Caminho do arquivo a ser lido em disco.
+
+    Returns:
+        Digest hexadecimal SHA-256 em letras minúsculas, ou ``None`` se o
+        caminho não existir ou não for um arquivo regular.
     """
     if not caminho.exists() or not caminho.is_file():
         return None
@@ -52,7 +59,15 @@ def calcular_sha256_arquivo(caminho: Path) -> str | None:
 
 
 def _caminho_relativo_seguro(caminho: Path) -> str:
-    """Converte um ``Path`` para caminho relativo à raiz do repositório em POSIX."""
+    """Converte um ``Path`` para caminho relativo à raiz do repositório em POSIX.
+
+    Args:
+        caminho: Caminho a ser convertido.
+
+    Returns:
+        Caminho relativo a ``DIRETORIO_RAIZ`` em formato POSIX quando dentro
+        da árvore do repositório; caso contrário, o próprio caminho em POSIX.
+    """
     try:
         return caminho.resolve().relative_to(DIRETORIO_RAIZ.resolve()).as_posix()
     except ValueError:
@@ -62,7 +77,18 @@ def _caminho_relativo_seguro(caminho: Path) -> str:
 def coletar_inventario_arquivos(
     caminhos: list[Path] | tuple[Path, ...],
 ) -> list[dict[str, Any]]:
-    """Gera o inventário com hash SHA-256, tamanho e status de existência."""
+    """Gera o inventário com hash SHA-256, tamanho e status de existência.
+
+    Deduplica entradas que apontam para o mesmo caminho relativo normalizado
+    preservando a ordem da primeira ocorrência.
+
+    Args:
+        caminhos: Sequência de caminhos de arquivos a inspecionar.
+
+    Returns:
+        Lista de dicionários contendo ``caminho``, ``existe``, ``sha256``,
+        ``tamanho_bytes`` e ``modificado_utc``.
+    """
     inventario: list[dict[str, Any]] = []
     vistos: set[str] = set()
 
@@ -97,7 +123,13 @@ def coletar_inventario_arquivos(
 
 
 def coletar_ambiente_execucao() -> dict[str, Any]:
-    """Captura informações do interpretador Python, SO e dependências."""
+    """Captura informações do interpretador Python, SO e dependências.
+
+    Returns:
+        Dicionário com versão e implementação do Python, executável,
+        sistema operacional, arquitetura e versões dos pacotes em
+        ``PACOTES_RASTREADOS``.
+    """
     dependencias: dict[str, str] = {}
     for pacote in PACOTES_RASTREADOS:
         try:
@@ -126,6 +158,19 @@ class ManifestoExecucao:
         caminho_manifesto: Path = ARQUIVO_MANIFESTO_PADRAO,
         config_snapshot: dict[str, str] | None = None,
     ) -> None:
+        """Inicializa o manifesto e captura o instante inicial e o ambiente.
+
+        Args:
+            familia: Identificador da família metodológica executada (ex.:
+                ``"01"``).
+            orquestrador: Nome ou identificador do script orquestrador.
+            argumentos_cli: Dicionário opcional de parâmetros recebidos via
+                linha de comando.
+            caminho_manifesto: Caminho do arquivo JSON onde o manifesto será
+                persistido; padrão em ``ARQUIVO_MANIFESTO_PADRAO``.
+            config_snapshot: Cópia opcional da configuração global; se
+                ``None``, captura ``CONFIG.todas()`` na inicialização.
+        """
         self.execucao_id: str = str(uuid.uuid4())
         self.familia: str = familia
         self.orquestrador: str = orquestrador
@@ -147,7 +192,13 @@ class ManifestoExecucao:
     def registrar_entradas(
         self, arquivos: list[Path] | tuple[Path, ...]
     ) -> None:
-        """Captura os hashes SHA-256 dos artefatos de entrada antes do pipeline."""
+        """Captura os hashes SHA-256 dos artefatos de entrada antes do pipeline.
+
+        Inclui automaticamente ``DATAPACKAGE_PATH`` no inventário de entrada.
+
+        Args:
+            arquivos: Sequência de caminhos de arquivos de entrada da rodada.
+        """
         todos = [DATAPACKAGE_PATH, *arquivos]
         self._entradas = coletar_inventario_arquivos(todos)
 
@@ -159,7 +210,15 @@ class ManifestoExecucao:
         codigo_retorno: int,
         duracao_segundos: float,
     ) -> None:
-        """Registra o desfecho individual de uma etapa executada ou ignorada."""
+        """Registra o desfecho individual de uma etapa executada ou ignorada.
+
+        Args:
+            chave: Chave identificadora da etapa no orquestrador.
+            nome: Nome legível ou do módulo da etapa.
+            status: Estado textual final da etapa.
+            codigo_retorno: Código numérico de saída da etapa.
+            duracao_segundos: Duração observada da etapa em segundos.
+        """
         self._etapas.append(
             {
                 "chave": chave,
@@ -173,7 +232,12 @@ class ManifestoExecucao:
     def registrar_saidas(
         self, arquivos: list[Path] | tuple[Path, ...]
     ) -> None:
-        """Captura os hashes SHA-256 dos artefatos produzidos após o pipeline."""
+        """Captura os hashes SHA-256 dos artefatos produzidos após o pipeline.
+
+        Args:
+            arquivos: Sequência de caminhos de arquivos de saída produzidos ou
+                atualizados na rodada.
+        """
         self._saidas = coletar_inventario_arquivos(arquivos)
 
     def finalizar_e_salvar(
@@ -181,7 +245,20 @@ class ManifestoExecucao:
         status_geral: str,
         limite_historico: int = 50,
     ) -> dict[str, Any]:
-        """Consolida o registro da rodada e persiste atomicamente em JSON."""
+        """Consolida o registro da rodada e persiste atomicamente em JSON.
+
+        Atualiza ``ultima_execucao`` e anexa a rodada a
+        ``historico_execucoes`` preservando até ``limite_historico`` entradas
+        anteriores quando o arquivo já existir.
+
+        Args:
+            status_geral: Status consolidado da execução completa.
+            limite_historico: Quantidade máxima de execuções mantidas em
+                ``historico_execucoes``; se ``<= 0``, não trunca o histórico.
+
+        Returns:
+            Dicionário completo correspondente ao registro da rodada atual.
+        """
         fim_dt = datetime.now(timezone.utc)
         duracao_total = (fim_dt - self._inicio_dt).total_seconds()
 
