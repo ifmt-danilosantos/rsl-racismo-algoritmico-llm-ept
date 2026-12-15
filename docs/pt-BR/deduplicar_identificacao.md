@@ -2,62 +2,79 @@
 
 ## 1. Visão Geral e Papel na Arquitetura
 
-O script `scripts/deduplicar_identificacao.py` é o **motor primário de deduplicação e consolidação canônica** da Etapa 01 (Identificação) do pipeline RSL/PRISMA.
+O módulo `scripts/deduplicar_identificacao.py` é uma etapa executável do pipeline (`executar` + `main`) da Família 01 da Revisão Sistemática da Literatura (RSL / protocolo PRISMA). Ele consolida os registros brutos de identificação (`01_identificacao_bruta`, padrão `dados/01_identificacao_bruta.csv`) em registros únicos (`01_identificacao_unica`, padrão `dados/01_identificacao_unica.csv`), elimina duplicatas antes da triagem e registra a auditoria do processo.
 
-Após a coleta bruta nas diferentes bases acadêmicas (`dados/01_identificacao_bruta.csv` / `01a`), o mesmo estudo frequentemente aparece múltiplas vezes — tanto entre bases distintas (`INTER_BASES`, ex.: SciELO e OpenAlex) quanto dentro da mesma base por variações de busca (`INTRA_BASE`). Este script identifica agrupamentos equivalentes, elege um registro canônico de maior qualidade informacional, herda metadados complementares das duplicatas descartadas e gera:
+Dentro da arquitetura do projeto (`scripts/`), o módulo integra-se ao pacote compartilhado `base` (`base/__init__.py`) para:
 
-1. `dados/01_identificacao_unica.csv` (`01b`): base consolidada de registros únicos com rastreabilidade das bases e IDs agrupados.
-2. `dados/01_deduplicacao_log.csv` (`01_log`): trilha auditável par-a-par com a regra de correspondência, similaridade e classificação intra/inter-bases.
-3. `logs/relatorio_deduplicacao_prisma.md`: resumo quantitativo pronto para alimentar o topo do fluxograma PRISMA 2020.
+* Resolver caminhos de recursos e esquemas de colunas via `datapackage.json` (`resolver_recurso_datapackage`, `obter_esquema_datapackage`) com fallbacks em `base/constantes.py` (incluindo `ARQUIVO_LOG_CSV_PADRAO` em `dados/01_deduplicacao_log.csv` e `ARQUIVO_RELATORIO_MD` em `logs/relatorio_deduplicacao_prisma.md`).
 
-## 2. Regras de Negócio e Lógica de Deduplicação
+* Reaproveitar funções de normalização e comparação bibliográfica (`extrair_doi_puro`, `limpar_texto_bibliografico`, `normalizar_ano`, `chave_prefixo_titulo`, `extrair_marcadores_seriados`, `similaridade_titulos`, `validar_match_bibliografico`, `extrair_sobrenomes`).
 
-### 2.1. Blocagem Indexada e Agrupamento Transitivo (`UnionFind`)
+* Executar escrita atômica com suporte a snapshots pré-escrita (`salvar_csv_atomico`, `salvar_texto_atomico`), logging estruturado (`obter_logger`, `registrar_separador_etapa`) e conformidade ao contrato `EtapaPipeline` (`executar(config, dry_run) -> ResultadoEtapa` e `executar_cli_etapa`).
 
-Para evitar comparações quadráticas $O(n^2)$ cegas em bases extensas e garantir transitividade ($A = B$ e $B = C \implies \{A, B, C\}$ no mesmo *cluster*):
+## 2. Parâmetros, Blocagem e Regras de Deduplicação
 
-* **Índices de Candidatos:** Os registros são indexados previamente por **DOI canônico puro** (`extrair_doi_puro`) e por **prefixo normalizado de 18 caracteres** do título após remoção de artigos iniciais (`o`, `a`, `os`, `as`, `um`, `uma`, `the`, `an`, `el`, `la`, `los`, `las` via `_chave_prefixo_titulo`), impedindo que diferenças de artigo inicial quebrem o agrupamento.
-* **Union-Find com Compressão de Caminho:** Todos os pares candidatos validados por `verificar_duplicata()` são unidos em componentes conexos determinísticos.
+### 2.1. `ParametrosDeduplicacao` e `ConfigGlobal`
 
-### 2.2. Regras de Correspondência em Cascata (`verificar_duplicata`)
+Os parâmetros da etapa são representados pela dataclass imutável `ParametrosDeduplicacao` e carregados via `ParametrosDeduplicacao.a_partir_config(config)` com os seguintes valores padrão:
 
-1. **`DOI_EXATO` (Prioridade Máxima):**
-   * Quando ambos os registros possuem DOI válido (`extrair_doi_puro`), DOIs idênticos confirmam a duplicata (`score = 1.0`). Se ambos possuem DOIs válidos porém distintos, o pareamento é imediatamente descartado (`False`), mesmo que os títulos sejam semelhantes.
-2. **Salvaguardas Pré-Lexicais (Bloqueio de Falsos Positivos):**
-   * **Marcadores Seriados (`extrair_marcadores_seriados`):** Bloqueia o pareamento caso os títulos possuam indicadores divergentes de parte, volume, edição, capítulo, tomo ou ano embutido (ex.: *"Parte 1"* vs. *"Parte 2"*).
-   * **Coerência Temporal ($\pm 1$ ano):** Se ambos os registros informam ano de 4 dígitos (`normalizar_ano`), diferenças superiores a `1` ano invalidam a duplicata.
-3. **`TITULO_ANO_AUTOR` (Similaridade $\ge 90\%$ + Autoria):**
-   * Quando ambos os registros informam autores (`extrair_sobrenomes`), exige pelo menos **1 sobrenome normalizado em comum** ($\ge 3$ caracteres) aliado à similaridade lexical de título $\ge 0.90$ (`SequenceMatcher`).
-4. **`TITULO_ESTRITO` (Similaridade $\ge 96\%$ sem Autoria):**
-   * Quando falta informação de autoria em pelo menos um dos registros, exige similaridade lexical quase idêntica ($\ge 0.96$) para evitar falsos positivos.
+* `limiar_sim_autor: float = 0.90` (`DEDUP_SIMILARIDADE_AUTOR`): similaridade mínima de título quando há sobrenomes extraídos para validação.
 
-### 2.3. Eleição do Registro Canônico e Herança de Metadados (`pontuar_completude`)
+* `limiar_sim_titulo_estrito: float = 0.96` (`DEDUP_SIMILARIDADE_TITULO_ESTRITO`): similaridade mínima de título quando não há sobrenomes extraídos em ambos os registros.
 
-Dentro de cada *cluster* com $\ge 2$ registros, o representante oficial (`id_ref_canonico`) é eleito pelo maior escore de completude informacional:
+* `tolerancia_anos: int = 1` (`DEDUP_TOLERANCIA_ANOS`): diferença máxima absoluta permitida entre anos de publicação normalizados.
 
-* **+4 pontos:** Possui DOI válido (`10.xxxx/...`); **+1 ponto:** Possui URL genérica;
-* **+3 pontos:** Possui resumo substantivo ($\ge 80$ caracteres);
-* **+2 pontos:** Possui autores preenchidos;
-* **+1 ponto:** Possui veículo de publicação preenchido;
-* **+1 ponto:** Possui ano válido de 4 dígitos;
-* **Critério de Desempate:** Em caso de empate exato na pontuação, preserva o registro coletado primeiro no CSV (`-idx`).
+* `tamanho_prefixo: int = 18` (`DEDUP_TAMANHO_PREFIXO`): tamanho máximo da chave de prefixo de título usada na blocagem.
 
-Após eleger o canônico, o script executa a **herança incremental de metadados**: qualquer campo vazio no canônico (`autores`, `ano`, `veiculo_publicacao`, `doi_ou_url`, `resumo`) é preenchido automaticamente a partir das duplicatas do mesmo *cluster*, preservando o máximo de informação antes da etapa de enriquecimento via APIs.
+* `tamanho_minimo_prefixo: int = 12` (`DEDUP_TAMANHO_MINIMO_PREFIXO`): tamanho mínimo da chave de prefixo para formar bloco de comparação.
 
-## 3. Rastreabilidade PRISMA e Persistência Atômica
+### 2.2. Blocagem de Candidatos (`_gerar_candidatos_pares`)
 
-* **Colunas de Rastreabilidade Adicionadas (`01_identificacao_unica.csv`):**
-  * `bases_encontradas`: lista ordenada das bases onde a obra foi localizada (ex.: `SciELO; OpenAlex`).
-  * `ids_duplicados_agrupados`: lista dos `id_ref` absorvidos pelo registro canônico (vazio para registros singulares).
-* **Classificação de Redundância (`01_deduplicacao_log.csv`):** Cada registro removido é classificado como `INTRA_BASE` (duplicado dentro da mesma base) ou `INTER_BASES` (sobreposição entre bases distintas), permitindo reportar com precisão os números do fluxograma PRISMA 2020.
-* **Persistência Atômica (`os.replace` via `.tmp`):** Tanto os CSVs (`01_identificacao_unica.csv` e `01_deduplicacao_log.csv`) quanto o relatório Markdown (`logs/relatorio_deduplicacao_prisma.md`) são gravados em arquivos temporários `.tmp` antes da substituição atômica.
+Para evitar comparação quadrática completa, `_gerar_candidatos_pares()` constrói dois índices em memória:
 
-## 4. Exemplos de Uso via CLI
+* **Bloco por DOI:** agrupa índices de registros com mesmo `extrair_doi_puro(registro.get("doi_ou_url", ""))`.
+
+* **Bloco por prefixo de título:** agrupa índices com mesma chave de `_chave_prefixo_titulo(registro.get("titulo", ""), params.tamanho_prefixo)` quando o comprimento da chave for $\ge$ `params.tamanho_minimo_prefixo`.
+
+Os pares `(idx_a, idx_b)` extraídos desses grupos formam o conjunto de candidatos avaliados em ordem crescente em `agrupar_duplicatas()`.
+
+### 2.3. Verificação de Duplicatas (`verificar_duplicata`)
+
+Para cada par candidato `(r1, r2)`, `verificar_duplicata()` aplica as seguintes regras:
+
+1. **DOI explícito (`extrair_doi_puro`):** quando ambos os registros possuem DOI válido, DOIs iguais retornam `(True, "DOI_EXATO", 1.0)` e DOIs diferentes retornam `(False, "", 0.0)`.
+
+2. **Título higienizado (`_limpar_str`):** exige títulos não vazios em ambos os registros.
+
+3. **Validação bibliográfica (`validar_match_bibliografico` e `calcular_similaridade`):** avalia a similaridade lexical dos títulos (`similaridade_titulos`) junto a `ano_local`/`ano_api` (via `normalizar_ano`), `autores_local`/`autores_api`, `params.limiar_sim_autor`, `params.limiar_sim_titulo_estrito` e `params.tolerancia_anos` (incluindo checagem de marcadores seriados/anos via `extrair_marcadores_seriados` e janela temporal).
+
+4. **Classificação da regra confirmada (`extrair_sobrenomes`):** se o par for válido, retorna `"TITULO_ANO_AUTOR"` quando ambos os registros possuem sobrenomes extraídos ou `"TITULO_ESTRITO"` caso contrário.
+
+## 3. Agrupamento Transitivo e Consolidação de Clusters
+
+* **Componentes conexos (`UnionFind`):** utiliza estrutura *Disjoint-Set* com compressão de caminho (`find` e `union`) para agrupar transitivamente os pares confirmados em `agrupar_duplicatas()`.
+
+* **Ordenação e eleição do canônico (`pontuar_completude` e `_ordenar_membros_cluster`):** cada membro recebe `(escore, id_ref)` em `pontuar_completude()` (+4 para DOI extraível ou +1 para texto de URL/DOI; +3 para resumo com $\ge 80$ caracteres; +2 para autores preenchidos; +1 para veículo preenchido; +1 para ano com 4 dígitos). `_ordenar_membros_cluster()` ordena os membros pela chave `(pontuar_completude(registros[idx])[0], -idx)` em ordem decrescente, elegendo o primeiro índice como canônico (`canon`).
+
+* **Herança de campos e geração de logs (`consolidar_clusters`, `_herdar_campos_faltantes`, `_montar_entrada_log`):**
+
+  * `_herdar_campos_faltantes()` preenche campos vazios de `canon` dentre `CAMPOS_HERDAVEIS` (`"autores"`, `"ano"`, `"veiculo_publicacao"`, `"doi_ou_url"`, `"resumo"`) com valores não vazios das duplicatas do *cluster* (normalizando o ano via `normalizar_ano()`).
+
+  * Preenche `bases_encontradas` (bases distintas do *cluster* separadas por `"; "`) e `ids_duplicados_agrupados` (`id_ref` das duplicatas separadas por `"; "`).
+
+  * `_montar_entrada_log()` classifica cada duplicata como `"INTRA_BASE"` (mesma `base_busca` em caixa baixa entre canônico e duplicado) ou `"INTER_BASES"`, registrando a regra e similaridade do par `(min(idx_canon, idx_dup), max(idx_canon, idx_dup))` ou `("TRANSITIVO_CLUSTER", 1.0)` quando a conexão é transitiva.
+
+## 4. Execução, Métricas e Uso via CLI
+
+A função `executar()` alinha as colunas de `df_unico` e `df_log` ao `datapackage.json` (`_alinhar_colunas_datapackage()`), grava os artefatos quando `dry_run=False`, registra as métricas `registros_brutos`, `registros_unicos`, `duplicatas_removidas`, `duplicatas_inter_bases`, `duplicatas_intra_base` e `registros_brutos_sem_doi`, e define `CodigoRetorno.ALERTA_NAO_BLOQUEANTE` caso existam alertas (como base bruta vazia).
 
 ```bash
-# Executa deduplicação padrão resolvendo caminhos via datapackage.json
+# Execução padrão gerando CSVs e relatório PRISMA
 python scripts/deduplicar_identificacao.py
 
-# Especifica arquivos alternativos de entrada e saída
-python scripts/deduplicar_identificacao.py --entrada dados/01_identificacao_bruta.csv --saida dados/01_identificacao_unica.csv
+# Caminhos alternativos para entrada e saída, sem backup pré-escrita e em JSON
+python scripts/deduplicar_identificacao.py --entrada dados/01_identificacao_bruta.csv --saida dados/01_identificacao_unica.csv --sem-backup --json
+
+# Simulação em memória sem gravar arquivos em disco
+python scripts/deduplicar_identificacao.py --dry-run
 ```

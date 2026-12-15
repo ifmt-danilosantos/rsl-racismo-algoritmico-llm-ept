@@ -1,89 +1,135 @@
 # Documentação Técnica: `extrair_resumos_palavras_chave.py`
 
-## 1. Visão Geral e Papel na Arquitetura
+## 1. Visão Geral
 
-O script `scripts/extrair_resumos_palavras_chave.py` é o **motor de recuperação textual de resumos (`resumo`) e descritores temáticos (`palavras_chave`)** do pipeline RSL/PRISMA.
+O script `extrair_resumos_palavras_chave.py` é uma etapa executável do pipeline da Revisão Sistemática da Literatura (protocolo PRISMA) na Família 01, atuando como motor incremental de recuperação de resumos (`resumo`) e descritores temáticos (`palavras_chave`).
 
-Ele recebe como entrada prioritária o dataset enriquecido estruturalmente (`01_identificacao_bruta_enriquecido.csv` — `01b`) e materializa a base consolidada `dados/01_identificacao_completa.csv` (`01c`), fornecendo o insumo textual completo necessário para a etapa de triagem por título e resumo (`02_triagem_decisao.csv`).
+* **Finalidade principal:** Preencher campos faltantes de `resumo` e `palavras_chave` a partir de bases acadêmicas abertas (OpenAlex e Crossref) e extração HTML em páginas científicas, mantendo consistência de dados, reaproveitamento de caches e rastreabilidade por meio de relatório em Markdown.
 
-## 2. Seleção de Entrada, Cache Incremental e Governança
+* **Contexto do projeto:** Integra o repositório `scripts/` do projeto RSL (`rsl-racismo-algoritmico-llm-ept`, 36 arquivos Python / 23.234 linhas no mapa `CONTEXTO.local_14.md`), em conjunto com os módulos de infraestrutura compartilhada em `base/` (`EtapaPipeline`, `ResultadoEtapa`, `CodigoRetorno`, `ConfigGlobal`, `ClienteHTTPResiliente`, `CacheNegativo`, `obter_logger`, `registrar_separador_etapa`, `resolver_recurso_datapackage`, `obter_esquema_datapackage`, `salvar_csv_atomico`, `salvar_texto_atomico`, `limpar_texto_bibliografico`, `reconstruir_abstract_openalex`, `extrair_doi_puro`, `normalizar_doi_ou_url`, `normalizar_titulo_para_match`, `extrair_sobrenomes`, `calcular_similaridade_titulos`, `validar_match_bibliografico` e `gerar_assinatura_registro`).
 
-### 2.1. Resolução de Entrada em Cascata
+* **Linguagem / Ambiente:** Python (execução via CLI padronizada por `executar_cli_etapa` com suporte a `--entrada`, `--forcar-reconsulta`, `--sem-backup`, `--dry-run` e `--json`, além de invocação programática via `executar(...)`).
 
-* **Padrão:** Lê `dados/01_identificacao_bruta_enriquecido.csv` (`01b`).
+## 2. Pré-requisitos e Dependências
 
-* **Fallbacks Automáticos:** Caso `01b` ainda não tenha sido gerado, recua sequencialmente para `01_identificacao_unica.csv` e `01_identificacao_bruta.csv` (`01a`), ou aceita caminho explícito via `--entrada`.
+* **Versão do Python:** Python 3.x (com `from __future__ import annotations`).
 
-### 2.2. Reaproveitamento Incremental por Campo
+* **Bibliotecas externas e internas:**
 
-* **Preservação da Coleta Original:** Se o registro já possui `resumo` ou `palavras_chave` trazidos diretamente da exportação da base (ex.: BibTeX/RIS da SciELO ou Scopus), esses valores são higienizados e preservados sem requisições externas.
+  * Pacote interno `base` (módulos `cache_negativo`, `config_global`, `constantes`, `etapa_protocolo`, `http_client`, `io_datapackage`, `logger`, `matching_bibliografico`, `normalizacao_campos`).
 
-* **Cache Positivo Local (`01_identificacao_completa.csv`):** Em reexecuções, carrega os resumos e palavras-chave já obtidos anteriormente em `01c`, consultando na rede **apenas** os campos que continuam vazios (`precisa_resumo` ou `precisa_kw`).
+  * Bibliotecas de terceiros: `pandas`, `requests` e `beautifulsoup4` (`BeautifulSoup`).
 
-* **Blacklist e Cache Negativo:**
+* **Variáveis de ambiente / Configurações:**
 
-  * Respeita `protocolo/blacklist_enriquecimento.json` para pular referências bloqueadas manualmente.
+  * `dados/00_config_global.csv` (`ConfigGlobal` / `CONFIG`) e `datapackage.json`: governam caminhos, esquema de `01_identificacao_completa` e chaves de configuração como `RESUMOS_LIMIAR_SIMILARIDADE` (`0.80`), `RESUMOS_LIMIAR_SEM_AUTOR` (`0.92`), `RESUMOS_TOLERANCIA_ANOS` (`1`), `RESUMOS_TIMEOUT_API` (`min(8, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS)`), `RESUMOS_TIMEOUT_WEB` (`min(10, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS)`), `RESUMOS_MAX_HTML_BYTES` (`1_500_000`), `RESUMOS_MIN_CHARS_RESUMO` (`120`) e `EMAIL_CONTATO`.
 
-  * Utiliza `CacheNegativo` com assinatura criptográfica (`gerar_assinatura_registro`) sobre `titulo`, `ano`, `doi_ou_url`, `resumo_atual` e `kw_atual`, evitando repetir consultas infrutíferas quando nenhum metadado foi alterado (salvo se `--forcar-reconsulta` for informado). O cache é salvo dentro de um bloco `try ... finally` para garantir persistência mesmo em interrupções (`Ctrl+C`).
+  * `EMAIL_CONTATO` (opcional): e-mail enviado no parâmetro `mailto` para consultas às APIs da OpenAlex e da Crossref.
 
-## 3. Cascata de Recuperação (APIs e Scraping HTML)
+## 3. Entradas e Saídas
 
-Para cada registro com lacuna em `resumo` e/ou `palavras_chave`, o script executa uma cascata de **3 camadas** em ordem decrescente de confiabilidade estrutural:
+### 3.1. Entradas
 
-### 3.1. Camada 1: Consulta Exata por DOI (OpenAlex e Crossref)
+* **Arquivos de dados e controle:**
 
-Quando o registro possui DOI válido (extraído via `extrair_doi_puro()` de `normalizacao_campos.py`):
+  * Entrada principal resolvida via `carregar_config_execucao`: prioriza `01_identificacao_bruta_enriquecido` (`dados/01_identificacao_bruta_enriquecido.csv`), com fallback sequencial para `01_identificacao_unica` (`dados/01_identificacao_unica.csv`) e `01_identificacao_bruta` (`dados/01_identificacao_bruta.csv`), ou caminho informado em `--entrada`.
 
-1. **OpenAlex (`api.openalex.org/works/https://doi.org/{doi}`):**
+  * Cache positivo local: `dados/01_identificacao_completa.csv` (carregado por `carregar_cache_existente` por `id_ref` quando já contém `resumo` ou `palavras_chave`).
 
-   * Reconstrói o texto corrido do resumo a partir do índice invertido (`abstract_inverted_index`) ordenado por posição (`reconstruir_abstract_openalex`).
+  * Planilha de triagem (opcional): `dados/02_triagem_decisao.csv` (lida por `carregar_mapa_triagem` para associar `id_ref` a `status_triagem` no relatório).
 
-   * Extrai `keywords` oficiais da obra; caso ausentes, utiliza os 5 principais `concepts` como *fallback* temático, separados por `; `.
+  * Lista de bloqueio (opcional): `protocolo/blacklist_enriquecimento.json` (lida por `carregar_blacklist` para ignorar `ids_bloqueados`).
 
-2. **Crossref (`api.crossref.org/works/{doi}`):**
+  * Cache negativo persistente: gerenciado por `CacheNegativo(etapa="extrair_resumos", ...)` por assinatura SHA-256 (`gerar_assinatura_registro`).
 
-   * Acionada se ainda faltar resumo ou palavras-chave após a OpenAlex.
+* **Campos/Colunas esperadas:** `id_ref`, `titulo`, `autores`, `ano`, `doi_ou_url`, `resumo`, `palavras_chave` (e colunas previstas no esquema de `01_identificacao_completa`).
 
-   * Limpa tags XML/JATS (`<jats:p>`) do campo `abstract` e extrai `subject` como descritores complementares.
+### 3.2. Saídas
 
-### 3.2. Camada 2: Busca por Título na OpenAlex com Trava Anti-Colisão
+* **Destino dos dados consolidados:** `dados/01_identificacao_completa.csv`, alinhado às colunas de `colunas_saida` e gravado atomicamente via `salvar_csv_atomico` (suprimido em `--dry-run`).
 
-Caso o registro não possua DOI ou a Camada 1 não tenha preenchido ambos os campos, busca o título na OpenAlex (`per-page=5`) e submete cada candidato à função **`validar_match_bibliografico()`**:
+* **Relatório de auditoria:** `logs/relatorio_resumos.md`, gravado atomicamente via `salvar_texto_atomico` por `gerar_relatorio_resumos`, apresentando cobertura de resumos, distribuição por origem/método e tabela de registros sem resumo recuperado (suprimido em `--dry-run`).
 
-* Bloqueia obras seriadas ou edições anuais divergentes (`extrair_marcadores_seriados`);
+* **Log e métricas da etapa:** emitidos via logger `extrair_resumos_palavras_chave` (`familia="01"`) e retornados em `ResultadoEtapa` (`registros_totais`, `registros_com_resumo`, `registros_com_palavras_chave`, `registros_sem_resumo`, `aprovados_sem_resumo`, `consultas_rede`, `ignorados_cache_negativo`).
 
-* Exige coerência de ano com tolerância máxima de $\pm 1$ ano;
+## 4. Regras de Extração e Funcionamento
 
-* Exige interseção de pelo menos 1 sobrenome normalizado (`extrair_sobrenomes`) e similaridade $\ge 80\%$ (ou $\ge 92\%$ quando não houver autoria para cruzamento).
+1. **Preservação, cache e filtros iniciais (`_processar_registro`):**
 
-### 3.3. Camada 3: Raspagem HTML Leve (`fazer_scraping_metadados`)
+   * Higieniza `resumo` e `palavras_chave` da base de entrada e do cache existente em `01_identificacao_completa.csv` via `limpar_texto_bibliografico`.
 
-Quando o registro possui uma URL HTTP/HTTPS válida (ex.: portais OJS, SciELO, repositórios DSpace) e ainda restam campos vazios:
+   * Se `id_ref` estiver na blacklist, contabiliza em `"Ignorado (Blacklist)"` e ignora.
 
-* **Filtro de Segurança:** Ignora URLs que apontam diretamente para arquivos binários (`.pdf` ou `/download/`) ou respostas cujo `Content-Type` não seja `text/html`.
+   * Se ambos os campos já estiverem preenchidos, contabiliza como `"Preservado de 01_identificacao_bruta_enriquecido.csv"` ou `"Cache existente (01_identificacao_completa.csv)"` sem consultar a rede.
 
-* **Correção de Charset:** Detecta respostas `ISO-8859-1` mal declaradas e ajusta para `apparent_encoding` antes do *parsing* com `BeautifulSoup`.
+   * Gera a assinatura do registro com `titulo`, `ano`, `doi_ou_url`, `resumo_atual` e `kw_atual`; se `cache_neg.deve_pular(id_ref, assinatura)` retornar `True` (quando não há `--forcar-reconsulta`), contabiliza em `"Ignorado (Cache Negativo)"`.
 
-* **Extração Prioritária de Metatags Acadêmicas:** Busca primeiro tags padronizadas (`citation_abstract`, `DC.Description`, `DCTERMS.abstract`, `og:description`, `description`) exigindo comprimento mínimo $> 120$ caracteres para descartar slogans genéricos de site.
+2. **Cascata de recuperação (`recuperar_metadados_cascata`):**
 
-* **Fallback em Blocos DOM:** Caso as metatags estejam ausentes, inspeciona seletores padrão de repositórios científicos (`section.item.abstract`, `div#articleAbstract div`, `div.simple-item-view-description`), removendo prefixos como `"Resumo:"` ou `"Abstract:"`.
+   * **OpenAlex por DOI (`consultar_openalex_por_doi`):** consulta `https://api.openalex.org/works/https://doi.org/{doi}`, reconstrói o resumo com `reconstruir_abstract_openalex` e extrai palavras-chave/conceitos com `extrair_keywords_openalex`.
 
-* **Palavras-Chave Web:** Extrai `citation_keywords`, `DC.Subject`, `keywords` ou `section.item.keywords span.value`, separando por `;` ou `,` e eliminando duplicatas preservando a ordem.
+   * **Crossref por DOI (`consultar_crossref_por_doi`):** se ainda faltar resumo ou palavras-chave e houver DOI, consulta `https://api.crossref.org/works/{doi}`, higieniza `abstract` e agrega `subject` separados por `; `.
 
-## 4. Higienização Unificada e Persistência Atômica
+   * **OpenAlex por título (`consultar_openalex_por_titulo`):** se ainda faltar algum campo e `"corrompida"` não constar em `titulo.lower()` (com `len(titulo.strip()) >= 10`), busca em `https://api.openalex.org/works` (`per-page=5`), calcula similaridade com `calcular_similaridade_titulos` e exige aprovação em `validar_match_bibliografico` (`limiar_similaridade`, `limiar_sem_autor`, `tolerancia_anos`).
 
-* **Conformidade com `normalizacao_campos.py`:** Todos os textos extraídos (sejam de cache, APIs ou HTML) passam por `limpar_texto_bibliografico()`, garantindo reparo automático de *mojibake*, remoção de entidades HTML/tags JATS, colapso de espaços e conversão de sentinelas nulas (`"N/A"`, `"nan"`, etc.) para `""`.
+   * **Scraping HTML (`fazer_scraping_metadados`):** se ainda faltar resumo ou palavras-chave e `url_original` iniciar com `"http"` (sem terminar em `.pdf` ou conter `"/download/"`), lê até `max_html_bytes` em blocos via `_ler_html_limitado`, ajusta codificação `iso-8859-1` para `utf-8` quando necessário e extrai resumo via `_extrair_resumo_html` (`> min_chars_resumo`) e palavras-chave via `_extrair_palavras_chave_html`.
 
-* **Alinhamento ao Esquema FAIR:** Projeta o DataFrame resultante estritamente na ordem de colunas declarada em `datapackage.json` para `01_identificacao_completa.csv`.
+   * Apenas campos vazios são preenchidos por `_aplicar_candidato`, registrando a origem do resumo obtido.
 
-* **Escrita Atômica (`salvar_csv_atomico` / `salvar_texto_atomico`):** Tanto o dataset CSV quanto o relatório Markdown são gravados primeiro em arquivos temporários `.tmp` em `UTF-8` e substituídos via `os.replace()`, prevenindo corrupção em caso de falha de energia ou interrupção de rede.
+3. **Atualização de caches, alertas e encerramento:**
 
-## 5. Artefato de Auditoria Gerado
+   * Fora do `dry_run`, se novos campos forem recuperados, limpa o registro no cache negativo (`cache_neg.limpar_registro(id_ref)`); caso contrário, registra falha (`cache_neg.registrar_falha(..., motivo="sem_resumo_ou_kw_nas_fontes")`) e salva periodicamente a cada `BATCH_SALVAMENTO_ENRIQUECIMENTO` consultas, garantindo `cache_neg.salvar()` no bloco `finally`.
 
-Ao término da execução, gera `logs/relatorio_resumos.md` contendo:
+   * Se restarem registros sem resumo ao final, registra alerta e define `resultado.codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE`.
 
-* Taxa percentual de cobertura de resumos (`com_resumo / total`);
+## 5. Como Executar
 
-* Tabela de distribuição quantitativa por origem da recuperação (Preservado da coleta, Cache, OpenAlex DOI, Crossref DOI, OpenAlex Título, Scraping HTML, Blacklist, Cache Negativo e Não encontrado);
+```
+python scripts/extrair_resumos_palavras_chave.py
 
-* Lista de pendências (`Registros Sem Resumo Recuperado`) cruzada com `status_triagem` (`02_triagem_decisao.csv`) para orientar a busca manual dos resumos faltantes.
+```
+
+* **Argumentos / Flags:**
+
+  * `--entrada <caminho>`: define um arquivo CSV de entrada alternativo.
+
+  * `--forcar-reconsulta`: ignora o cache negativo e reconsulta todos os registros sem resumo/palavras-chave.
+
+  * `--sem-backup`: não gera snapshots pré-escrita em `dados/.historico/`.
+
+  * `--dry-run`: executa as consultas em memória sem gravar CSV, cache ou relatório.
+
+  * `--json`: emite o resultado estruturado da etapa em formato JSON.
+
+* **Exemplo de execução e resultado esperado:**
+
+  * Executar `python scripts/extrair_resumos_palavras_chave.py --dry-run` realiza a avaliação e as consultas em memória sem gravar `dados/01_identificacao_completa.csv`, `logs/relatorio_resumos.md` ou atualizações persistentes do cache negativo, exibindo o resumo da execução.
+
+  * Em execução normal sem `--dry-run`, atualiza `dados/01_identificacao_completa.csv` e `logs/relatorio_resumos.md`, retornando código `0` (`SUCESSO`) quando todos os registros têm resumo ou `2` (`ALERTA_NAO_BLOQUEANTE`) quando há pendências de resumo.
+
+## 6. Estrutura do Código e Principais Funções
+
+* **`ParametrosExtracaoResumos`:** dataclass imutável (`frozen=True`) com `a_partir_config(config)` para carregar limiares, tolerância de anos, timeouts, limite de bytes HTML, tamanho mínimo de resumo e e-mail de contato.
+
+* **Resolução, cache e auxiliares:** `_resolver_caminho_opcional`, `carregar_config_execucao`, `extrair_marcadores_seriados`, `carregar_blacklist`, `carregar_mapa_triagem`, `carregar_cache_existente`, `_formatar_caminho_relativo` e `_registrar_sem_resumo`.
+
+* **Consultas, extração HTML e cascata:** `extrair_keywords_openalex`, `consultar_openalex_por_doi`, `consultar_crossref_por_doi`, `consultar_openalex_por_titulo`, `_ler_html_limitado`, `_extrair_resumo_html`, `_extrair_palavras_chave_html`, `_fechar_resposta_segura`, `fazer_scraping_metadados`, `_aplicar_candidato` e `recuperar_metadados_cascata`.
+
+* **Processamento, relatório e orquestração:** `_processar_registro`, `gerar_relatorio_resumos`, `executar(...)` e `main()`.
+
+## 7. Logs, Erros e Observabilidade
+
+* **Níveis e formato de log:** Utiliza `obter_logger("extrair_resumos_palavras_chave", familia="01")` e `registrar_separador_etapa` do sistema unificado de logging (`base/logger.py`), com suporte a modo JSON (`--json`).
+
+* **Cenários de erro comuns e tratamento:**
+
+  * Arquivo de entrada inexistente ou ilegível (`OSError`, `pd.errors.EmptyDataError`, `pd.errors.ParserError`) registra erro bloqueante em `ResultadoEtapa` (`resultado.registrar_erro`) e encerra antes da gravação.
+
+  * Falhas em chamadas HTTP/JSON/HTML (`requests.RequestException`, `ValueError`, `TypeError`, `UnicodeDecodeError`) são capturadas em nível `debug` sem interromper o processamento dos demais registros, apoiando-se em `ClienteHTTPResiliente` e na persistência garantida do `CacheNegativo` no `finally`.
+
+## 8. Histórico de Alterações
+
+| Versão | Data | Autor | Descrição | 
+| ----- | ----- | ----- | ----- | 
+| `0.1` | `2026-12-14` | Assistente | Documentação técnica inicial gerada a partir de `extrair_resumos_palavras_chave.py`. | 
+| `0.2` | `2026-12-14` | Assistente | Atualização alinhada ao código atual de `extrair_resumos_palavras_chave.py`, ao mapa `CONTEXTO.local_14.md` e à documentação anterior. | 

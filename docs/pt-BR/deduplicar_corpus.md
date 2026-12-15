@@ -2,62 +2,83 @@
 
 ## 1. Visão Geral e Papel na Arquitetura
 
-O script `scripts/deduplicar_corpus.py` é o **auditor pós-enriquecimento de duplicatas latentes e conflitos de triagem** do pipeline RSL/PRISMA.
+O módulo `scripts/deduplicar_corpus.py` é a etapa executável do pipeline da Revisão Sistemática da Literatura (RSL / protocolo PRISMA) responsável por consolidar `dados/01_identificacao_bruta.csv` (`01_identificacao_bruta`) em `dados/01_identificacao_unica.csv` (`01_identificacao_unica`), eliminando duplicatas intra-base e inter-bases antes da triagem.
 
-Embora a deduplicação primária ocorra logo após a coleta bruta (`deduplicar_identificacao.py`), o enriquecimento automatizado de metadados (`enriquecer_metadados.py` e `extrair_resumos_palavras_chave.py`) frequentemente revela **DOIs oficiais, URLs permanentes ou títulos completos** que estavam ausentes ou truncados na exportação original. Esse refinamento pode evidenciar que dois registros tratados como distintos correspondem, na verdade, à mesma obra.
+Na arquitetura do projeto (`scripts/`), o script:
 
-O `deduplicar_corpus.py` audita `dados/01_identificacao_completa.csv` (`01c`) cruzado com `dados/02_triagem_decisao.csv` (`02`), emitindo um relatório estruturado em `logs/relatorio_duplicatas.md` sem mutar os CSVs de dados.
+* Integra-se ao pacote `base` (`base/__init__.py`) para normalização bibliográfica, similaridade lexical, resolução de caminhos via `datapackage.json`, escrita atômica (`salvar_csv_atomico` e `salvar_texto_atomico`), logging estruturado (`obter_logger`) e conformidade ao contrato `EtapaPipeline` (`executar(config, dry_run) -> ResultadoEtapa`).
 
-## 2. Regras de Negócio e Critérios de Detecção em 3 Camadas
+* Gera artefatos rastreáveis para o fluxo PRISMA: `01_identificacao_unica.csv`, `01_deduplicacao_log.csv` (resolvido via `datapackage.json` com fallback para `ARQUIVO_DEDUP_LOG_PADRAO` em `logs/01_deduplicacao_log.csv`) e o relatório `logs/relatorio_deduplicacao_prisma.md`.
 
-Para evitar contagem duplicada de um mesmo par entre critérios distintos, o script mantém um conjunto de chaves canônicas ordenadas (`pares_vistos = {tuple(sorted([id1, id2]))}`) e aplica **3 camadas sequenciais de detecção**:
+## 2. Parâmetros, Blocagem e Regras de Deduplicação
 
-### 2.1. Camada 1: DOI Canônico Idêntico (`extrair_doi_puro`)
+### 2.1. `ParametrosDeduplicacao` e `ConfigGlobal`
 
-* Extrai o identificador `10.xxxx/...` normalizado em minúsculas via `extrair_doi_puro()` (de `normalizacao_campos.py`), ignorando variações de prefixo (`https://doi.org/`, `http://dx.doi.org/`, `doi:`).
+Os limiares e regras de blocagem são encapsulados na dataclass imutável `ParametrosDeduplicacao`, carregada via `ParametrosDeduplicacao.a_partir_config(config)` com os seguintes padrões:
 
-* Qualquer agrupamento com $\ge 2$ registros compartilhando o mesmo DOI é registrado com `score = 1.0` (`DOI idêntico`).
+* `limiar_sim_autor: float = 0.90` (`DEDUP_SIMILARIDADE_AUTOR`): similaridade mínima de título exigida quando há sobrenome em comum.
 
-### 2.2. Camada 2: URL Canônica Idêntica (`normalizar_url`)
+* `limiar_sim_titulo_estrito: float = 0.96` (`DEDUP_SIMILARIDADE_TITULO_ESTRITO`): similaridade mínima de título quando nenhum dos registros possui sobrenomes extraídos.
 
-* Remove esquema (`http://` ou `https://`), prefixo `www.` e barras finais (`/`).
+* `tolerancia_anos: int = 1` (`DEDUP_TOLERANCIA_ANOS`): diferença máxima absoluta permitida entre anos de publicação de 4 dígitos.
 
-* **Regra Anti-Falso Positivo de Portal:** URLs raiz sem caminho específico (ex.: `https://scielo.br` ou `https://scholar.google.com`) são descartadas (`"/" not in u`), impedindo que registros distintos com links genéricos de agregadores sejam agrupados indevidamente.
+* `tamanho_prefixo: int = 18` (`DEDUP_TAMANHO_PREFIXO`): tamanho máximo da chave de prefixo de título usada na blocagem.
 
-### 2.3. Camada 3: Similaridade Lexical de Título com Salvaguardas (`SequenceMatcher`)
+* `tamanho_minimo_prefixo: int = 12` (`DEDUP_TAMANHO_MINIMO_PREFIXO`): tamanho mínimo da chave de prefixo para formar bloco de comparação.
 
-Para pares não capturados por DOI ou URL (ex.: versão *preprint* sem DOI vs. versão publicada em periódico):
+### 2.2. Blocagem de Candidatos (`_construir_candidatos_pares`)
 
-1. **Filtro de Comprimento e Integridade:** Títulos higienizados (`limpar_texto_bibliografico`) com menos de `12` caracteres ou marcados como `"codificação corrompida"` são ignorados.
+Para evitar comparação quadrática ingênua, `_construir_candidatos_pares()` indexa os registros em dois dicionários:
 
-2. **Invariância de Marcadores Seriados (`extrair_marcadores_seriados`):** Bloqueia o pareamento caso os títulos possuam indicadores divergentes de parte, volume, edição, capítulo, tomo ou ano embutido (ex.: *"Parte I"* vs. *"Parte II"*), evitando falsos alertas em obras seriadas.
+* **Bloco por DOI:** agrupa índices de registros com mesmo `extrair_doi_puro(reg.get("doi_ou_url", ""))`.
 
-3. **Limiar de Similaridade:** Exige razão de semelhança $\ge 88\%$ (`LIMIAR_SIMILARIDADE_TITULO_PADRAO = 0.88`, configurável via `--limiar`).
+* **Bloco por prefixo de título:** agrupa índices com mesma chave de `_chave_prefixo_titulo(reg.get("titulo", ""), params.tamanho_prefixo)` quando o comprimento for $\ge$ `params.tamanho_minimo_prefixo`.
 
-4. **Coerência Temporal (**$\pm 1$ **ano):** Se ambos os registros possuem ano de 4 dígitos válido (`normalizar_ano`), descarta pares com diferença superior a `1` ano.
+Os pares `(idx_a, idx_b)` com `idx_a < idx_b` formam o conjunto de candidatos avaliados em ordem lexicográfica.
 
-5. **Interseção de Autoria (`extrair_sobrenomes`):** Quando ambos os registros informam autores, exige pelo menos **1 sobrenome normalizado em comum** ($\ge 3$ caracteres), bloqueando colisões entre estudos homônimos de autores diferentes.
+### 2.3. Equivalência entre Pares (`verificar_duplicata`)
 
-## 3. Isolamento de Conflitos Críticos no Protocolo PRISMA
+Para cada par candidato `(r1, r2)`, `verificar_duplicata()` aplica as seguintes regras:
 
-Ao cruzar cada par detectado com o status atual em `dados/02_triagem_decisao.csv`, o script separa os achados em dois níveis de criticidade no relatório `logs/relatorio_duplicatas.md`:
+1. **DOI explícito (`extrair_doi_puro`):** se ambos possuem DOI extraível, retornam `(True, "DOI_EXATO", 1.0)` se forem iguais ou `(False, "", 0.0)` se forem distintos (evitando pareamento indevido quando DOIs diferentes são informados).
 
-* **Seção 1 — Conflitos Críticos no Corpus Aprovado:** Destaca exclusivamente os pares em que **ambos** os registros possuem `status_triagem == "Aprovado"`. Esses casos exigem intervenção imediata do pesquisador (excluindo um dos registros por duplicidade na Etapa 02) para não distorcer a contagem de estudos elegíveis e a síntese final do fluxograma PRISMA.
+2. **Título higienizado (`limpar_texto_bibliografico`):** exige títulos não vazios em ambos os registros.
 
-* **Seção 2 — Todos os Pares Sinalizados na Identificação:** Lista a totalidade dos pares detectados (incluindo aqueles em que um dos itens já está `"Excluído"` ou `"Pendente"`), garantindo rastreabilidade completa da auditoria.
+3. **Marcadores seriados (`extrair_marcadores_seriados`):** se os conjuntos de marcadores seriados/anos no título diferirem (ex.: partes, volumes, edições), retorna `(False, "", 0.0)`.
 
-## 4. Persistência Atômica e Exemplos de Uso via CLI
+4. **Janela temporal (`normalizar_ano`):** quando ambos os registros têm ano numérico de 4 dígitos, rejeita se `abs(int(ano1) - int(ano2)) > params.tolerancia_anos`.
 
-O relatório `logs/relatorio_duplicatas.md` é gravado atomicamente via arquivo temporário `.md.tmp` seguido de `os.replace()`.
+5. **Similaridade e autoria (`calcular_similaridade_titulos` e `extrair_sobrenomes`):**
 
-```
-# Executa auditoria padrão em dados/01_identificacao_completa.csv
+   * Se ambos os registros possuem sobrenomes extraídos, confirma duplicata com `regra_match = "TITULO_ANO_AUTOR"` quando `sob1.intersection(sob2)` não é vazio e `sim >= params.limiar_sim_autor`.
+
+   * Se nenhum dos dois possui sobrenomes extraídos, confirma com `regra_match = "TITULO_ESTRITO"` quando `sim >= params.limiar_sim_titulo_estrito`.
+
+## 3. Agrupamento Transitivo e Consolidação de Clusters
+
+* **Componentes conexos (`UnionFind`):** utiliza estrutura *Disjoint-Set* com compressão de caminho e união por posto (`posto`) para agrupar transitivamente pares confirmados em `agrupar_duplicatas()`.
+
+* **Eleição do registro canônico (`_consolidar_unico_cluster`):** ordena os membros do cluster por chave decrescente composta por `_pontuar_completude_registro(reg)` — que retorna `(campos_preenchidos_em_CAMPOS_COMPLETUDE, len(resumo_limpo))` — e `-idx` como critério de desempate estável. O primeiro elemento torna-se o registro canônico (`canon`).
+
+* **Herança de campos e rastreabilidade:**
+
+  * `_herdar_campos_faltantes()` preenche campos vazios de `canon` dentre `CAMPOS_HERDAVEIS` (`"autores"`, `"ano"`, `"veiculo_publicacao"`, `"doi_ou_url"`, `"resumo"`) com valores não vazios dos demais membros do cluster (normalizando o ano via `normalizar_ano()`).
+
+  * Consolida `bases_encontradas` (valores distintos de `base_busca` separados por `"; "`) e `ids_duplicados_agrupados` (IDs dos demais membros separados por `"; "`).
+
+  * Classifica cada duplicata consolidada como `"INTRA_BASE"` (mesma `base_busca` normalizada em minúsculas entre duplicado e canônico) ou `"INTER_BASES"`, e registra a regra/similaridade do par `(min_idx, max_idx)` ou `"TRANSITIVO_CLUSTER"` (`1.0`) quando a ligação ocorre apenas por transitividade.
+
+## 4. Execução, Códigos de Retorno e Uso via CLI
+
+A função `executar()` alinha as colunas de `df_unico` e `df_log` ao `datapackage.json` (`_alinhar_colunas_datapackage()`), registra métricas (`registros_brutos`, `registros_unicos`, `duplicatas_removidas`, `duplicatas_inter_bases`, `duplicatas_intra_base`, `registros_brutos_sem_doi`) e define `CodigoRetorno.ALERTA_NAO_BLOQUEANTE` quando há alertas (como registros brutos sem DOI válido).
+
+```bash
+# Execução padrão gerando CSVs e relatório PRISMA
 python scripts/deduplicar_corpus.py
 
-# Ajusta o limiar de similaridade de título para 90%
-python scripts/deduplicar_corpus.py --limiar 0.90
+# Simulação em memória sem alterar arquivos em disco
+python scripts/deduplicar_corpus.py --dry-run
 
-# Audita um dataset específico
-python scripts/deduplicar_corpus.py --entrada dados/01_identificacao_bruta_enriquecido.csv
-
+# Caminhos alternativos, sem snapshot pré-escrita e saída JSON
+python scripts/deduplicar_corpus.py --entrada dados/01_identificacao_bruta.csv --saida dados/01_identificacao_unica.csv --sem-backup --json
 ```

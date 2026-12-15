@@ -1,71 +1,75 @@
-# Documentação Técnica: `cache_negativo.py`
+# Documentação Técnica: `base/cache_negativo.py`
 
 ## 1. Visão Geral e Papel na Arquitetura
 
-O módulo `scripts/cache_negativo.py` é o **componente compartilhado de otimização de chamadas externas e controle de estado negativo** utilizado pelos scripts de enriquecimento bibliográfico (`enriquecer_metadados.py` e `extrair_resumos_palavras_chave.py`).
+O módulo `scripts/base/cache_negativo.py` pertence à camada de infraestrutura compartilhada (`scripts/base/`) do pipeline de Revisão Sistemática da Literatura (RSL / protocolo PRISMA). Ele fornece o mecanismo de **cache negativo persistente com expiração baseada em TTL (*Time-To-Live*)** para evitar reconsultas repetitivas a APIs acadêmicas externas em registros que já não retornaram metadados em execuções anteriores.
 
-Em execuções iterativas do pipeline RSL/PRISMA, registros pertencentes à literatura cinzenta, anais locais ou documentos sem DOI frequentemente não retornam metadados nas APIs públicas (Crossref, OpenAlex, Semantic Scholar, CORE). Sem um mecanismo de memória persistente, cada nova execução do pipeline repetiria dezenas de requisições HTTP infrutíferas, aumentando o tempo de processamento e o risco de bloqueio por limite de taxa (*rate-limit HTTP 429*).
+Na arquitetura do projeto, o módulo é importado pelo pacote `base` (`base/__init__.py`) e consumido principalmente por etapas de enriquecimento e recuperação bibliográfica (como `enriquecer_metadados.py` e `extrair_resumos_palavras_chave.py`), reduzindo latência, consumo de rede e exposição a *rate limits* em execuções iterativas.
 
-O módulo centraliza esse controle no arquivo JSON `logs/.cache_consultas_sem_retorno.json`, isolando o histórico por etapa (`etapa`).
+## 2. Assinatura Determinística de Registros
 
-## 2. Regras de Negócio e Lógica de Funcionamento
+Para que correções nos metadados de um registro não permaneçam mascaradas por uma falha antiga, a validação do cache combina o identificador do registro (`id_ref`) a uma assinatura criptográfica calculada a partir dos campos informados:
 
-### 2.1. Assinatura Criptográfica Determinística (`gerar_assinatura_registro`)
+* `_valor_canonico_assinatura(valor)`: trata `None` e `NaN` (`valor != valor`) como string vazia `""`; caso contrário, converte para `str`, aplica `.strip()` e `.lower()`.
 
-Para evitar que um registro fique permanentemente bloqueado mesmo após o pesquisador corrigir manualmente seu título, ano, autores ou DOI na planilha, o cache negativo **não se baseia apenas no `id_ref`**.
+* `gerar_assinatura_registro(campos)`: ordena as chaves de `campos` em ordem lexicográfica, normaliza cada valor via `_valor_canonico_assinatura()`, serializa em JSON determinístico (`json.dumps(..., ensure_ascii=False, sort_keys=True)`) e retorna o *digest* hexadecimal `SHA-256` completo (64 caracteres em letras minúsculas) codificado em `UTF-8`.
 
-* A função `gerar_assinatura_registro(campos)` ordena alfabeticamente as chaves relevantes da busca, normaliza os valores (`strip().lower()`), concatena no formato `chave:valor` separado por `|` e gera um *hash* `SHA-256` truncado em `16` caracteres.
+* **Invalidação por alteração de metadados:** sempre que o valor normalizado de qualquer campo incluído em `campos` muda, a assinatura `SHA-256` muda e `deve_pular()` passa a retornar `False`, forçando nova consulta.
 
-* **Regra de Invalidação Automática:** Se qualquer metadado usado como chave de busca for editado pelo pesquisador (ex.: correção de ortografia no título ou inserção manual de DOI), a assinatura muda, `deve_pular()` retorna `False` e o registro é automaticamente reconsultado nas APIs.
+## 3. Classe `CacheNegativo` e Regras de Funcionamento
 
-### 2.2. Ciclo de Vida da Entrada no Cache (`CacheNegativo`)
+A classe `CacheNegativo` gerencia um dicionário de falhas em memória (`self._registros`), controlado por uma flag de modificação (`self._sujo`) e persistido em disco como arquivo JSON.
 
-1. **Verificação (`deve_pular(id_ref, assinatura)`):**
+### 3.1. Inicialização e Carregamento (`__init__` e `_carregar`)
 
-   * Retorna `False` imediatamente se o cache estiver desativado (`ativo=False`, acionado via flag `--forcar-reconsulta` nos scripts consumidores).
+* **Parâmetros do construtor:**
+  * `etapa: str`: nome da etapa associada ao cache (`.strip()`).
+  * `ativo: bool = True`: habilita ou suspende a supressão de reconsultas em `deve_pular()`.
+  * `ttl_dias: int | None = None`: período de validade em dias; quando `None`, consulta `config.get_int("CACHE_NEGATIVO_TTL_DIAS", CACHE_NEGATIVO_TTL_DIAS)` (padrão `30` dias em `base/constantes.py`).
+  * `arquivo_cache: Path | None = None`: caminho do JSON de persistência; quando `None`, utiliza `PASTA_LOGS / f".cache_negativo_{self.etapa}.json"`.
+  * `config: ConfigGlobal | None = None`: instância de configuração; quando `None`, utiliza `CONFIG`.
 
-   * Consulta a entrada da etapa atual (`enriquecer_metadados` ou `extrair_resumos`). Caso o `id_ref` exista com a mesma `assinatura` e não tenha expirado (`_expirou()`), retorna `True` para pular as requisições HTTP.
+* **Carregamento compatível (`_carregar`):** lê o JSON em `UTF-8`. Se o objeto raiz contiver a chave `"registros"`, extrai esse mapeamento; caso contrário, ignora as chaves de cabeçalho (`_CHAVES_CABECALHO_CACHE`: `{"etapa", "ttl_dias", "atualizado_em", "registros"}`) para suportar estruturas planas legadas. Entradas não-dict são convertidas para `{"assinatura": str(v), "timestamp": ""}`. Em qualquer exceção na leitura ou decodificação, inicia `self._registros` vazio (`{}`).
 
-2. **Registro de Falha (`registrar_falha(id_ref, assinatura, motivo)`):**
+### 3.2. Expiração por TTL e Consulta (`_esta_expirado` e `deve_pular`)
 
-   * Armazena a `assinatura`, o `motivo` técnico da ausência (ex.: `"sem_novos_metadados"`, `"sem_resumo_ou_kw_nas_fontes"`), o carimbo temporal em UTC (`%Y-%m-%d %H:%M:%S UTC`) e o contador incremental de `tentativas` para aquela assinatura.
+* **Cálculo de expiração (`_esta_expirado`):**
+  * Se `self.ttl_dias <= 0`, a entrada não expira (`False`).
+  * Interpreta `entrada.get("timestamp")` via `_interpretar_timestamp_utc()`, que aceita strings ISO-8601 (incluindo sufixo `Z`, convertido para `+00:00`, e timestamps *naive*, assumidos como `timezone.utc`).
+  * Se o timestamp estiver ausente ou inválido (`None`), retorna `True` para que a entrada seja reavaliada e receba carimbo UTC válido.
+  * Quando há `datetime` válido, compara `(agora - dt_registro) >= timedelta(days=self.ttl_dias)`, onde `agora` é `referencia` ou `_agora_utc()` (`datetime.now(timezone.utc)`).
 
-3. **Promoção / Limpeza (`limpar_registro(id_ref)`):**
+* **Decisão de pular (`deve_pular(id_ref, assinatura)`):**
+  1. Se `not self.ativo`, retorna `False`.
+  2. Busca `entrada = self._registros.get(id_ref)`; se ausente ou vazia, retorna `False`.
+  3. Se `str(entrada.get("assinatura", "")) != assinatura`, retorna `False`.
+  4. Se `self._esta_expirado(entrada)`, retorna `False`.
+  5. Caso contrário, retorna `True`.
 
-   * Caso uma nova consulta (por alteração de metadados, expiração de TTL ou `--forcar-reconsulta`) recupere com sucesso os dados faltantes, o registro é removido imediatamente do cache negativo.
+### 3.3. Registro, Limpeza, Purga e Salvamento Atômico
 
-### 2.3. Suporte Opcional a TTL (Expiração Temporal)
+* `registrar_falha(id_ref, assinatura, motivo="nao_encontrado", timestamp_utc=None)`: grava em `self._registros[id_ref]` um dicionário com `"assinatura"`, `"motivo"` e `"timestamp"` formatado como `%Y-%m-%dT%H:%M:%SZ` em UTC, marcando `self._sujo = True`.
 
-* O construtor `CacheNegativo(etapa, ativo=True, ttl_dias=None)` aceita um prazo opcional de validade em dias (`ttl_dias`).
+* `limpar_registro(id_ref)`: remove `id_ref` de `self._registros` se presente e marca `self._sujo = True`.
 
-* Quando configurado, `_expirou()` calcula a diferença em dias entre `ultima_tentativa` e o horário atual em UTC. Se $\text{idade} \ge \text{ttl\_dias}$, o registro volta a ser elegível para consulta, permitindo capturar obras *Online First* ou *preprints* indexados posteriormente pelas bases.
+* `purgar_expirados()`: quando `self.ttl_dias > 0`, remove todas as entradas de `self._registros` para as quais `_esta_expirado(..., referencia=agora)` é `True`, marca `self._sujo = True` se houver remoção e retorna a quantidade removida.
 
-### 2.4. Persistência Atômica e Preservação entre Etapas (`salvar`)
+* `salvar()`: executa `self.purgar_expirados()`. Se `not self._sujo`, encerra sem gravar. Se `not self._registros` e `not self.arquivo_cache.exists()`, limpa `self._sujo = False` sem criar arquivo vazio. Caso contrário, monta o payload com `"etapa"`, `"ttl_dias"`, `"atualizado_em"` (`%Y-%m-%dT%H:%M:%SZ`) e `"registros"` ordenados por chave, persiste via `salvar_texto_atomico(..., self.arquivo_cache)` e redefine `self._sujo = False`.
 
-* **Escrita Preguiçosa (*Dirty Flag*):** A flag interna `self._alterado` evita operações de I/O em disco caso nenhuma entrada tenha sido adicionada, atualizada ou removida durante a execução, sendo redefinida para `False` logo após o salvamento.
+## 4. Estrutura do Arquivo Persistido
 
-* **Isolamento Multi-Etapa:** Antes de gravar, relê o arquivo `logs/.cache_consultas_sem_retorno.json` para preservar os dicionários das demais etapas e ordena as chaves por `id_ref` para manter o arquivo legível e auditável.
-
-* **Escrita Atômica (`os.replace` via `.tmp`):** Grava o conteúdo JSON primeiro em `.cache_consultas_sem_retorno.json.tmp` em `UTF-8` e realiza a substituição atômica via `os.replace()`, garantindo que interrupções (`Ctrl+C` dentro de blocos `try ... finally`) não corrompam o histórico acumulado.
-
-## 3. Estrutura do Arquivo Persistido (`logs/.cache_consultas_sem_retorno.json`)
+Por padrão (`arquivo_cache=None`), cada etapa grava seu próprio arquivo em `logs/.cache_negativo_<etapa>.json` (por exemplo, `logs/.cache_negativo_enriquecer_metadados.json`):
 
 ```json
 {
-  "enriquecer_metadados": {
-    "REF_042": {
-      "assinatura": "a1b2c3d4e5f60718",
-      "motivo": "sem_novos_metadados",
-      "tentativas": 1,
-      "ultima_tentativa": "2026-12-07 23:45:10 UTC"
-    }
-  },
-  "extrair_resumos": {
-    "REF_042": {
-      "assinatura": "9f8e7d6c5b4a3210",
-      "motivo": "sem_resumo_ou_kw_nas_fontes",
-      "tentativas": 1,
-      "ultima_tentativa": "2026-12-07 23:46:02 UTC"
+  "etapa": "enriquecer_metadados",
+  "ttl_dias": 30,
+  "atualizado_em": "2026-12-14T20:50:11Z",
+  "registros": {
+    "REF042": {
+      "assinatura": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "motivo": "nao_encontrado",
+      "timestamp": "2026-12-14T20:45:00Z"
     }
   }
 }

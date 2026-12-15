@@ -1,103 +1,104 @@
-# Documentação Técnica: `validar_dados.py`
+# Documentação Técnica — `validar_dados.py`
 
 ## 1. Visão Geral e Papel na Arquitetura RSL/PRISMA
 
-O script `scripts/validar_dados.py` atua como o **portão de auditoria, qualidade de dados e integridade referencial** do pipeline de Revisão Sistemática da Literatura (RSL) baseado no protocolo **PRISMA 2020** e nos padrões **Frictionless Data / FAIR**.
+O módulo `validar_dados.py` (mapeado no contexto estático em `scripts/validar_dados.py`, com `2051` linhas) atua como auditor de qualidade, integridade referencial, consistência do fluxo PRISMA 2020 e conformidade FAIR (`datapackage.json`) das bases da Revisão Sistemática da Literatura (RSL) sobre racismo algorítmico e LLMs.
 
-Ele é responsável por garantir que nenhuma anomalia estrutural, perda de rastreabilidade durante a deduplicação, erro de codificação ou quebra relacional entre as famílias de dados (`00` a `04`) passe despercebida antes ou depois da execução das etapas automatizadas.
+Ele implementa o contrato padrão `EtapaPipeline` (`executar(config, dry_run) -> ResultadoEtapa`) e o sistema unificado de logging (`obter_logger`), podendo ser invocado diretamente via CLI, como `EtapaPipeline` ou por orquestradores (como as etapas 1 e 10 da Família 01 em `exec/executar_pipeline_01.py`).
 
-### Modos de Operação
+### Modos de Operação e Escopos
 
-O validador opera em dois regimes distintos, controlados pela flag de linha de comando `--pos-enriquecimento`:
+A execução combina um **escopo cumulativo de famílias** (`--familia`: `00`, `01`, `02`, `03`, `04` ou `all`) com o modo **pós-enriquecimento** (`--pos-enriquecimento`):
 
-| Modo de Execução | Comando | Comportamento frente a Artefatos Derivados (`01_unica`, `01b`, `01c`, `02`) |
+| Regime | Flag / Parâmetro | Comportamento frente a Artefatos Derivados (`01_identificacao_unica`, `01_deduplicacao_log`, `01_identificacao_bruta_enriquecido`, `01_identificacao_completa`) e Sincronismo com `02` |
 | :--- | :--- | :--- |
-| **Portão de Entrada** (Padrão) | `python scripts/validar_dados.py` | Tolera a ausência inicial dos artefatos derivados e de novos registros ainda não propagados para `02_triagem_decisao.csv`, emitindo `[AVISO]` não bloqueante. |
-| **Pós-Enriquecimento** (Estrito) | `python scripts/validar_dados.py --pos-enriquecimento` | Exige que todos os artefatos derivados existam, estejam 100% sincronizados com a base canônica e que nenhum registro fique pendente de sincronização, convertendo divergências em `[ERRO]` bloqueante (`sys.exit(1)`). |
+| **Portão de Entrada** (Padrão) | `pos_enriquecimento=False` | Tolera artefatos derivados ainda não gerados ou com IDs pendentes de sincronização/propagação para `02_triagem_decisao.csv`, registrando alertas não-bloqueantes. |
+| **Pós-Enriquecimento** (Estrito) | `--pos-enriquecimento` (`pos_enriquecimento=True`) | Exige a existência e o sincronismo dos artefatos derivados da Família `01` e a cobertura completa da base canônica em `02_triagem_decisao.csv`, tratando lacunas ou dessincronizações como erros bloqueantes. |
 
 ---
 
-## 2. Inventário de Datasets Auditados
+## 2. Códigos de Retorno (`CodigoRetorno`)
 
-O script inspeciona duas categorias de arquivos CSV (codificação `UTF-8`, delimitador `,`) localizados em `dados/`:
+Conforme `base/etapa_protocolo.py` e `_finalizar_resultado(...)`:
 
-1. **Tabelas Protocolares Obrigatórias (Arquitetura `00`–`04`):**
-   * `00_criterios_inclusao_exclusao.csv` (`00a`): Critérios formais de inclusão e exclusão (`codigo_criterio`).
-   * `00_base_busca.csv` (`00b`): Catálogo mestre das bases de dados, portais e agregadores consultados (`base_busca`).
-   * `00_string_busca.csv` (`00c`): Registro auditável das expressões booleanas executadas (`string_busca`).
-   * `01_identificacao_bruta.csv` (`01a`): Registro histórico e imutável de todos os achados coletados nas bases de dados.
-   * `02_triagem_decisao.csv`: Decisões de triagem por título e resumo.
-   * `03_elegibilidade_eixos_tematicos.csv`: Avaliação de texto completo e classificação temática.
-   * `04_corpus_final_extracao.csv`: Síntese e extração de dados dos estudos incluídos.
-2. **Artefatos Derivados da Família `01`:**
-   * `01_identificacao_unica.csv`: Base canônica contendo apenas registros únicos após deduplicação intra e inter-bases.
-   * `01_deduplicacao_log.csv`: Log auditável que mapeia cada registro duplicado (`id_ref_duplicado`) ao seu registro canônico sobrevivente (`id_ref_canonico`).
-   * `01_identificacao_bruta_enriquecido.csv` (`01b`): Metadados bibliográficos enriquecidos via APIs acadêmicas.
-   * `01_identificacao_completa.csv` (`01c`): Base consolidada com resumos e palavras-chave extraídos.
+* `0` (`CodigoRetorno.SUCESSO`): Nenhuma inconsistência estrutural, referencial ou de alerta foi encontrada no escopo.
+* `1` (`CodigoRetorno.ERRO` / `CodigoRetorno.ERRO_BLOQUEANTE`): Um ou mais erros críticos foram detectados (arquivos obrigatórios ausentes/ilegíveis, violação de esquema/restrições, quebra de chaves estrangeiras ou inconsistência de partição).
+* `2` (`CodigoRetorno.ALERTA_NAO_BLOQUEANTE`): Zero erros bloqueantes, mas há avisos de atenção (ex.: artefatos derivados pendentes no portão de entrada, anos fora da janela `ANO_MINIMO_VALIDO`–`ANO_MAXIMO_VALIDO`, mojibake, tags HTML/JATS, DOIs não canonicalizados ou campos vazios em `03`/`04`).
 
 ---
 
-## 3. Regras de Negócio e Lógica de Validação
+## 3. Inventário de Datasets e Recursos Auditados
 
-A execução segue uma sequência determinística de **11 etapas de auditoria**:
+Os caminhos são resolvidos via `resolver_recurso_datapackage` quando `diretorio_dados == "dados"`, ou diretamente em `base_dir` caso contrário:
 
-### 3.1. Conformidade FAIR (`datapackage.json`)
-* Verifica se `datapackage.json` existe na raiz do projeto e possui JSON válido.
-* Compara a lista ordenada de campos (`schema.fields`) de cada recurso declarado com o cabeçalho real do respectivo arquivo `.csv`. Qualquer coluna faltante ou excedente gera erro bloqueante.
-* Sinaliza como `[AVISO]` qualquer arquivo `.csv` existente em `dados/` que ainda não esteja catalogado no `datapackage.json`.
+### 3.1. Datasets Obrigatórios por Família (`ORDEM_FAMILIAS = ("00", "01", "02", "03", "04")`)
 
-### 3.2. Validação da Família `00` (Configuração e Escopo)
-Antes de inspecionar os dados empíricos, o validador verifica a integridade interna das três tabelas de referência:
-* **`00_criterios_inclusao_exclusao.csv`:** Unicidade e não nulidade de `codigo_criterio`.
-* **`00_base_busca.csv`:** Unicidade e não nulidade de `base_busca`, além de restringir os campos booleanos `acesso_restrito` e `ativa` exclusivamente aos valores `"Sim"` ou `"Não"`.
-* **`00_string_busca.csv`:** Unicidade e não nulidade de `string_busca`, obrigatoriedade de `expressao_booleana` preenchida, domínio fechado de `idioma` (`"Português"`, `"Inglês"`, `"Espanhol"` ou `"Multilíngue"`) e restrição de `ativa` a `"Sim"` ou `"Não"`.
+* **Família `00`:**
+  * `config_global` (`00_config_global.csv`)
+  * `criterios` (`00_criterios_inclusao_exclusao.csv`)
+  * `bases` (`00_base_busca.csv`)
+  * `strings` (`00_string_busca.csv`)
+* **Família `01`:**
+  * `identificacao` (`01_identificacao_bruta.csv`)
+* **Família `02`:**
+  * `triagem` (`02_triagem_decisao.csv`)
+* **Família `03`:**
+  * `elegibilidade` (`03_elegibilidade_eixos_tematicos.csv`)
+* **Família `04`:**
+  * `corpus` (`04_corpus_final_extracao.csv`)
 
-### 3.3. Regras de Domínio e Chaves Estrangeiras em `01_identificacao_bruta.csv`
-Para cada linha da coleta bruta, valida:
-* **Chave Primária (`id_ref`):** Deve obedecer estritamente ao padrão `^REF[0-9]{3,}$` (ex.: `REF001`, `REF1042`).
-* **Campos Obrigatórios:** `base_busca` e `titulo` não podem ser vazios.
-* **Integridade Referencial (`01` $\rightarrow$ `00`):**
-  * Todo valor de `base_busca` deve existir cadastrado como chave primária em `00_base_busca.csv`.
-  * Todo valor não vazio de `string_busca` deve existir cadastrado como chave primária em `00_string_busca.csv` (células vazias oriundas de buscas manuais são aceitas).
-* **Formato de Ano (`ano`):** Quando preenchido, deve conter exatamente 4 dígitos (`YYYY`) ou o marcador explícito de ausência `XXXX`.
-* **Origem da Aquisição (`origem_dados`):** Aceita exclusivamente os valores `Manual`, `Online` ou `Arquivo Fonte` (*case-insensitive*), contabilizando a distribuição de cada origem para o relatório final.
+### 3.2. Artefatos Derivados da Família `01` (Quando `"01"` Está no Escopo)
 
-### 3.4. Integridade de Chaves Primárias (`id_ref`)
-* Garante unicidade e não nulidade de `id_ref` em todas as tabelas das famílias `01` a `04` (`identificacao`, `unica`, `enriquecido`, `completa`, `triagem`, `elegibilidade` e `corpus`).
-
-### 3.5. Partição PRISMA e Rastreabilidade de Deduplicação
-Para assegurar que o fluxograma PRISMA contabilize com exatidão os registros identificados, as duplicatas removidas antes da triagem e os estudos rastreados, o validador impõe quatro regras matemáticas de partição entre conjuntos:
-
-1. **Pareamento Obrigatório:** `01_identificacao_unica.csv` e `01_deduplicacao_log.csv` devem existir sempre em par. A ausência de apenas um deles indica quebra na trilha de auditoria e gera `[ERRO]`.
-2. **Disjunção de Papéis:** Um mesmo `id_ref` nunca pode figurar simultaneamente como `id_ref_duplicado` e `id_ref_canonico` no log de deduplicação:
-   $$IDs_{\text{duplicados}} \cap IDs_{\text{canônicos}} = \emptyset$$
-3. **Fechamento Exato da Coleta Bruta (Partição):** A união dos registros únicos preservados com os registros duplicados descartados deve reconstituir exatamente o conjunto total da coleta bruta (`01_identificacao_bruta.csv`), sem perdas nem criações de IDs:
-   $$IDs_{\text{única}} \cup IDs_{\text{duplicados}} = IDs_{\text{bruta}}$$
-4. **Bloqueio de Vazamento:** Nenhum `id_ref_duplicado` pode existir em `01_identificacao_unica.csv` ou avançar para `02_triagem_decisao.csv`.
-
-*(Nota: Caso os arquivos de deduplicação ainda não tenham sido gerados no modo Portão de Entrada, o universo canônico assume temporariamente `01_identificacao_bruta.csv`.)*
-
-### 3.6. Integridade Referencial entre Famílias (`00` $\rightarrow$ `01` $\rightarrow$ `02` $\rightarrow$ `03` $\rightarrow$ `04`)
-* **Sincronismo `01_única` $\leftrightarrow$ `01b` e `01c`:** Os conjuntos de `id_ref` de `01_identificacao_bruta_enriquecido.csv` e `01_identificacao_completa.csv` devem corresponder exatamente aos IDs da base canônica (`01_identificacao_unica.csv`), evitando consultas desperdiçadas a registros duplicados.
-* **Propagação `01_única` $\rightarrow$ `02_triagem_decisao.csv`:**
-  * Não permite registros órfãos em `02` (IDs ausentes da base canônica).
-  * No modo `--pos-enriquecimento`, exige cobertura total ($IDs_{02} = IDs_{\text{única}}$).
-* **Validação de Critérios (`00a` $\rightarrow$ `02`):** Todo registro em `02_triagem_decisao.csv` cujo `status_triagem` seja diferente de `"Pendente"` deve referenciar um `codigo_criterio` válido cadastrado em `00_criterios_inclusao_exclusao.csv`.
-* **Transição Triagem $\rightarrow$ Elegibilidade (`02` $\rightarrow$ `03`):** O conjunto de registros marcados como `"Aprovado"` em `02_triagem_decisao.csv` deve ser idêntico ao conjunto de registros presentes em `03_elegibilidade_eixos_tematicos.csv`.
-* **Transição Elegibilidade $\rightarrow$ Corpus Final (`03` $\rightarrow$ `04`):** Todo registro em `04_corpus_final_extracao.csv` deve obrigatoriamente constar em `03_elegibilidade_eixos_tematicos.csv` ($IDs_{04} \subseteq IDs_{03}$).
-
-### 3.7. Higiene Textual, Canonicalização de DOIs e Completude (`03` e `04`)
-* **Detecção de *Mojibake*:** Expressão regular estrita (`(?:Ã[§£¡©ª­³´º¼]|â€[œ”™–—]|\ufffd)`) inspeciona títulos, autores, resumos e palavras-chave para alertar sobre falhas silenciosas de decodificação UTF-8/Latin-1.
-* **Tags HTML/JATS Residuais:** Verifica se marcações XML/HTML (`<jats:p>`, `<i>`, `<span>`, etc.) oriundas de APIs (como Crossref ou SciELO) permaneceram nos campos textuais de `01b` ou `01c`.
-* **Canonicalização de DOIs:** Em `01b` e `01c`, verifica se registros contendo DOI estão normalizados no formato canônico `https://doi.org/10.xxxx/...`, emitindo aviso caso encontre prefixos não padronizados (`10.xxxx/...`, `doi:`, `http://dx.doi.org/`).
-* **Completude de Classificação e Extração:** Emite avisos caso registros já avançados para `03_elegibilidade_eixos_tematicos.csv` ou `04_corpus_final_extracao.csv` possuam colunas obrigatórias vazias (como `decisao_elegibilidade`, `status_elegibilidade`, `eixo_tematico` ou campos analíticos de `04_corpus_final_extracao.csv`).
+* `unica` (`01_identificacao_unica.csv`)
+* `dedup_log` (`01_deduplicacao_log.csv`)
+* `enriquecido` (`01_identificacao_bruta_enriquecido.csv`)
+* `completa` (`01_identificacao_completa.csv`)
 
 ---
 
-## 4. Saídas Geradas e Códigos de Retorno
+## 4. Regras de Validação Implementadas
 
-* **Relatório Markdown (`logs/relatorio_validacao.md`):** Gravado de forma atômica (via arquivo temporário `.tmp` seguido de `os.replace`) a cada execução com timestamp UTC, status geral (`APROVADO` ou `REPROVADO`), inventário de linhas/colunas, tabela consolidada do fluxo PRISMA (incluindo os totais `0a`, `0b` e `0c` da Família `00`), distribuição por origem de dados e listagem categorizada de erros e avisos.
-* **Exit Codes:**
-  * `0`: Auditoria aprovada (zero erros bloqueantes; avisos podem estar presentes).
-  * `1`: Auditoria reprovada (um ou mais erros críticos detectados, interrompendo imediatamente a execução de orquestradores como `executar_pipeline.py`).
-```[cite: 2, 3]
+### 4.1. Conformidade FAIR (`datapackage.json`)
+* Carrega `datapackage.json` via `carregar_datapackage()` e verifica a existência de `resources`.
+* Para cada recurso pertencente ao escopo cumulativo, checa a existência do arquivo CSV e compara a lista ordenada de campos do schema (`obter_esquema_datapackage` / `schema.fields`) com o cabeçalho do CSV. Divergências em `01_identificacao_bruta_enriquecido.csv` ou `01_identificacao_completa.csv` viram aviso quando `pos_enriquecimento=False` e erro quando `pos_enriquecimento=True`.
+* Aplica `validar_constraints_recurso(...)` (`required`, `enum` e `pattern` extraídos via `obter_restricoes_recurso`) aos datasets carregados mapeados em `MAPA_DATASET_RECURSO`.
+* Emite aviso para arquivos `*.csv` presentes no diretório inspecionado (exceto prefixo `resumo_`) que não constam em `datapackage.json`.
+
+### 4.2. Configuração Global e Família `00`
+* **`00_config_global.csv`:** Exige colunas `id_cfg`, `cfg_key` e `cfg_value`; valida formato de `id_cfg` (`^CFG[0-9]{3,}$` quando não há `pattern` no datapackage) e `cfg_key` (`^[A-Z0-9_]+$`), não-nulidade de `cfg_value` e unicidade de `id_cfg` e `cfg_key`.
+* **Família `00`:** Valida não-nulidade e unicidade de `codigo_criterio` em `00_criterios_inclusao_exclusao.csv`, `base_busca` em `00_base_busca.csv` e `string_busca` em `00_string_busca.csv`, além de exigir `expressao_booleana` preenchida em `00_string_busca.csv`.
+
+### 4.3. Família `01` (`01_identificacao_bruta.csv` e Derivados)
+* Valida `id_ref` (padrão `^REF[0-9]{3,}$` quando não coberto por `pattern`), obrigatoriedade de `base_busca` e `titulo`, e chaves estrangeiras `base_busca -> 00_base_busca` e `string_busca -> 00_string_busca` (quando `string_busca` não está vazia).
+* Valida `ano` (`^([0-9]{4}|XXXX)$`, tolerando sufixo `.0+` apenas em `pos_enriquecimento=False`) e sinaliza em `avisos` anos fora do intervalo `ano_minimo`–`ano_maximo` (lidos de `config.get_int("ANO_MINIMO_VALIDO", 2000)` e `config.get_int("ANO_MAXIMO_VALIDO", 2026)`).
+* Acumula contagem por `origem_dados` e alerta sobre possível *mojibake* via `reparar_mojibake`.
+* Exige pareamento entre `01_identificacao_unica.csv` e `01_deduplicacao_log.csv` (se um existir, o outro também deve existir).
+* Verifica consistência da deduplicação: ausência de interseção entre `id_ref_duplicado` e `id_ref_canonico`, inexistência de IDs do log fora da base bruta, ausência de duplicados em `01_identificacao_unica.csv` e fechamento da união $IDs_{\text{única}} \cup IDs_{\text{duplicados}} = IDs_{\text{bruta}}$ quando `dedup_log` existe.
+* Verifica sincronismo de `id_ref` entre a base canônica da Família `01` e `01_identificacao_bruta_enriquecido.csv` / `01_identificacao_completa.csv` (aviso se `pos_enriquecimento=False`; erro se `pos_enriquecimento=True`).
+* Audita derivados (`01_identificacao_bruta_enriquecido.csv` e `01_identificacao_completa.csv`) quanto a anos fora da janela, tags HTML/JATS residuais (`limpar_texto_bibliografico`), *mojibake* (`reparar_mojibake`) e DOIs crus fora da forma canônica `https://doi.org/...` (`PADRAO_DOI_CRU`, `extrair_doi_puro`, `normalizar_doi_ou_url`).
+
+### 4.4. Famílias `02`, `03` e `04`
+* **Família `02` (`02_triagem_decisao.csv`):** Valida `id_ref`, bloqueia IDs que constam em `ids_duplicados_log` ou que não pertencem a `ids_base_canonica`, trata IDs canônicos ausentes em `02` como aviso (pré-enriquecimento) ou erro (`pos_enriquecimento=True`), e exige `codigo_criterio` válido em `codigos_validos` para registros com `status_triagem != "Pendente"`. Calcula métricas de `excluidos` (`"Excluído"`, `"Duplicado"`) e `pendentes` (`"Pendente"`).
+* **Família `03` (`03_elegibilidade_eixos_tematicos.csv`):** Valida `id_ref` e verifica simetria entre registros `"Aprovado"` em `02_triagem_decisao.csv` e os registros presentes em `03_elegibilidade_eixos_tematicos.csv`.
+* **Família `04` (`04_corpus_final_extracao.csv`):** Valida `id_ref` e verifica que não haja registros em `04_corpus_final_extracao.csv` ausentes em `03_elegibilidade_eixos_tematicos.csv`.
+* **Completude `03` e `04`:** Registra avisos para campos vazios ou sentinela (`_esta_vazio_ou_sentinela`) em `decisao_elegibilidade`, `status_elegibilidade` e `eixo_tematico` (Família `03`) e nas demais colunas de `04_corpus_final_extracao.csv`.
+
+---
+
+## 5. Interface de Linha de Comando (CLI) e Funções Principais
+
+### Parâmetros CLI (`main()`)
+
+| Parâmetro CLI | Tipo / Comportamento | Padrão | Descrição |
+| :--- | :--- | :--- | :--- |
+| `--diretorio-dados` | `str` | `"dados"` | Diretório relativo a `DIRETORIO_RAIZ` ou caminho absoluto dos CSVs. |
+| `--familia` | Escolha em `["00", "01", "02", "03", "04", "all"]` | `"all"` | Escopo cumulativo da validação até a família indicada. |
+| `--pos-enriquecimento` | Flag (`action="store_true"`) | `False` | Exige sincronização de derivados e cobertura pós-enriquecimento. |
+| `--dry-run` | Flag (`action="store_true"`) | `False` | Executa em memória sem gravar o relatório em disco. |
+| `--json` | Flag (`action="store_true"`) | `False` | Emite o resultado estruturado via `executar_cli_etapa`. |
+
+### Funções Principais e Wrapper Legado
+
+* `executar(config=CONFIG, dry_run=False, *, diretorio_dados="dados", familia="all", pos_enriquecimento=False, caminho_relatorio=None) -> ResultadoEtapa`: executa a validação completa e retorna o envelope `ResultadoEtapa` (registrando o caminho do relatório em `artefatos_gerados` quando `not dry_run`).
+* `validar_repositorio(diretorio_dados="dados", familia="all", pos_enriquecimento=False) -> None`: função de compatibilidade legada que chama `executar(..., dry_run=False)` e encerra o processo com `sys.exit(int(res.codigo_retorno))`.
+* `gravar_relatorio(...) -> None`: persiste atomicamente o relatório em Markdown (`ARQUIVO_LOG`, padrão `logs/relatorio_validacao.md`, via `salvar_texto_atomico`), contendo inventário de datasets, resumo PRISMA, distribuição por origem dos dados brutos e diagnóstico de erros e avisos.

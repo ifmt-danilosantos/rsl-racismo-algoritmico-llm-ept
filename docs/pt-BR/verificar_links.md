@@ -1,69 +1,105 @@
-# Documentação Técnica: `verificar_links.py`
+# Documentação Técnica — `verificar_links.py`
 
-## 1. Visão Geral e Papel na Arquitetura
+## 1. Visão Geral e Papel na Arquitetura RSL/PRISMA
 
-O script `scripts/verificar_links.py` é o **auditor de acessibilidade e integridade de identificadores persistentes (DOIs e URLs)** do pipeline RSL/PRISMA.
+O módulo `scripts/verificar_links.py` (`927` linhas) é a etapa executável do pipeline responsável por auditar a acessibilidade HTTP e a validade de identificadores persistentes (`doi_ou_url` e DOIs extraídos) nos registros bibliográficos da Família `01` da Revisão Sistemática da Literatura (RSL).
 
-Seu objetivo é garantir que as referências coletadas e enriquecidas possuam links ativos ou DOIs oficialmente registrados antes que o pesquisador avance para a etapa de leitura na íntegra (`03_elegibilidade_eixos_tematicos.csv`) e extração de dados (`04_corpus_final_extracao.csv`).
+Ele implementa o contrato padrão `EtapaPipeline` (`executar(config, dry_run) -> ResultadoEtapa`) e o ponto de entrada CLI padronizado (`executar_cli_etapa`), podendo ser executado diretamente via linha de comando ou integrado à orquestração da Família `01`.
 
-## 2. Seleção em Cascata da Fonte de Dados (`resolver_arquivos_alvo`)
+Seu propósito é identificar indisponibilidades, redirecionamentos indevidos (*soft-404*), erros de rede ou ausência de links antes do avanço para leitura na íntegra (`03_elegibilidade_eixos_tematicos.csv`) e extração de dados (`04_corpus_final_extracao.csv`).
 
-Para evitar desperdício de requisições HTTP com registros duplicados (já descartados na deduplicação) e auditar os DOIs/URLs mais recentemente recuperados pelas APIs, o script resolve automaticamente o artefato mais completo disponível na pasta `dados/`, seguindo esta ordem estrita de prioridade:
+## 2. Seleção de Arquivos e Filtros (`resolver_arquivos_alvo` e `carregar_registros_alvo`)
 
-1. `01_identificacao_completa.csv` (`01c` — enriquecido + resumos/palavras-chave)
-2. `01_identificacao_bruta_enriquecido.csv` (`01b` — enriquecido via APIs bibliográficas)
-3. `01_identificacao_unica.csv` (base canônica pós-deduplicação intra e inter-bases)
-4. `01_identificacao_bruta.csv` (`01a` — fallback caso o pipeline ainda não tenha sido executado)
+### 2.1. Resolução de Caminhos e Prioridade de Artefatos da Família `01`
 
-*(Opcionalmente, o usuário pode forçar um arquivo específico via `--arquivo <caminho>` ou restringir a verificação apenas aos estudos aprovados na triagem via `--apenas-aprovados`.)*
+* **Arquivo de triagem (`_resolver_arquivo_triagem`):** Usa o caminho informado em `arquivo_triagem` (ancorado em `DIRETORIO_RAIZ` quando relativo) ou resolve o recurso `02_triagem_decisao` via `resolver_recurso_datapackage`, com fallback para `ARQUIVO_TRIAGEM_DECISAO_PADRAO`.
+* **Arquivo da Família `01` (`_selecionar_arquivo_familia_01`):** Quando `arquivo` não é informado explicitamente, avalia os candidatos nesta ordem exata e escolhe o primeiro existente (`next(..., candidatos_01[-1])`):
+  1. `01_identificacao_bruta_enriquecido` (`ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO`)
+  2. `01_identificacao_unica` (`ARQUIVO_IDENTIFICACAO_UNICA_PADRAO`)
+  3. `01_identificacao_completa` (`ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO`)
+  4. `01_identificacao_bruta` (`ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO`)
 
-## 3. Regras de Negócio e Lógica de Verificação HTTP/DOI
+### 2.2. Cruzamento com Triagem e Filtro `--apenas-aprovados`
 
-### 3.1. Concorrência Segura (`ThreadPoolExecutor` + `threading.local`)
+`carregar_registros_alvo(arq_01, arq_triagem, apenas_aprovados=False)` lê o CSV da Família `01` em UTF-8 (`dtype=str`, `keep_default_na=False`), normaliza `id_ref` e, se `arq_triagem` existir e contiver `id_ref` e `status_triagem`, realiza um *left merge* preenchendo ausências com `"N/A"`. Quando `apenas_aprovados=True`, filtra os registros cujo `status_triagem.str.strip() == "Aprovado"`.
 
-* Utiliza um pool de `8` *workers* paralelos (`MAX_WORKERS = 8`) com política de retentativas automáticas (`Retry` com *backoff* exponencial para códigos transitórios `429`, `502`, `503` e `504`).
-* **Isolamento por Thread:** Cada *worker* instancia e reutiliza sua própria `requests.Session` via `threading.local()`, eliminando condições de corrida (*race conditions*) na manipulação de *cookies* e conexões persistentes.
+## 3. Configuração, Concorrência e Sondagem HTTP/DOI
 
-### 3.2. Validação Sintática Pré-Requisição
+### 3.1. Parâmetros Governáveis (`ParametrosVerificacaoLinks`)
 
-Antes de abrir qualquer conexão de rede, o registro passa por duas verificações locais:
+Carregados via `ParametrosVerificacaoLinks.a_partir_config(config)` a partir de `ConfigGlobal`:
 
-* **Ausência de Link:** Valores vazios, `"N/A"` ou `"nan"` são classificados imediatamente como `VAZIO / SEM LINK`.
-* **Protocolo Obrigatório:** URLs que não iniciam com `http://` ou `https://` são sinalizadas como `FORMATO INVÁLIDO (falta http/https)`.
+| Atributo | Chave em `ConfigGlobal` | Padrão no Módulo | Descrição |
+| :--- | :--- | :--- | :--- |
+| `timeout_verificacao` | `LINKS_TIMEOUT_VERIFICACAO` | `min(8, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS)` | Timeout por sondagem HTTP (`HEAD` / `GET`), em segundos. |
+| `timeout_api_doi` | `LINKS_TIMEOUT_API_DOI` | `min(6, TIMEOUT_REQUISICAO_HTTP_SEGUNDOS)` | Timeout por consulta de validação de DOI nas APIs, em segundos. |
+| `timeout_global` | `LINKS_TIMEOUT_GLOBAL` | `180` | Tempo máximo total da execução paralela, em segundos. |
+| `max_workers` | `LINKS_MAX_WORKERS` | `max(1, ...)` sobre `MAX_WORKERS_VERIFICACAO_LINKS` | Número de *threads* no `ThreadPoolExecutor`. |
 
-### 3.3. Estratégia `HEAD` $\rightarrow$ `GET` e Detecção de *Soft-404*
+### 3.2. Execução Concorrente e Cliente HTTP Resiliente
 
-1. **Requisição Leve (`HEAD`):** Envia inicialmente uma requisição `HEAD` (com `timeout = 12s`) para economizar banda.
-2. **Fallback (`GET` com `stream=True`):** Muitos portais acadêmicos (especialmente periódicos OJS e repositórios institucionais) rejeitam `HEAD` com `403`, `404`, `405`, `418`, `429` ou `500`. Nesses casos, o script executa uma requisição `GET` em modo *streaming* e fecha a conexão imediatamente após ler o cabeçalho de resposta.
-3. **Detecção de *Soft-404*:** Quando o servidor retorna status `200–399`, o script inspeciona a URL final após redirecionamentos (`resp.url`). Caso o portal tenha redirecionado o link do artigo para a página inicial genérica do periódico (padrão `/index.php/<revista>(/index)?$`), emite o alerta `ALERTA SOFT-404 (redirecionou para home do periódico)` para evitar falsos positivos de acessibilidade.
+* `executar_verificacao_concorrente(...)` submete as tarefas de `testar_url(...)` a um `ThreadPoolExecutor(max_workers=params.max_workers)`, registra progresso a cada `INTERVALO_LOG_PROGRESSO` (`25`) itens concluídos e, caso ocorra `FuturesTimeoutError` ao exceder `params.timeout_global`, marca os registros ainda não concluídos como `TIMEOUT GLOBAL (servidor não respondeu)` com `codigo_http = "—"` e encerra o executor com `shutdown(wait=False, cancel_futures=True)`.
+* A rede é delegada ao `ClienteHTTPResiliente` (instância injetada em `http_client` ou obtida via `ClienteHTTPResiliente.obter_instancia()`), que centraliza *rate limiting* adaptativo por host, retentativas e cabeçalhos.
 
-### 3.4. Validação Cruzada de DOIs via APIs (Crossref e OpenAlex)
+### 3.3. Pré-Validação, Sondagem `HEAD` $\rightarrow$ `GET` e Classificação de Respostas
 
-Portais comerciais (como Elsevier/ScienceDirect, Wiley e Taylor & Francis) frequentemente bloqueiam requisições automatizadas com códigos `403 Forbidden`, `418` ou `429`, ou retornam `404` temporário na *landing page* mesmo quando o DOI é válido.
+1. **Ausência ou formato inválido (`testar_url`):**
+   * Se `doi_ou_url` estiver em `_SENTINELAS_AUSENCIA` (`SENTINELAS_NULAS` em minúsculas acrescidas de `""`, `"n/a"`, `"nan"`, `"none"`), retorna `VAZIO / SEM LINK` (`codigo_http = "—"`).
+   * Normaliza via `_normalizar_url_alvo` (`normalizar_url_canonica`). Se o resultado não começar com `http://` ou `https://`, retorna `FORMATO INVÁLIDO (falta http/https)`.
+2. **Sondagem (`_executar_sondagem_http`):**
+   * Envia `http.head(url, headers=HEADERS_NAVEGADOR, allow_redirects=True, timeout=timeout_verificacao)`.
+   * Se o `status_code` estiver em `_STATUS_FALLBACK_GET` (`{403, 404, 405, 418, 429, 500}`), executa `http.requisitar("GET", url, headers=HEADERS_NAVEGADOR, allow_redirects=True, timeout=timeout_verificacao, stream=True)` e garante o fechamento da resposta no bloco `finally`.
+3. **Classificação (`_classificar_resposta_http`):**
+   * **`200 <= status_code < 400`:** Se `_PADRAO_HOME_OJS` (`r"/index\.php/[^/]+(?:/index)?$"`) corresponder a `url_final`, retorna `ALERTA SOFT-404 (redirecionou para home do periódico)`; caso contrário, retorna `OK`.
+   * **`status_code` em `_STATUS_BLOQUEIO_BOT` (`{403, 418, 429}`):** Consulta contingência de DOI (`_avaliar_doi_contingencia`). Se confirmado via API, retorna `OK (DOI validado; portal bloqueia bot <status_code> na <Fonte>)`; senão, `BLOQUEIO ANTI-BOT (<status_code> - verificar manualmente)`.
+   * **`status_code == 404`:** Consulta contingência de DOI. Se confirmado, retorna `OK (DOI ativo; landing page retornou 404 na <Fonte>)`; senão, `QUEBRADO (404 Not Found)`.
+   * **Outros códigos HTTP:** Retorna `ERRO HTTP (<status_code>)`.
+4. **Exceções de rede em `testar_url`:**
+   * `TooManyRedirects` $\rightarrow$ `ERRO DE REDIRECIONAMENTO (loop HTTP)`
+   * `Timeout` $\rightarrow$ aciona `_avaliar_doi_contingencia` com `contexto_sucesso="validado; portal lento"` ou `situacao_sem_api="TIMEOUT (demorou demais para responder)"`
+   * `SSLError` $\rightarrow$ `ERRO DE CERTIFICADO SSL`
+   * `ConnectionError` $\rightarrow$ `ERRO DE CONEXÃO / DOMÍNIO INEXISTENTE`
+   * `(requests.RequestException, OSError, ValueError)` $\rightarrow$ `ERRO DE REDE (<NomeDaClasseExcecao>)`
 
-Para não penalizar registros legítimos, sempre que um registro possui um DOI válido (extraído via `extrair_doi_puro()` de `normalizacao_campos.py`) e sofre bloqueio HTTP (`403`, `418`, `429`), erro `404` ou `Timeout`, o script consulta:
+### 3.4. Validação Cruzada de DOIs (`verificar_doi_apis`)
 
-1. **API da Crossref** (`https://api.crossref.org/works/{doi}`)
-2. **API da OpenAlex** (`https://api.openalex.org/works/https://doi.org/{doi}`) — *fallback* para repositórios e *preprints* não indexados na Crossref (ex.: Zenodo, arXiv).
+Quando há um DOI válido extraído por `extrair_doi_puro(doi_puro)`, `verificar_doi_apis` codifica o identificador (`urllib.parse.quote(doi_limpo, safe="")`) e consulta via `http.head(..., timeout=timeout_api)` na ordem:
 
-Se qualquer uma das APIs confirmar `HTTP 200`, o registro é classificado como `OK (DOI validado via Crossref/OpenAlex; ...)` e contabilizado como válido.
+1. `https://api.crossref.org/works/{doi_codificado}` $\rightarrow$ retorna `"Crossref"` em `status_code == 200`.
+2. `https://api.openalex.org/works/https://doi.org/{doi_codificado}` $\rightarrow$ retorna `"OpenAlex"` em `status_code == 200`.
 
-## 4. Priorização PRISMA e Relatório de Auditoria
+Se nenhuma das fontes retornar `200` (ou em falha de requisição), retorna `None`.
 
-Ao final da execução, o script cruza os resultados com `dados/02_triagem_decisao.csv` e gera o relatório `logs/relatorio_links.md`, aplicando a seguinte regra de negócio na tabela de pendências:
+## 4. Métricas, Códigos de Retorno e Relatório Markdown
 
-* **Prioridade Alta (`0`):** Estudos marcados como `"Aprovado"` na triagem aparecem no topo da tabela de links com falha, pois exigem acesso imediato ao texto completo para a etapa de elegibilidade (`03`).
-* **Prioridade Secundária (`1`):** Registros `"Pendente"`, `"Excluído"` ou sem triagem são ordenados logo abaixo por `id_ref`.
+### 4.1. Relatório `logs/relatorio_links.md` (`gerar_relatorio_markdown`)
 
-## 5. Exemplos de Uso via CLI
+Salvo atomicamente via `salvar_texto_atomico` (quando `dry_run=False`), contendo timestamp em UTC, arquivos auditados, status geral, tabela de resumo quantitativo e a seção **2. Registros com Pendências de Acesso** para registros cuja `situacao` não começa com `"OK"`. Na tabela de pendências, registros com `status_triagem == "Aprovado"` recebem prioridade `0` (topo) e os demais prioridade `1`, ordenados em seguida por `id_ref`.
+
+### 4.2. Métricas e `CodigoRetorno` em `executar(...)`
+
+* **Arquivo inexistente ou erro de leitura:** Registra erro (`CodigoRetorno.ERRO` / `1`) e retorna imediatamente.
+* **Lista de registros vazia:** Registra alerta (`CodigoRetorno.ALERTA_NAO_BLOQUEANTE` / `2`), zera `links_analisados`, `links_validos` e `links_com_pendencia` e retorna.
+* **Execução concluída:** Registra em `resultado.metricas` as chaves `links_analisados`, `links_validos`, `links_com_pendencia`, `registros_sem_link`, `links_quebrados_404`, `aprovados_com_pendencia_link` e `timeouts_globais`.
+  * Se `timeouts_globais > 0` ou `total_problemas > 0`, registra alerta(s) e define `codigo_retorno = CodigoRetorno.ALERTA_NAO_BLOQUEANTE` (`2`).
+  * Caso contrário, mantém `CodigoRetorno.SUCESSO` (`0`). Em `dry_run=True`, o relatório não é gravado nem registrado em `artefatos_gerados`.
+
+## 5. Interface de Linha de Comando (CLI)
+
+| Flag | Tipo | Padrão | Descrição |
+| :--- | :--- | :--- | :--- |
+| `--arquivo` | `str` | `None` | Caminho alternativo para o CSV da Família `01` (se omitido, usa a ordem de prioridade da seção 2.1). |
+| `--apenas-aprovados` | `bool` (`action="store_true"`) | `False` | Filtra apenas registros com `status_triagem == "Aprovado"` em `02_triagem_decisao.csv`. |
+| `--dry-run` | `bool` (`action="store_true"`) | `False` | Executa a verificação sem gravar `logs/relatorio_links.md`. |
+| `--json` | `bool` (`action="store_true"`) | `False` | Emite o resultado estruturado via `executar_cli_etapa`. |
 
 ```bash
-# Audita automaticamente o dataset mais completo disponível (ex.: 01_identificacao_completa.csv)
+# Audita o dataset mais recente/completo disponível da Família 01
 python scripts/verificar_links.py
 
-# Audita apenas os estudos aprovados na triagem (antes da leitura na íntegra)
+# Audita apenas os estudos aprovados na triagem
 python scripts/verificar_links.py --apenas-aprovados
 
-# Audita um arquivo específico
-python scripts/verificar_links.py --arquivo dados/01_identificacao_unica.csv
+# Audita um arquivo específico em modo dry-run com saída JSON
+python scripts/verificar_links.py --arquivo dados/01_identificacao_unica.csv --dry-run --json
 ```
