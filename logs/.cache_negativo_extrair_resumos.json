@@ -1,0 +1,672 @@
+{
+  "etapa": "extrair_resumos",
+  "ttl_dias": 30,
+  "atualizado_em": "2026-12-16T09:03:04Z",
+  "registros": {
+    "REF002": {
+      "assinatura": "4b92f8404edb495e7ffda945af686563d9dcf12e62d0dbd4b2c087ea641b8dfd",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T01:59:37Z"
+    },
+    "REF012": {
+      "assinatura": "7483802a0981f0c7e39daf03609930ae11bcbc8e652e752cd12227c5dbc68958",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T01:59:44Z"
+    },
+    "REF019": {
+      "assinatura": "ff1ec9a01505c2abbb744ebd7fb3dd7ccfd52de43f22f9f9fb73fd4990fbf2eb",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T01:59:47Z"
+    },
+    "REF020": {
+      "assinatura": "d927e6434b3221b9af94f1d92140d5a4534c829010694a77ac5dd7e735f5bf71",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T01:59:48Z"
+    },
+    "REF025": {
+      "assinatura": "c82516e5ae02754dd862db755a5fa68a4ca4274838100c26c17aab9452efa7f5",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:02:54Z"
+    },
+    "REF030": {
+      "assinatura": "0c2273193c484c2264d09f190b531646e92602ee138ffab7a56d84b4c0e088aa",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:06:53Z"
+    },
+    "REF031": {
+      "assinatura": "40debbb2fdc31b624dd031409f92ef2a27ef664538430ee6c3c1ac4cc5975213",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:09:55Z"
+    },
+    "REF032": {
+      "assinatura": "640d8802d0bdf03a5bb460f534dd7ee89f95920bd4eaf258b8af92eca33ff283",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:13:12Z"
+    },
+    "REF034": {
+      "assinatura": "aaff95f7570b5e42d04709b9823bed1f458c20585c4cfe5ecd7003668dfa81c5",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:16:42Z"
+    },
+    "REF036": {
+      "assinatura": "6f42fd55e8a544f3839d3a2d2a1f339dcff37b7e4609caa9a8b4d77426a0905c",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:20:13Z"
+    },
+    "REF038": {
+      "assinatura": "921dfb6806cbc74d160c7d226b3dae05f80f1214316d3c83cc5d566a8d7875e6",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:23:44Z"
+    },
+    "REF039": {
+      "assinatura": "9b31f74285ea54b629c7fcde6e278dc84688b05ae714a334292eff84db280d9f",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:27:00Z"
+    },
+    "REF040": {
+      "assinatura": "343c76790e86e643d34a0bbc876170b8a147ffa3b22d09836916c7b2cebf87f1",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:30:17Z"
+    },
+    "REF042": {
+      "assinatura": "d09eb623d9230041d777942a4d39930a310be8ebaf2a757817d0db178cff5814",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:33:48Z"
+    },
+    "REF043": {
+      "assinatura": "68a80ffbbe98ac7104479cfd70474c5de4206d503765c778bfb3f98ec0b2e57d",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:37:04Z"
+    },
+    "REF044": {
+      "assinatura": "e88149b0122a74a381608e6c7c20d4ae98a88964851cb7e13730042e8914bab8",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:40:20Z"
+    },
+    "REF045": {
+      "assinatura": "53ab3eb7f330c615896219eedcee79ea85de08b37493a08c34440f753b340d0c",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:43:51Z"
+    },
+    "REF046": {
+      "assinatura": "f41179bf326983cb025780644531d964bea1bbcd0146d56eb23ce726d1663429",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:47:08Z"
+    },
+    "REF047": {
+      "assinatura": "ae8d6c60530ccffd463b5a170c3fd14b621127d10040f56e020ad0fa4f988815",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:50:23Z"
+    },
+    "REF048": {
+      "assinatura": "6727e63e19d80d3104aae919d00755dc049c2b1624d2b4f3ee30a05afcb9883e",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:53:40Z"
+    },
+    "REF050": {
+      "assinatura": "2a0dfa8b62ff3951a37fd9cec0dadfb75919dc2c0d2b0cc770190fd1072f4533",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T02:57:11Z"
+    },
+    "REF051": {
+      "assinatura": "677331c8fead693ef9f5168ec54899eb1a1eb30804e32f2649a8428253be0561",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:00:27Z"
+    },
+    "REF053": {
+      "assinatura": "ac31d45f8b3c8f9563b83b8cc7ad04f279808a85e1dcc9d970c48b9e9295545b",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:03:58Z"
+    },
+    "REF055": {
+      "assinatura": "02eb868510db56cd32325482a1e46b6e1706299fd659f03f890dc4ff4771dc4c",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:07:29Z"
+    },
+    "REF056": {
+      "assinatura": "a9c129e69089e7422a3cf5dab79a6b87a1202b5d58d17b675dfeaf94c13f6fc6",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:10:45Z"
+    },
+    "REF057": {
+      "assinatura": "5032fe5f37741a6ad66f5467ee90f10d9466c6c2a7fe36889434b6b61a09addb",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:14:01Z"
+    },
+    "REF058": {
+      "assinatura": "0857737e00e8827fb174d453072814fbccb28e52c50225ff7c4079250ad7bd16",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:17:18Z"
+    },
+    "REF059": {
+      "assinatura": "a7fb93993f18d0702bd40279e24140ced36dbe50faa613670b4d789bdd076a83",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:20:34Z"
+    },
+    "REF060": {
+      "assinatura": "880aa8387305845dab9a9d682fdde8682c1a5869ed764d6f3d64056bb0d54a44",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:23:50Z"
+    },
+    "REF063": {
+      "assinatura": "24022613cd6840676b4129bb914f01fe3eb4a71e5f0085c3bb260c932f9c6d9b",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:27:35Z"
+    },
+    "REF064": {
+      "assinatura": "4dfa3e80641d64fccf018c510e767aff8b96f4a2dbe81acf5956f1bce04f858b",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:30:51Z"
+    },
+    "REF065": {
+      "assinatura": "289a009017b6502fa31259fd10b1477230795258cfc4349ed9ab5a57a17036e8",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:34:07Z"
+    },
+    "REF066": {
+      "assinatura": "9e357d7b0ba6bae97e77b66f3389c75e90b7ea07c4e49a2e2cd187bef431795f",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:37:24Z"
+    },
+    "REF067": {
+      "assinatura": "721bc2294c57f49ff8d7bfd20b982f20a438d10cc82fc77b3b337ddd11a62d57",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:40:40Z"
+    },
+    "REF068": {
+      "assinatura": "f091fd936e4cf1ec954ef4a3dedd50cdf683931855ea94797d5d9da86cf44ff3",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:43:56Z"
+    },
+    "REF069": {
+      "assinatura": "3e1de88a0703a03e4dc8e86e5beb0c977868e09f841b8cd230265b0195a3f399",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:47:12Z"
+    },
+    "REF072": {
+      "assinatura": "3b549e50e98797ce4542005b2d87603bd2053569f0c59fe9ca52d2815e80cb3e",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:50:58Z"
+    },
+    "REF073": {
+      "assinatura": "fa36ba6c0d747638c4322bdf065137cebdeee5fd09d946149c1841b3b1ed5509",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:54:14Z"
+    },
+    "REF074": {
+      "assinatura": "2151aab1a45dec48391f6883233fd02ff00a08558dc7404faf7507ec8038cad2",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T03:57:30Z"
+    },
+    "REF075": {
+      "assinatura": "1a071096f09e0a9b73522b995029cf4aa7ffb69cb92f4184f0a5b05e1fa6d971",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:00:46Z"
+    },
+    "REF078": {
+      "assinatura": "83bc8b81307f1ae5343079456749db11a647abf2a44bccc14048294dd712a08c",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:04:32Z"
+    },
+    "REF079": {
+      "assinatura": "d6d54eab32ffe74c99ae8705a3eeb1ca66af4d24d5227b5a9eea0028e1994cb0",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:07:48Z"
+    },
+    "REF080": {
+      "assinatura": "ca22a7276a3d3b1f130edf1420d41bd85a7964767139146b2c69e6c22df1a3b2",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:11:04Z"
+    },
+    "REF081": {
+      "assinatura": "8e0f709163ce17f669a66fd7662b1e6bbd959358325bab5afa6049aeffec51f2",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:14:20Z"
+    },
+    "REF082": {
+      "assinatura": "84a6d83c980122b664339e0ccb10da183f8e818bf0a769257fab21c9034882a3",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:17:36Z"
+    },
+    "REF083": {
+      "assinatura": "fdeb9210c37c899c436894c6f597549d2bffb9221e931c93e1c30166fb656ea9",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:20:53Z"
+    },
+    "REF084": {
+      "assinatura": "9fdefd056390edc0fd7c70ec047427d5b8e2e0c26ded2e3afb469cdd9dc73ba5",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:24:09Z"
+    },
+    "REF086": {
+      "assinatura": "1321caebb85747748d92c63e349b43567d52f5110a91947dc311510f2722f44a",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:27:40Z"
+    },
+    "REF088": {
+      "assinatura": "7c911436f4d91e1ed6f97d68b67a77205e1e736adb255c76f2b13dc650e262d1",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:31:11Z"
+    },
+    "REF090": {
+      "assinatura": "e6f7dd70d9f6ba372077914ba0a0b50268e2bfb62003d7eb2ce0ac26a75fb358",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:34:42Z"
+    },
+    "REF091": {
+      "assinatura": "928f766be740c3985088e21ab01ea9f8dbaa6ded8457d4ba6487695f281baeb1",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:37:58Z"
+    },
+    "REF092": {
+      "assinatura": "ed8ba9eafee770f107b568fdc6ade8308a80f5cb1de995943018ec21ba26800a",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:41:14Z"
+    },
+    "REF093": {
+      "assinatura": "28c6befd09f1be41b63aa577d273d16b8c1ef59e5c9ba1e07fb88661cca1a87f",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:44:30Z"
+    },
+    "REF094": {
+      "assinatura": "0ce4db0fcb1ec8cee07b9f8cd168d518142110f7d4e504c813a3cd3e98d35a15",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:47:46Z"
+    },
+    "REF095": {
+      "assinatura": "5ea003e2721801afe8c3ed2c9331a9982a22705f18b440cf26c3428851d4daa9",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:51:03Z"
+    },
+    "REF096": {
+      "assinatura": "750efd60d7ecf00033b4c66f7b076027fcf27a08cc00bd99320379174626d604",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:54:19Z"
+    },
+    "REF097": {
+      "assinatura": "0d82d10c060dc4762ad2248737ef0a8b27cff3d8cf973bc5b64112b6c6c791fb",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T04:57:35Z"
+    },
+    "REF099": {
+      "assinatura": "9db92f5e36b2dc98d56d5f19092ef97f5ca367093955a4af9310d6cd9819fb20",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:01:06Z"
+    },
+    "REF100": {
+      "assinatura": "4f88aef55523ef9e06d9a7b7ee3d6a4d2ac9ee6a6ed6bac281e9f28874b2109b",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:04:22Z"
+    },
+    "REF101": {
+      "assinatura": "19356b900eea16f3da97fa5fc8fc12ea3b7d7cb06f3fb9db1c8cc8ae685e77ea",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:07:53Z"
+    },
+    "REF103": {
+      "assinatura": "81ef4f041f5bf048a62a1aba86d0d033eadf71d8ee2d30517d90af1f35772695",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:11:24Z"
+    },
+    "REF105": {
+      "assinatura": "cef224cc560d88942a8fa358629e5374bb667ffdad5a4aa6a9a663768034ad6e",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:14:55Z"
+    },
+    "REF106": {
+      "assinatura": "ffa04206d4913964dd8f44e6dd29372c6565b6c36e7bf8809ed725037d06a486",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:18:11Z"
+    },
+    "REF107": {
+      "assinatura": "35aa947a9dd129e0a61b3c50adcc34c42cabbe4878923849ad1b8618571e7346",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:21:28Z"
+    },
+    "REF108": {
+      "assinatura": "80a8c1f5afad7379eef5ac70d66bf798707ff73c91cbcec69826ab507ee6afcf",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:24:44Z"
+    },
+    "REF109": {
+      "assinatura": "2f456f90d77476b95001d2a901666529d1e6c6de1d323257f81223854e73621b",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:28:00Z"
+    },
+    "REF110": {
+      "assinatura": "88d68f5aef186b6207ed3e1a4f866c91e04da88b9aae53845c96f0877997a53f",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:31:16Z"
+    },
+    "REF112": {
+      "assinatura": "59aed433047c2607b58f8da268323d9f2979ab3290599c14ee91b45a0b374739",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:34:47Z"
+    },
+    "REF118": {
+      "assinatura": "fbc36f3a5e0c61da51d1c93a0b8da64fbbf16c37e15647998d12058e0cce78a2",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:42:31Z"
+    },
+    "REF119": {
+      "assinatura": "0d40b32d75f94affd086e7a3837f8d2df74dd7f8703ad3aa3f52ec96adceb343",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:45:47Z"
+    },
+    "REF120": {
+      "assinatura": "7907d2b0d3af7fdf3c0478d03a4fc71844675253128c00548d277e78bed7482e",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:49:04Z"
+    },
+    "REF121": {
+      "assinatura": "0c6e42661b3dee1669ffab168cbed5d8ef417d2c2a91ffb9e89913bf361db34b",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:52:20Z"
+    },
+    "REF122": {
+      "assinatura": "a05475b0c344ff4cf46f4b26e3598ed3b3fc36283f4f3f24bc8ac57da33f5efe",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:55:36Z"
+    },
+    "REF123": {
+      "assinatura": "e6395e082297bd356f95b86696c272c895be9baa8e78d0e833e3e36559025226",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T05:58:52Z"
+    },
+    "REF125": {
+      "assinatura": "7603721d8945325a4a94a308beed74c9a9f1383b28cc4244a5638aa0dad069e5",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:02:23Z"
+    },
+    "REF127": {
+      "assinatura": "241c903695f4297f5f41ad8e8ee7670b214c7569127963a838d964882a4048f6",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:05:54Z"
+    },
+    "REF128": {
+      "assinatura": "2ac8180d18b5a3a49e87554a38b0cff24e388abb75a1f84f43a51d3714b7fc71",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:09:10Z"
+    },
+    "REF132": {
+      "assinatura": "fe55d559445856d38134022223d235257e1e143e91bc92b676ecd333d601fd83",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:12:56Z"
+    },
+    "REF133": {
+      "assinatura": "7ad5857080b092688e1fea6aba0957794ddbfd6abdc47440ba49c3ba61ae05bd",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:16:12Z"
+    },
+    "REF135": {
+      "assinatura": "3eae817754077c36e27c3bca6dd776b9eb82771bbeb0a03a43184ab6c244b228",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:19:43Z"
+    },
+    "REF137": {
+      "assinatura": "ecf6e38ec91f4b9279b652abd26cfa665eae838eb9d6e0029cdeffa2f01c70a9",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:23:14Z"
+    },
+    "REF140": {
+      "assinatura": "82d003077ff2dc8ec8fcd17e2d616c3517bd0031d6e636ca9b3e2b6d6c6609a1",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:27:00Z"
+    },
+    "REF141": {
+      "assinatura": "cd9c87ef08b51af623c469dd1765570ff5657da98dcf856ada8156fbb85e56d2",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:30:16Z"
+    },
+    "REF142": {
+      "assinatura": "48c541ef5bc20ceb9515f75a9b86d86e1d57d3ca66f425bb2a47e0409e3fcefe",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:33:32Z"
+    },
+    "REF143": {
+      "assinatura": "e3b90075d928de1a3492732a79d662673f67858065d1ec5c9f37e51359bdb4d6",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:36:48Z"
+    },
+    "REF145": {
+      "assinatura": "281a341e1848282fff16df6889519331ca021ddc50ec4b62a473c38e5f56036e",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:40:19Z"
+    },
+    "REF146": {
+      "assinatura": "204ddd3c650e3bf8024d497c80eb2a2defb03e3df2700c18f3095ee73874a09c",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:43:35Z"
+    },
+    "REF147": {
+      "assinatura": "522aadb3750014f160ab1bfc40bd78d60695313bfa02e45318aa9e6de9b8c4cf",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:46:51Z"
+    },
+    "REF148": {
+      "assinatura": "c17d98b734bd794f654c10b592ffc31ff565f432df3fc645d748cf15f8f3f9d9",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:50:08Z"
+    },
+    "REF149": {
+      "assinatura": "595d27dc52e9b00dd29dd5f948993faf7e376acdecc23ec3e298d8195b66979d",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:53:24Z"
+    },
+    "REF150": {
+      "assinatura": "f8d108079e756c868ffa55aa2dca94862b2d6bd979f03e4d4d95546c262db6c8",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T06:56:40Z"
+    },
+    "REF159": {
+      "assinatura": "61eb963351f5abf2d31f70b4b9d8008574dec353c1d15550fc8943e4f1307626",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:01:37Z"
+    },
+    "REF160": {
+      "assinatura": "746f90bdd981640bb2bca1bc638c18cd12b26e534bc60b43889eb7d9615fb306",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:05:09Z"
+    },
+    "REF164": {
+      "assinatura": "50bf06b4741eefa60d125f6c110247baf8b59ab733bd76ff32945fd1545533c2",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:09:08Z"
+    },
+    "REF165": {
+      "assinatura": "dcaf453a0f851bc848f30a18b48c0221b9c21f6412e6f96242f86176dce98062",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:12:24Z"
+    },
+    "REF166": {
+      "assinatura": "7a1ca41794bceb60eb12ad5f5dbe56b97eef0d366341e1ade28075607fef3204",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:15:40Z"
+    },
+    "REF168": {
+      "assinatura": "407327923e7b7cb7058b78e1be6fec063bbcd74e8b74f0c26e02a45677cb6cbd",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:18:56Z"
+    },
+    "REF169": {
+      "assinatura": "18239b182e048c4568ff8e8b932cad54e6153f6edf1a7c075de9b50e620a5abd",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:22:13Z"
+    },
+    "REF170": {
+      "assinatura": "5fece6225ac1d1917d2457fa3576ee6c4728abaf7e12220a4e40aa9058a27b61",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:25:29Z"
+    },
+    "REF171": {
+      "assinatura": "5132b338f4e885c7916186c81eed5868ff4282d726e94f286daeb49d62e0dc60",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:28:45Z"
+    },
+    "REF173": {
+      "assinatura": "1e84d609f51e7f6c623bc52d8fee906bcbdda2a7dbdc3265d051faaa7572a59f",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:29:00Z"
+    },
+    "REF174": {
+      "assinatura": "16cf780e93d9c1e8e3b472e719d627ba9712dd5650d0ca5644de13124f11f6d2",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:32:16Z"
+    },
+    "REF175": {
+      "assinatura": "f1415803bdd9adce575fffc83a64d537332e24cd40a9e78a78e6ba68048c44e1",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:35:32Z"
+    },
+    "REF178": {
+      "assinatura": "83898874eecc316989b9692944b2dd60921a8d4ee2c9266bd93df51201bbe7b3",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:39:17Z"
+    },
+    "REF179": {
+      "assinatura": "d00a076d154cd9cd1a766d4db4b0d1c77496ca028f1d37103c577a9d4e9fb956",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:42:49Z"
+    },
+    "REF180": {
+      "assinatura": "a8c61f1672cbc6b08da19cb55812d3cbe8e0e81ba0bf7d1cdcab99a910f873e9",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:46:05Z"
+    },
+    "REF181": {
+      "assinatura": "ccaae54b2840e86bc39595d0672f6c18f6721c306dc9c44c43f9a4d9dac15e62",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:49:21Z"
+    },
+    "REF184": {
+      "assinatura": "70591b3f5a823080aa8bfdf67b49b15c690239580d260943c39db60868d74eef",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:53:20Z"
+    },
+    "REF187": {
+      "assinatura": "e4f128347b57cf6d59deb9f64d722f023e2ee62aa97456e9a3d6bb4225f0ef64",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T07:57:06Z"
+    },
+    "REF188": {
+      "assinatura": "811a279e56f6cacf735ada3bf128dcba4bcb0424a3a5f96b774371e1a5c28962",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:00:22Z"
+    },
+    "REF189": {
+      "assinatura": "72a5f3bed26d69e593566ccef62ca63b39e7f176ec35dfbaf9c93faa960527fe",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:02:08Z"
+    },
+    "REF190": {
+      "assinatura": "55f6b942f4524968437c80c9495acb96e56e7b3bf915444349626dafaf7bb0e5",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:04:54Z"
+    },
+    "REF194": {
+      "assinatura": "180725e8f389e7d325be41d7b35c34e80fc5045e938e051c99f6f25d55a36e1c",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:08:08Z"
+    },
+    "REF197": {
+      "assinatura": "8101040d75e83f7697e1b35a55f4e7821c4ac6a77c5bd8ab19b2d7bf80a68d29",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:10:21Z"
+    },
+    "REF198": {
+      "assinatura": "3433d6865c82cbc2570fa07942fbabc02965e6c846a858346171f9102d087f67",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:13:37Z"
+    },
+    "REF199": {
+      "assinatura": "4eb956c830fd858480112e71678b6dc5bd3cfa250545553641c652c60abf58db",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:16:53Z"
+    },
+    "REF202": {
+      "assinatura": "75c1248f5840ee309dd2a4c98497a62c1047bb33161461d2744051ea027ac4ca",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:19:08Z"
+    },
+    "REF204": {
+      "assinatura": "6aaa38ebfcfd5dacd3e9a5f24f6c7776370e57c6ec1fa92d58f4b043fe42076f",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:22:54Z"
+    },
+    "REF207": {
+      "assinatura": "e62f9c7637dc6ccd6eba44c662f32adc45a9d3d6893593251a4ded7434ae3bf5",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:25:55Z"
+    },
+    "REF208": {
+      "assinatura": "4bffd4b7c9983753d560ca2dc78f842093fed8a2e00d3c3c82fc77a242d40df4",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:28:26Z"
+    },
+    "REF209": {
+      "assinatura": "10620e87fa0a5ee1748c14eb8a76dee7584a5a0a9e89142d3c6a8b142466f843",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:31:12Z"
+    },
+    "REF210": {
+      "assinatura": "efed45f104f27f44769a5ea346351a35ff335b614f7d4154ba7e859d37475a7c",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:33:13Z"
+    },
+    "REF213": {
+      "assinatura": "2a9af40f98a4502224ca4e85333679ff459e26d086a84b7e7b36a5bbbbc3e7cc",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:36:07Z"
+    },
+    "REF217": {
+      "assinatura": "31a4064500de7ea668a4643853fbe47c0ddeefbdbd65247d11f264c49e5aaef8",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:40:06Z"
+    },
+    "REF221": {
+      "assinatura": "c0c0f3e41b6d493c1362e2fd44f1f55d7d9db85d23253fad8ea5c1433e1eb30a",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:44:05Z"
+    },
+    "REF222": {
+      "assinatura": "f345a09d6dbb6d3ffd630a54be005945e80f8bbf06bcf3913e2581a4ddc32ee3",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:47:21Z"
+    },
+    "REF223": {
+      "assinatura": "d2db8dc08a9d37e34dd53432275fe65691b553d9f98ad89bafd179fd2accd999",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:50:37Z"
+    },
+    "REF225": {
+      "assinatura": "374c824b2537f254e6aaebc0c6ad0507467d105cdb45569dfd82217beaa032c5",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:52:55Z"
+    },
+    "REF226": {
+      "assinatura": "a722c084d94d54ce9a7871aee84bbdf6d8fb95bc5c81471a06aa7f42345a1562",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:54:55Z"
+    },
+    "REF227": {
+      "assinatura": "317566c358b0daf1404d6c34214efcfd3599bb3a0d4188600f15585384f490ba",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:57:15Z"
+    },
+    "REF229": {
+      "assinatura": "62bd7d649c44a41ef387edf4b95d9235af6bb07a346c4db9256db1e5701ec83a",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T08:58:30Z"
+    },
+    "REF233": {
+      "assinatura": "298902a726e1534068fb7996db27d3878ce88f41b47f75062e16ae1283052fbc",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T09:00:59Z"
+    },
+    "REF234": {
+      "assinatura": "0d344d3e0536c8dc11ba0c1e756785ee20a24d2b4635807b7535e0d9212ff9a6",
+      "motivo": "sem_resumo_ou_kw_nas_fontes",
+      "timestamp": "2026-12-16T09:03:04Z"
+    }
+  }
+}

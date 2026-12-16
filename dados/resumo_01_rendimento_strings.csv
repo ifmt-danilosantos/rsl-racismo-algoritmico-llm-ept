@@ -1,0 +1,6 @@
+id_string,descricao_string,registros_brutos,duplicatas_removidas,registros_unicos_primarios,precisao_primaria_pct,participacao_primaria_pct,alcance_total_unicos,alcance_corpus_pct
+String 4c,String 4c,125,1,124,99.2,53.45,124,53.45
+String 4a,String 4a,81,1,80,98.77,34.48,80,34.48
+String 4b,String 4b,22,0,22,100.0,9.48,22,9.48
+String 2,String 2,5,0,5,100.0,2.16,5,2.16
+String 3,String 3,1,0,1,100.0,0.43,1,0.43

@@ -48,7 +48,11 @@ import sys
 import time
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+SCRIPTS_DIR = Path(__file__).resolve().parent.parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+    
 from base import (
     ARQUIVO_CONFIG_GLOBAL,
     ARQUIVO_DEDUP_LOG_PADRAO,
@@ -71,7 +75,6 @@ from base import (
     salvar_texto_atomico,
 )
 
-SCRIPTS_DIR: Path = Path(__file__).resolve().parent
 RELATORIO_ORQUESTRADOR: Path = PASTA_LOGS / "relatorio_pipeline_01.md"
 
 

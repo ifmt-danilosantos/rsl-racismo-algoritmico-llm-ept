@@ -1,0 +1,11 @@
+indicador_qualidade,dimensao,severidade,registros_afetados,participacao_corpus_pct
+DOI ausente,Rastreabilidade,Baixa,137,59.05
+Resumo (abstract) ausente,Completude,Média,135,58.19
+Sem identificador digital (DOI e URL ausentes),Rastreabilidade,Alta,134,57.76
+Palavras-chave ausentes,Completude,Baixa,133,57.33
+Veículo genérico (nome da base) ou não informado,Consistência,Média,20,8.62
+Ano de publicação ausente ou inválido,Completude,Alta,6,2.59
+Autoria ausente ou genérica (ex.: anonymous / et al.),Completude,Média,0,0.0
+Registros com títulos idênticos/duplicados residuais,Unicidade,Alta,0,0.0
+Título ausente ou vazio,Completude,Alta,0,0.0
+Título excessivamente curto (< 15 caracteres),Consistência,Média,0,0.0

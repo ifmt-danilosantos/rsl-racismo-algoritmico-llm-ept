@@ -63,14 +63,10 @@ from .config_global import ConfigGlobal
 DIRETORIO_RAIZ: Path = Path(__file__).resolve().parent.parent.parent
 DATAPACKAGE_PATH: Path = DIRETORIO_RAIZ / "datapackage.json"
 PASTA_DADOS: Path = DIRETORIO_RAIZ / "dados"
-PASTA_LOGS: Path = DIRETORIO_RAIZ / CONFIG.get_str("PASTA_LOGS", "logs")
+PASTA_LOGS: Path = DIRETORIO_RAIZ / "logs"
 PASTA_PROTOCOLO: Path = DIRETORIO_RAIZ / "protocolo"
 PASTA_FIGURAS: Path = DIRETORIO_RAIZ / "figuras"
 PASTA_REPORT: Path = DIRETORIO_RAIZ / "report"
-
-ERPC_ARQUIVO_LOG: Path = PASTA_LOGS / CONFIG.get_str(
-    "ERPC_ARQUIVO_LOG", "relatorio_extracao_resumo.md"
-)
 
 # Tabela de configuração global da Família 00
 ARQUIVO_CONFIG_GLOBAL: Path = PASTA_DADOS / "00_config_global.csv"

@@ -410,7 +410,6 @@ def _executar_sondagem_http(
         headers=HEADERS_NAVEGADOR,
         allow_redirects=True,
         timeout=timeout_verificacao,
-        stream=True,
     )
     try:
         return int(resp_get.status_code), normalizar_url_canonica(

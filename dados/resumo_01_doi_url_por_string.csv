@@ -1,0 +1,6 @@
+id_string,descricao_string,alcance_total_unicos,com_doi,cobertura_doi_pct,com_url,cobertura_url_pct,com_doi_ou_url,cobertura_doi_ou_url_pct
+String 4c,String 4c,124,46,37.1,48,38.71,48,38.71
+String 4a,String 4a,80,36,45.0,36,45.0,36,45.0
+String 4b,String 4b,22,11,50.0,12,54.55,12,54.55
+String 2,String 2,5,2,40.0,2,40.0,2,40.0
+String 3,String 3,1,0,0.0,0,0.0,0,0.0

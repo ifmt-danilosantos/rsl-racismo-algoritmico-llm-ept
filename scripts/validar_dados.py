@@ -80,11 +80,22 @@ MAPA_DATASET_RECURSO: dict[str, str] = {
     "corpus": "04_corpus_final_extracao",
 }
 
+
 DERIVADOS_POS_ENRIQUECIMENTO: frozenset[str] = frozenset(
     {
         "01_identificacao_bruta_enriquecido.csv",
         "01_identificacao_completa.csv",
     }
+)
+
+DERIVADOS_PRE_ENRIQUECIMENTO: frozenset[str] = (
+    DERIVADOS_POS_ENRIQUECIMENTO
+    | frozenset(
+        {
+            "01_identificacao_unica.csv",
+            "01_deduplicacao_log.csv",
+        }
+    )
 )
 
 COLUNAS_CHAVE_PADRAO: tuple[str, ...] = (
@@ -506,7 +517,10 @@ def _validar_recurso_datapackage(
         return
 
     if not arq_csv.exists():
-        if nome_arq in DERIVADOS_POS_ENRIQUECIMENTO and not pos_enriquecimento:
+        if (
+            nome_arq in (DERIVADOS_POS_ENRIQUECIMENTO | DERIVADOS_PRE_ENRIQUECIMENTO)
+            and not pos_enriquecimento
+        ):
             avisos.append(
                 f"Recurso derivado `{rel_path}` ainda não gerado "
                 "(etapa pré-enriquecimento)."

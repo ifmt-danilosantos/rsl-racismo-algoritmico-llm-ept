@@ -1,0 +1,3 @@
+id_base,nome_base,registros_brutos,duplicatas_removidas,registros_unicos_primarios,participacao_primaria_pct,alcance_total_unicos,alcance_corpus_pct,taxa_duplicacao_pct
+Google Scholar,Google Scholar,228,2,226,97.41,226,97.41,0.88
+SciELO,SciELO,6,0,6,2.59,6,2.59,0.0

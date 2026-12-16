@@ -83,6 +83,7 @@ from .io_datapackage import (
     salvar_texto_atomico,
     obter_restricoes_recurso,
     normalizar_valor_por_enum,
+    carregar_datapackage,
 )
 from .matching_bibliografico import (
     calcular_similaridade_titulos,
@@ -213,5 +214,6 @@ __all__: list[str] = [
     "STOPWORDS_TRILINGUES",
     "STOPWORDS_EN",
     "STOPWORDS_PT_ES",
+    "carregar_datapackage",
     
 ]

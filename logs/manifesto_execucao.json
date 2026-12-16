@@ -1,0 +1,2033 @@
+{
+  "schema_version": "1.0.0",
+  "ultima_execucao": {
+    "execucao_id": "6ee31a51-f657-4618-87b9-53eda47da42e",
+    "familia": "01",
+    "orquestrador": "scripts/executar_pipeline_01.py",
+    "status_geral": "SUCESSO_COM_ALERTAS",
+    "inicio_utc": "2026-12-16T14:55:30Z",
+    "fim_utc": "2026-12-16T14:56:29Z",
+    "duracao_total_segundos": 59.412,
+    "argumentos_cli": {
+      "inicio_etapa": "verificar_links",
+      "pular": [],
+      "offline": false,
+      "forcar_reconsulta": false,
+      "dry_run": false
+    },
+    "config_global_snapshot": {
+      "LIMIAR_SIMILARIDADE_TITULO_AUTOR": "0.90",
+      "LIMIAR_SIMILARIDADE_TITULO_ESTRITO": "0.96",
+      "DIFERENCA_MAXIMA_ANOS_DUPLICATA": "1",
+      "BATCH_SALVAMENTO_ENRIQUECIMENTO": "20",
+      "TIMEOUT_REQUISICAO_HTTP_SEGUNDOS": "15",
+      "MAX_WORKERS_VERIFICACAO_LINKS": "8",
+      "CACHE_NEGATIVO_ATIVO": "Sim",
+      "COLUNAS_IDENTIFICACAO_BRUTA": "id_ref|data_coleta|base_busca|string_busca|titulo|autores|ano|veiculo_publicacao|doi_ou_url|resumo|origem_dados",
+      "BACKUP_PRE_ESCRITA_ATIVO": "Sim",
+      "BACKUP_PRE_ESCRITA_MAX_VERSOES": "5",
+      "BACKUP_PRE_ESCRITA_ARQUIVOS": "01_identificacao_bruta.csv|01_identificacao_unica.csv|01_identificacao_bruta_enriquecido.csv|01_identificacao_completa.csv|02_triagem_decisao.csv|03_elegibilidade_eixos_tematicos.csv|04_corpus_final_extracao.csv",
+      "HTTP_MAX_TENTATIVAS": "4",
+      "HTTP_BACKOFF_BASE_SEGUNDOS": "1.5",
+      "HTTP_INTERVALO_MIN_PADRAO_S": "0.20",
+      "HTTP_INTERVALO_SEMANTIC_SCHOLAR_S": "1.05",
+      "HTTP_INTERVALO_CORE_S": "0.50",
+      "CACHE_NEGATIVO_TTL_DIAS": "30",
+      "VEICULOS_GENERICOS": "Google Scholar|SciELO|CAPES|Não informado",
+      "SENTINELAS_NULAS": "n/a|na|none|null|nan",
+      "LIMIAR_SIMILARIDADE_ENRIQUECIMENTO": "0.80",
+      "LIMIAR_SIMILARIDADE_AUDITORIA": "0.88",
+      "LIMIAR_COMPATIBILIDADE_RESUMO": "0.25",
+      "EXTENSAO_MINIMA_RESUMO_VALIDO": "80",
+      "EXTENSAO_MINIMA_RESUMO_AUDITORIA": "100",
+      "PASTA_LOGS": "logs",
+      "ERPC_ARQUIVO_LOG": "relatorio_extracao_resumo.md"
+    },
+    "ambiente": {
+      "python_versao": "3.13.5",
+      "python_implementacao": "CPython",
+      "executavel": "/home/danilo/.venv/default/bin/python",
+      "sistema_operacional": "Linux-6.1.60-antix.1-amd64-smp-x86_64-with-glibc2.41",
+      "arquitetura": "x86_64",
+      "dependencias": {
+        "pandas": "3.1.1",
+        "requests": "2.34.2",
+        "matplotlib": "3.11.2",
+        "seaborn": "nao_instalado",
+        "numpy": "2.5.4",
+        "frictionless": "nao_instalado"
+      }
+    },
+    "artefatos_entrada": [
+      {
+        "caminho": "datapackage.json",
+        "existe": true,
+        "sha256": "e0a32c9fb50ab62994d8dd70b7348c5bc748a664e93358b5866324086a13e077",
+        "tamanho_bytes": 26920,
+        "modificado_utc": "2026-12-13T05:01:08Z"
+      },
+      {
+        "caminho": "dados/00_config_global.csv",
+        "existe": true,
+        "sha256": "ad15755447860349d9afe59da58b5a27b4224ec5ec3252b9ab1c28a7f101b4ad",
+        "tamanho_bytes": 1411,
+        "modificado_utc": "2026-12-15T22:02:32Z"
+      },
+      {
+        "caminho": "dados/00_base_busca.csv",
+        "existe": true,
+        "sha256": "522d13a6880f0ad1acee5cde30f1e1dc38384dfbc5f11e3877e81ea50bfc9b1c",
+        "tamanho_bytes": 462,
+        "modificado_utc": "2026-12-10T20:29:22Z"
+      },
+      {
+        "caminho": "dados/00_string_busca.csv",
+        "existe": true,
+        "sha256": "d5496f82a42f003fe465dc1b743f61e0bb0166d7872f0239d25463cee50470e4",
+        "tamanho_bytes": 2915,
+        "modificado_utc": "2026-12-10T20:29:22Z"
+      },
+      {
+        "caminho": "dados/00_criterios_inclusao_exclusao.csv",
+        "existe": true,
+        "sha256": "db6840c543b1367bec4dfef22ed2434fab614165f36dc5e1ef3fcd0655c007e2",
+        "tamanho_bytes": 1174,
+        "modificado_utc": "2026-12-11T00:02:50Z"
+      },
+      {
+        "caminho": "dados/01_identificacao_bruta.csv",
+        "existe": true,
+        "sha256": "8b823d691b90b44ccc2f3c94da72022a580f68c082be621aaf260a7300ab73a9",
+        "tamanho_bytes": 66962,
+        "modificado_utc": "2026-12-16T01:41:28Z"
+      }
+    ],
+    "artefatos_saida": [
+      {
+        "caminho": "dados/01_identificacao_unica.csv",
+        "existe": true,
+        "sha256": "8c3210f34e0843cff169dcc3ec461aebef728de32236f52fbe251d0c765632d0",
+        "tamanho_bytes": 70209,
+        "modificado_utc": "2026-12-16T14:56:18Z"
+      },
+      {
+        "caminho": "logs/01_deduplicacao_log.csv",
+        "existe": false,
+        "sha256": null,
+        "tamanho_bytes": null,
+        "modificado_utc": null
+      },
+      {
+        "caminho": "dados/01_identificacao_bruta_enriquecido.csv",
+        "existe": true,
+        "sha256": "d4d74dc667967af5e0acabe41237bbe4c241887a3799d329050ae54ff4398f38",
+        "tamanho_bytes": 61842,
+        "modificado_utc": "2026-12-16T01:59:35Z"
+      },
+      {
+        "caminho": "dados/01_identificacao_completa.csv",
+        "existe": true,
+        "sha256": "498f62a5e5d7b6401ac3c0338a32fbc4599747aaa201483fba34deeaa7855590",
+        "tamanho_bytes": 203740,
+        "modificado_utc": "2026-12-16T09:03:05Z"
+      },
+      {
+        "caminho": "logs/relatorio_pipeline_01.md",
+        "existe": true,
+        "sha256": "a81f32e91b2b161558fe8393598da042dbf7b14a8b58fe39ffc4118477c6ea12",
+        "tamanho_bytes": 2193,
+        "modificado_utc": "2026-12-16T14:56:29Z"
+      },
+      {
+        "caminho": "logs/relatorio_links.md",
+        "existe": true,
+        "sha256": "b7e1a700a29b588b7f5ca33d3941805617d1b87a069527248ad7ea16c1fe751f",
+        "tamanho_bytes": 10447,
+        "modificado_utc": "2026-12-16T14:56:17Z"
+      },
+      {
+        "caminho": "logs/relatorio_falsos_positivos.md",
+        "existe": true,
+        "sha256": "fb9ed9acb043ca54f871f574badd2e548c5e4ffcb9a2f406f02ec904d05ff0fe",
+        "tamanho_bytes": 5384,
+        "modificado_utc": "2026-12-16T14:56:18Z"
+      },
+      {
+        "caminho": "dados/01_deduplicacao_log.csv",
+        "existe": true,
+        "sha256": "98a2775b302bc33c472bc4f84b2d482291e478667ecee2dfd13c51792d6abb3f",
+        "tamanho_bytes": 513,
+        "modificado_utc": "2026-12-16T14:56:18Z"
+      },
+      {
+        "caminho": "logs/relatorio_deduplicacao_prisma.md",
+        "existe": true,
+        "sha256": "a4a5528ac18093679cda5e345723c93d95dfbe7d9657e0f7f0d74bd43cadcbe7",
+        "tamanho_bytes": 700,
+        "modificado_utc": "2026-12-16T14:56:18Z"
+      },
+      {
+        "caminho": "dados/resumo_01_prisma_bases.csv",
+        "existe": true,
+        "sha256": "5c0168a90deae23d28250e774d1c47653c677b983e33a4e325553bb9e59231b7",
+        "tamanho_bytes": 266,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_rendimento_strings.csv",
+        "existe": true,
+        "sha256": "2f2777965f7e80dc22adda7187f5576cf11d5ab7cc7aa8130836876a84a7cdf6",
+        "tamanho_bytes": 411,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_completude.csv",
+        "existe": true,
+        "sha256": "b2e9b36849143c681f90a566d8ce52211fd9249595a4fc3f24c2306ac17a8f99",
+        "tamanho_bytes": 247,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_veiculos_publicacao.csv",
+        "existe": true,
+        "sha256": "e269592d6888905f9ab82d87c1ab5886254131128f037518d6597b7c17155770",
+        "tamanho_bytes": 1076,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_distribuicao_anual.csv",
+        "existe": true,
+        "sha256": "87f2d27c402eedee333d603811393d9bb8a3802e7b38d5d0d52fd073d6a3c1ad",
+        "tamanho_bytes": 527,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_autores_recorrentes.csv",
+        "existe": true,
+        "sha256": "9f47d8acd11fef67e13c7c2f22e78aa1ddc7f82f9723f6790b9bb7d4cda71bf7",
+        "tamanho_bytes": 742,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_autores_multiplas_obras.csv",
+        "existe": true,
+        "sha256": "cea775531669991465c00538216733f71211da70ee4e491ae40e8ae8a7bff3a1",
+        "tamanho_bytes": 3154,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_strings_por_base.csv",
+        "existe": true,
+        "sha256": "d470b048acd7f3a077aa23f882a2e868dc3e8a2793ec3db82afca147d2a301c2",
+        "tamanho_bytes": 465,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_palavras_titulos.csv",
+        "existe": true,
+        "sha256": "d84faaa882c6d55218de8e6a150f74fecd643a58490851fd052c08e55cdcc2cb",
+        "tamanho_bytes": 586,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_palavras_resumos.csv",
+        "existe": true,
+        "sha256": "7956507dbdb6f135f85f8a747eee344eaebbbdc17715076c53376950c9a3c00e",
+        "tamanho_bytes": 601,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_anos_por_string.csv",
+        "existe": true,
+        "sha256": "bb5f85165d564a863e3f36b1078eda46bd32c2792d5942261a7c4f342bce33d0",
+        "tamanho_bytes": 1916,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_anos_por_base.csv",
+        "existe": true,
+        "sha256": "44d5d09918d892b965cd5689f21a2fa408920a56400449616f9f555cc3dda844",
+        "tamanho_bytes": 1152,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_veiculos_por_string.csv",
+        "existe": true,
+        "sha256": "2acab6ba66b208ee7801600a8f554b5189ac01bb6ac3ef0bb689c285a499a381",
+        "tamanho_bytes": 1372,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_veiculos_por_base.csv",
+        "existe": true,
+        "sha256": "42b35c9927869727e4b819127b5ae555d4f134b25cc1b9ec4d80c2997eeb5d8e",
+        "tamanho_bytes": 1397,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_doi_url_por_string.csv",
+        "existe": true,
+        "sha256": "264bc9beb304d6dec41b7541f1ba8162fd3c11749deb2cb37bf9c4f9c9bbf444",
+        "tamanho_bytes": 365,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_doi_url_por_base.csv",
+        "existe": true,
+        "sha256": "79467c904aff129df6a27d727c11b98a2d1ca44b4d01f9179c6bf3c2752d17d3",
+        "tamanho_bytes": 232,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_idioma_estimado_titulos.csv",
+        "existe": true,
+        "sha256": "3b40914ae528d394d3101a1ea8b8879646d1456dde7f416051320019b0cfa6e5",
+        "tamanho_bytes": 179,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_perfil_coautoria.csv",
+        "existe": true,
+        "sha256": "0c6eab7323a16b93afb6a149d2ff1db605dab63e5fc62236fe5751aa92e8312f",
+        "tamanho_bytes": 224,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_diagnostico_qualidade_metadados.csv",
+        "existe": true,
+        "sha256": "59c790af7d031bd6a9baa4d88940cb59b8e37280006a7de4ef8028849e8b4ddb",
+        "tamanho_bytes": 731,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "dados/resumo_01_tipologia_por_veiculo.csv",
+        "existe": true,
+        "sha256": "96160d0b4cc40e90a494ca3bb56312b395818b25050e9f79156282c7faa661e6",
+        "tamanho_bytes": 221,
+        "modificado_utc": "2026-12-16T14:56:19Z"
+      },
+      {
+        "caminho": "figuras/01_anos_por_base.png",
+        "existe": true,
+        "sha256": "af781267b90707cc24f20f32359c0fc9cb94c9cb7a8e161d7a87f39a9fc188ef",
+        "tamanho_bytes": 202735,
+        "modificado_utc": "2026-12-16T14:56:26Z"
+      },
+      {
+        "caminho": "figuras/01_anos_por_string.png",
+        "existe": true,
+        "sha256": "e052837265b5ad3b6437b0ec46df88914181be0444398d0bc5992225e902cf6b",
+        "tamanho_bytes": 261305,
+        "modificado_utc": "2026-12-16T14:56:24Z"
+      },
+      {
+        "caminho": "figuras/01_completude_enriquecimento.png",
+        "existe": true,
+        "sha256": "a2931ba6f552b8d18e8f77acb240452b1e0ffaecce66c9066150200bdfe8c537",
+        "tamanho_bytes": 134846,
+        "modificado_utc": "2026-12-16T14:56:21Z"
+      },
+      {
+        "caminho": "figuras/01_diagnostico_qualidade_metadados.png",
+        "existe": true,
+        "sha256": "b8dc539912f36c7fe19284d91cd15902bbb320860e7356742fba114ff9390975",
+        "tamanho_bytes": 263451,
+        "modificado_utc": "2026-12-16T14:56:28Z"
+      },
+      {
+        "caminho": "figuras/01_doi_url_por_base.png",
+        "existe": true,
+        "sha256": "ee3e088a3ccf2b06b8eb1751d9c0e295d47c150741a12ef073a026a85ec588b0",
+        "tamanho_bytes": 119760,
+        "modificado_utc": "2026-12-16T14:56:28Z"
+      },
+      {
+        "caminho": "figuras/01_doi_url_por_string.png",
+        "existe": true,
+        "sha256": "9e08a32ff0ab28d4b6cea2b84a77727a212a13ed3e17d344e1fcee2f666a9770",
+        "tamanho_bytes": 166103,
+        "modificado_utc": "2026-12-16T14:56:27Z"
+      },
+      {
+        "caminho": "figuras/01_evolucao_temporal.png",
+        "existe": true,
+        "sha256": "fe055335150f843b5b14dd5a24f08e5e7b62db0001afa63e3c9dfd9d08f9f04c",
+        "tamanho_bytes": 196169,
+        "modificado_utc": "2026-12-16T14:56:20Z"
+      },
+      {
+        "caminho": "figuras/01_idioma_estimado_titulos.png",
+        "existe": true,
+        "sha256": "3c51da6e77b3c800a8fc0e2a1d14cf133d207cb9366a17178e39e555025b4b55",
+        "tamanho_bytes": 105481,
+        "modificado_utc": "2026-12-16T14:56:28Z"
+      },
+      {
+        "caminho": "figuras/01_perfil_coautoria.png",
+        "existe": true,
+        "sha256": "ebefe8c04f1422669d338ceb87653db04cc8599d70225a40c814b8b7ebf55759",
+        "tamanho_bytes": 112620,
+        "modificado_utc": "2026-12-16T14:56:28Z"
+      },
+      {
+        "caminho": "figuras/01_prisma_identificacao_bases.png",
+        "existe": true,
+        "sha256": "071dce63779583b80b2f5a8aed03489fcbdb1147dd3579eb30838addc02ebe07",
+        "tamanho_bytes": 125318,
+        "modificado_utc": "2026-12-16T14:56:20Z"
+      },
+      {
+        "caminho": "figuras/01_rendimento_strings.png",
+        "existe": true,
+        "sha256": "4715b20ee285e486e26a7042e628e9f13c4f796fc7d1d7e9ccf318867de92dc4",
+        "tamanho_bytes": 149520,
+        "modificado_utc": "2026-12-16T14:56:20Z"
+      },
+      {
+        "caminho": "figuras/01_resolucao_links_doi.png",
+        "existe": true,
+        "sha256": "813818e1e675b00b9d63738fbbec45a660cf129a7833f95af87da5bdd0471f14",
+        "tamanho_bytes": 105184,
+        "modificado_utc": "2026-12-16T14:56:21Z"
+      },
+      {
+        "caminho": "figuras/01_strings_por_base.png",
+        "existe": true,
+        "sha256": "0e33216f256c5b42041e9a101e11d85accf15a11526730d941e2e4a9a43842ec",
+        "tamanho_bytes": 117011,
+        "modificado_utc": "2026-12-16T14:56:23Z"
+      },
+      {
+        "caminho": "figuras/01_tipologia_por_veiculo.png",
+        "existe": true,
+        "sha256": "834d9b833e20fc4b0cab43ed580c8ba6519e9728fc154690aba179e967a7d98c",
+        "tamanho_bytes": 138699,
+        "modificado_utc": "2026-12-16T14:56:29Z"
+      },
+      {
+        "caminho": "figuras/01_top_autores_recorrentes.png",
+        "existe": true,
+        "sha256": "7518e873f0d69597c4a76b0b893e6cc2a788a3f7299ff2359779b201f25cf5c0",
+        "tamanho_bytes": 268379,
+        "modificado_utc": "2026-12-16T14:56:22Z"
+      },
+      {
+        "caminho": "figuras/01_top_palavras_chave.png",
+        "existe": true,
+        "sha256": "98b3eb3b716f4343ebe717e529ce2a3a192c39ea84caaf29485b79b4182256a4",
+        "tamanho_bytes": 173088,
+        "modificado_utc": "2026-12-16T14:56:22Z"
+      },
+      {
+        "caminho": "figuras/01_top_palavras_resumos.png",
+        "existe": true,
+        "sha256": "336fe2c93a0f0ae922bf2ed81b00d5d6b26e7a3615119e256d407d0025cc8566",
+        "tamanho_bytes": 244463,
+        "modificado_utc": "2026-12-16T14:56:24Z"
+      },
+      {
+        "caminho": "figuras/01_top_palavras_titulos.png",
+        "existe": true,
+        "sha256": "bb8c61a44648c8d116ff7dfdbd2edf13bd842aed24e988c12aba77dc2563c695",
+        "tamanho_bytes": 250288,
+        "modificado_utc": "2026-12-16T14:56:23Z"
+      },
+      {
+        "caminho": "figuras/01_top_veiculos_publicacao.png",
+        "existe": true,
+        "sha256": "29339e7e5e2bc6192e074c9d5f0f3c260ee732de3b7595d969094ff3cc803435",
+        "tamanho_bytes": 325212,
+        "modificado_utc": "2026-12-16T14:56:21Z"
+      },
+      {
+        "caminho": "figuras/01_veiculos_por_base.png",
+        "existe": true,
+        "sha256": "2aa6a1d811a6f74ea86bdc2f71787a91d14df1ff03b35826c20093fea882fa22",
+        "tamanho_bytes": 295609,
+        "modificado_utc": "2026-12-16T14:56:27Z"
+      },
+      {
+        "caminho": "figuras/01_veiculos_por_string.png",
+        "existe": true,
+        "sha256": "9f20cadf33ec9a4a1e8da6165be95132770aa9a817e07081c48f7230be5702f4",
+        "tamanho_bytes": 337382,
+        "modificado_utc": "2026-12-16T14:56:26Z"
+      },
+      {
+        "caminho": "report/analise_familia_01.md",
+        "existe": true,
+        "sha256": "ecc0c9300079d0afe7e3887bdf362783919706d935dac88e2a6a45f22bbd3f69",
+        "tamanho_bytes": 58026,
+        "modificado_utc": "2026-12-16T14:56:29Z"
+      },
+      {
+        "caminho": "logs/relatorio_validacao.md",
+        "existe": true,
+        "sha256": "ee772108157203f59625d51dc0df9ea7bab478afae4d41f5aad83aa1bdf0ff11",
+        "tamanho_bytes": 1590,
+        "modificado_utc": "2026-12-16T14:56:29Z"
+      }
+    ],
+    "etapas_executadas": [
+      {
+        "chave": "verificar_links",
+        "nome": "6. Auditoria Concorrente de Links e DOIs",
+        "status": "CONCLUIDA_COM_ALERTA",
+        "codigo_retorno": 2,
+        "duracao_segundos": 47.507
+      },
+      {
+        "chave": "auditar_fp",
+        "nome": "7. Auditoria de Falsos Positivos",
+        "status": "CONCLUIDA_COM_ALERTA",
+        "codigo_retorno": 2,
+        "duracao_segundos": 0.128
+      },
+      {
+        "chave": "deduplicar_corpus",
+        "nome": "8. Deduplicação Residual do Corpus",
+        "status": "CONCLUIDA_COM_ALERTA",
+        "codigo_retorno": 2,
+        "duracao_segundos": 0.149
+      },
+      {
+        "chave": "analisar",
+        "nome": "9. Análise Quantitativa da Identificação",
+        "status": "CONCLUIDA_COM_ALERTA",
+        "codigo_retorno": 2,
+        "duracao_segundos": 11.051
+      },
+      {
+        "chave": "validar_final",
+        "nome": "10. Portão de Validação Pós-Enriquecimento",
+        "status": "CONCLUIDA",
+        "codigo_retorno": 0,
+        "duracao_segundos": 0.348
+      }
+    ]
+  },
+  "historico_execucoes": [
+    {
+      "execucao_id": "5ce799e5-3f20-4255-9a47-c8ad2f44fdd1",
+      "familia": "01",
+      "orquestrador": "scripts/executar_pipeline_01.py",
+      "status_geral": "REPROVADO",
+      "inicio_utc": "2026-12-16T01:26:11Z",
+      "fim_utc": "2026-12-16T01:26:12Z",
+      "duracao_total_segundos": 0.223,
+      "argumentos_cli": {
+        "inicio_etapa": "validar_entrada",
+        "pular": [],
+        "offline": false,
+        "forcar_reconsulta": false,
+        "dry_run": false
+      },
+      "config_global_snapshot": {
+        "LIMIAR_SIMILARIDADE_TITULO_AUTOR": "0.90",
+        "LIMIAR_SIMILARIDADE_TITULO_ESTRITO": "0.96",
+        "DIFERENCA_MAXIMA_ANOS_DUPLICATA": "1",
+        "BATCH_SALVAMENTO_ENRIQUECIMENTO": "20",
+        "TIMEOUT_REQUISICAO_HTTP_SEGUNDOS": "15",
+        "MAX_WORKERS_VERIFICACAO_LINKS": "8",
+        "CACHE_NEGATIVO_ATIVO": "Sim",
+        "COLUNAS_IDENTIFICACAO_BRUTA": "id_ref|data_coleta|base_busca|string_busca|titulo|autores|ano|veiculo_publicacao|doi_ou_url|resumo|origem_dados",
+        "BACKUP_PRE_ESCRITA_ATIVO": "Sim",
+        "BACKUP_PRE_ESCRITA_MAX_VERSOES": "5",
+        "BACKUP_PRE_ESCRITA_ARQUIVOS": "01_identificacao_bruta.csv|01_identificacao_unica.csv|01_identificacao_bruta_enriquecido.csv|01_identificacao_completa.csv|02_triagem_decisao.csv|03_elegibilidade_eixos_tematicos.csv|04_corpus_final_extracao.csv",
+        "HTTP_MAX_TENTATIVAS": "4",
+        "HTTP_BACKOFF_BASE_SEGUNDOS": "1.5",
+        "HTTP_INTERVALO_MIN_PADRAO_S": "0.20",
+        "HTTP_INTERVALO_SEMANTIC_SCHOLAR_S": "1.05",
+        "HTTP_INTERVALO_CORE_S": "0.50",
+        "CACHE_NEGATIVO_TTL_DIAS": "30",
+        "VEICULOS_GENERICOS": "Google Scholar|SciELO|CAPES|Não informado",
+        "SENTINELAS_NULAS": "n/a|na|none|null|nan",
+        "LIMIAR_SIMILARIDADE_ENRIQUECIMENTO": "0.80",
+        "LIMIAR_SIMILARIDADE_AUDITORIA": "0.88",
+        "LIMIAR_COMPATIBILIDADE_RESUMO": "0.25",
+        "EXTENSAO_MINIMA_RESUMO_VALIDO": "80",
+        "EXTENSAO_MINIMA_RESUMO_AUDITORIA": "100",
+        "PASTA_LOGS": "logs",
+        "ERPC_ARQUIVO_LOG": "relatorio_extracao_resumo.md"
+      },
+      "ambiente": {
+        "python_versao": "3.13.5",
+        "python_implementacao": "CPython",
+        "executavel": "/home/danilo/.venv/default/bin/python",
+        "sistema_operacional": "Linux-6.1.60-antix.1-amd64-smp-x86_64-with-glibc2.41",
+        "arquitetura": "x86_64",
+        "dependencias": {
+          "pandas": "3.1.1",
+          "requests": "2.34.2",
+          "matplotlib": "3.11.2",
+          "seaborn": "nao_instalado",
+          "numpy": "2.5.4",
+          "frictionless": "nao_instalado"
+        }
+      },
+      "artefatos_entrada": [
+        {
+          "caminho": "datapackage.json",
+          "existe": true,
+          "sha256": "e0a32c9fb50ab62994d8dd70b7348c5bc748a664e93358b5866324086a13e077",
+          "tamanho_bytes": 26920,
+          "modificado_utc": "2026-12-13T05:01:08Z"
+        },
+        {
+          "caminho": "dados/00_config_global.csv",
+          "existe": true,
+          "sha256": "ad15755447860349d9afe59da58b5a27b4224ec5ec3252b9ab1c28a7f101b4ad",
+          "tamanho_bytes": 1411,
+          "modificado_utc": "2026-12-15T22:02:32Z"
+        },
+        {
+          "caminho": "dados/00_base_busca.csv",
+          "existe": true,
+          "sha256": "522d13a6880f0ad1acee5cde30f1e1dc38384dfbc5f11e3877e81ea50bfc9b1c",
+          "tamanho_bytes": 462,
+          "modificado_utc": "2026-12-10T20:29:22Z"
+        },
+        {
+          "caminho": "dados/00_string_busca.csv",
+          "existe": true,
+          "sha256": "d5496f82a42f003fe465dc1b743f61e0bb0166d7872f0239d25463cee50470e4",
+          "tamanho_bytes": 2915,
+          "modificado_utc": "2026-12-10T20:29:22Z"
+        },
+        {
+          "caminho": "dados/00_criterios_inclusao_exclusao.csv",
+          "existe": true,
+          "sha256": "db6840c543b1367bec4dfef22ed2434fab614165f36dc5e1ef3fcd0655c007e2",
+          "tamanho_bytes": 1174,
+          "modificado_utc": "2026-12-11T00:02:50Z"
+        },
+        {
+          "caminho": "dados/01_identificacao_bruta.csv",
+          "existe": true,
+          "sha256": "8b823d691b90b44ccc2f3c94da72022a580f68c082be621aaf260a7300ab73a9",
+          "tamanho_bytes": 66962,
+          "modificado_utc": "2026-12-11T00:02:50Z"
+        }
+      ],
+      "artefatos_saida": [
+        {
+          "caminho": "dados/01_identificacao_unica.csv",
+          "existe": false,
+          "sha256": null,
+          "tamanho_bytes": null,
+          "modificado_utc": null
+        },
+        {
+          "caminho": "logs/01_deduplicacao_log.csv",
+          "existe": false,
+          "sha256": null,
+          "tamanho_bytes": null,
+          "modificado_utc": null
+        },
+        {
+          "caminho": "dados/01_identificacao_bruta_enriquecido.csv",
+          "existe": false,
+          "sha256": null,
+          "tamanho_bytes": null,
+          "modificado_utc": null
+        },
+        {
+          "caminho": "dados/01_identificacao_completa.csv",
+          "existe": false,
+          "sha256": null,
+          "tamanho_bytes": null,
+          "modificado_utc": null
+        },
+        {
+          "caminho": "logs/relatorio_pipeline_01.md",
+          "existe": true,
+          "sha256": "220f5d74bbe5deefe71c1386c8be674f3254555f73d81447968b3707e042934e",
+          "tamanho_bytes": 579,
+          "modificado_utc": "2026-12-16T01:26:12Z"
+        }
+      ],
+      "etapas_executadas": [
+        {
+          "chave": "validar_entrada",
+          "nome": "1. Portão de Validação Inicial",
+          "status": "FALHA_CRITICA",
+          "codigo_retorno": 1,
+          "duracao_segundos": 0.017
+        }
+      ]
+    },
+    {
+      "execucao_id": "c3ac3245-d698-4777-b403-a506f38d9d13",
+      "familia": "01",
+      "orquestrador": "scripts/executar_pipeline_01.py",
+      "status_geral": "REPROVADO",
+      "inicio_utc": "2026-12-16T01:29:24Z",
+      "fim_utc": "2026-12-16T01:29:24Z",
+      "duracao_total_segundos": 0.062,
+      "argumentos_cli": {
+        "inicio_etapa": "validar_entrada",
+        "pular": [],
+        "offline": false,
+        "forcar_reconsulta": false,
+        "dry_run": false
+      },
+      "config_global_snapshot": {
+        "LIMIAR_SIMILARIDADE_TITULO_AUTOR": "0.90",
+        "LIMIAR_SIMILARIDADE_TITULO_ESTRITO": "0.96",
+        "DIFERENCA_MAXIMA_ANOS_DUPLICATA": "1",
+        "BATCH_SALVAMENTO_ENRIQUECIMENTO": "20",
+        "TIMEOUT_REQUISICAO_HTTP_SEGUNDOS": "15",
+        "MAX_WORKERS_VERIFICACAO_LINKS": "8",
+        "CACHE_NEGATIVO_ATIVO": "Sim",
+        "COLUNAS_IDENTIFICACAO_BRUTA": "id_ref|data_coleta|base_busca|string_busca|titulo|autores|ano|veiculo_publicacao|doi_ou_url|resumo|origem_dados",
+        "BACKUP_PRE_ESCRITA_ATIVO": "Sim",
+        "BACKUP_PRE_ESCRITA_MAX_VERSOES": "5",
+        "BACKUP_PRE_ESCRITA_ARQUIVOS": "01_identificacao_bruta.csv|01_identificacao_unica.csv|01_identificacao_bruta_enriquecido.csv|01_identificacao_completa.csv|02_triagem_decisao.csv|03_elegibilidade_eixos_tematicos.csv|04_corpus_final_extracao.csv",
+        "HTTP_MAX_TENTATIVAS": "4",
+        "HTTP_BACKOFF_BASE_SEGUNDOS": "1.5",
+        "HTTP_INTERVALO_MIN_PADRAO_S": "0.20",
+        "HTTP_INTERVALO_SEMANTIC_SCHOLAR_S": "1.05",
+        "HTTP_INTERVALO_CORE_S": "0.50",
+        "CACHE_NEGATIVO_TTL_DIAS": "30",
+        "VEICULOS_GENERICOS": "Google Scholar|SciELO|CAPES|Não informado",
+        "SENTINELAS_NULAS": "n/a|na|none|null|nan",
+        "LIMIAR_SIMILARIDADE_ENRIQUECIMENTO": "0.80",
+        "LIMIAR_SIMILARIDADE_AUDITORIA": "0.88",
+        "LIMIAR_COMPATIBILIDADE_RESUMO": "0.25",
+        "EXTENSAO_MINIMA_RESUMO_VALIDO": "80",
+        "EXTENSAO_MINIMA_RESUMO_AUDITORIA": "100",
+        "PASTA_LOGS": "logs",
+        "ERPC_ARQUIVO_LOG": "relatorio_extracao_resumo.md"
+      },
+      "ambiente": {
+        "python_versao": "3.13.5",
+        "python_implementacao": "CPython",
+        "executavel": "/home/danilo/.venv/default/bin/python",
+        "sistema_operacional": "Linux-6.1.60-antix.1-amd64-smp-x86_64-with-glibc2.41",
+        "arquitetura": "x86_64",
+        "dependencias": {
+          "pandas": "3.1.1",
+          "requests": "2.34.2",
+          "matplotlib": "3.11.2",
+          "seaborn": "nao_instalado",
+          "numpy": "2.5.4",
+          "frictionless": "nao_instalado"
+        }
+      },
+      "artefatos_entrada": [
+        {
+          "caminho": "datapackage.json",
+          "existe": true,
+          "sha256": "e0a32c9fb50ab62994d8dd70b7348c5bc748a664e93358b5866324086a13e077",
+          "tamanho_bytes": 26920,
+          "modificado_utc": "2026-12-13T05:01:08Z"
+        },
+        {
+          "caminho": "dados/00_config_global.csv",
+          "existe": true,
+          "sha256": "ad15755447860349d9afe59da58b5a27b4224ec5ec3252b9ab1c28a7f101b4ad",
+          "tamanho_bytes": 1411,
+          "modificado_utc": "2026-12-15T22:02:32Z"
+        },
+        {
+          "caminho": "dados/00_base_busca.csv",
+          "existe": true,
+          "sha256": "522d13a6880f0ad1acee5cde30f1e1dc38384dfbc5f11e3877e81ea50bfc9b1c",
+          "tamanho_bytes": 462,
+          "modificado_utc": "2026-12-10T20:29:22Z"
+        },
+        {
+          "caminho": "dados/00_string_busca.csv",
+          "existe": true,
+          "sha256": "d5496f82a42f003fe465dc1b743f61e0bb0166d7872f0239d25463cee50470e4",
+          "tamanho_bytes": 2915,
+          "modificado_utc": "2026-12-10T20:29:22Z"
+        },
+        {
+          "caminho": "dados/00_criterios_inclusao_exclusao.csv",
+          "existe": true,
+          "sha256": "db6840c543b1367bec4dfef22ed2434fab614165f36dc5e1ef3fcd0655c007e2",
+          "tamanho_bytes": 1174,
+          "modificado_utc": "2026-12-11T00:02:50Z"
+        },
+        {
+          "caminho": "dados/01_identificacao_bruta.csv",
+          "existe": true,
+          "sha256": "8b823d691b90b44ccc2f3c94da72022a580f68c082be621aaf260a7300ab73a9",
+          "tamanho_bytes": 66962,
+          "modificado_utc": "2026-12-11T00:02:50Z"
+        }
+      ],
+      "artefatos_saida": [
+        {
+          "caminho": "dados/01_identificacao_unica.csv",
+          "existe": false,
+          "sha256": null,
+          "tamanho_bytes": null,
+          "modificado_utc": null
+        },
+        {
+          "caminho": "logs/01_deduplicacao_log.csv",
+          "existe": false,
+          "sha256": null,
+          "tamanho_bytes": null,
+          "modificado_utc": null
+        },
+        {
+          "caminho": "dados/01_identificacao_bruta_enriquecido.csv",
+          "existe": false,
+          "sha256": null,
+          "tamanho_bytes": null,
+          "modificado_utc": null
+        },
+        {
+          "caminho": "dados/01_identificacao_completa.csv",
+          "existe": false,
+          "sha256": null,
+          "tamanho_bytes": null,
+          "modificado_utc": null
+        },
+        {
+          "caminho": "logs/relatorio_pipeline_01.md",
+          "existe": true,
+          "sha256": "4bda76a6957a087de68d75f71be38ca31bc55f47341ed33c3c278e5de5eaf219",
+          "tamanho_bytes": 1411,
+          "modificado_utc": "2026-12-16T01:29:24Z"
+        },
+        {
+          "caminho": "logs/relatorio_validacao.md",
+          "existe": true,
+          "sha256": "448bcba83920c8b4540a3bb75f4253f2223763a7203156b764f81d3ec25d8884",
+          "tamanho_bytes": 2435,
+          "modificado_utc": "2026-12-16T01:29:24Z"
+        }
+      ],
+      "etapas_executadas": [
+        {
+          "chave": "validar_entrada",
+          "nome": "1. Portão de Validação Inicial",
+          "status": "FALHA_CRITICA",
+          "codigo_retorno": 1,
+          "duracao_segundos": 0.053
+        }
+      ]
+    },
+    {
+      "execucao_id": "ed3f9157-1229-4f83-886a-d10622b63571",
+      "familia": "01",
+      "orquestrador": "scripts/executar_pipeline_01.py",
+      "status_geral": "REPROVADO",
+      "inicio_utc": "2026-12-16T01:40:00Z",
+      "fim_utc": "2026-12-16T01:40:00Z",
+      "duracao_total_segundos": 0.021,
+      "argumentos_cli": {
+        "inicio_etapa": "validar_entrada",
+        "pular": [],
+        "offline": false,
+        "forcar_reconsulta": false,
+        "dry_run": false
+      },
+      "config_global_snapshot": {
+        "LIMIAR_SIMILARIDADE_TITULO_AUTOR": "0.90",
+        "LIMIAR_SIMILARIDADE_TITULO_ESTRITO": "0.96",
+        "DIFERENCA_MAXIMA_ANOS_DUPLICATA": "1",
+        "BATCH_SALVAMENTO_ENRIQUECIMENTO": "20",
+        "TIMEOUT_REQUISICAO_HTTP_SEGUNDOS": "15",
+        "MAX_WORKERS_VERIFICACAO_LINKS": "8",
+        "CACHE_NEGATIVO_ATIVO": "Sim",
+        "COLUNAS_IDENTIFICACAO_BRUTA": "id_ref|data_coleta|base_busca|string_busca|titulo|autores|ano|veiculo_publicacao|doi_ou_url|resumo|origem_dados",
+        "BACKUP_PRE_ESCRITA_ATIVO": "Sim",
+        "BACKUP_PRE_ESCRITA_MAX_VERSOES": "5",
+        "BACKUP_PRE_ESCRITA_ARQUIVOS": "01_identificacao_bruta.csv|01_identificacao_unica.csv|01_identificacao_bruta_enriquecido.csv|01_identificacao_completa.csv|02_triagem_decisao.csv|03_elegibilidade_eixos_tematicos.csv|04_corpus_final_extracao.csv",
+        "HTTP_MAX_TENTATIVAS": "4",
+        "HTTP_BACKOFF_BASE_SEGUNDOS": "1.5",
+        "HTTP_INTERVALO_MIN_PADRAO_S": "0.20",
+        "HTTP_INTERVALO_SEMANTIC_SCHOLAR_S": "1.05",
+        "HTTP_INTERVALO_CORE_S": "0.50",
+        "CACHE_NEGATIVO_TTL_DIAS": "30",
+        "VEICULOS_GENERICOS": "Google Scholar|SciELO|CAPES|Não informado",
+        "SENTINELAS_NULAS": "n/a|na|none|null|nan",
+        "LIMIAR_SIMILARIDADE_ENRIQUECIMENTO": "0.80",
+        "LIMIAR_SIMILARIDADE_AUDITORIA": "0.88",
+        "LIMIAR_COMPATIBILIDADE_RESUMO": "0.25",
+        "EXTENSAO_MINIMA_RESUMO_VALIDO": "80",
+        "EXTENSAO_MINIMA_RESUMO_AUDITORIA": "100",
+        "PASTA_LOGS": "logs",
+        "ERPC_ARQUIVO_LOG": "relatorio_extracao_resumo.md"
+      },
+      "ambiente": {
+        "python_versao": "3.13.5",
+        "python_implementacao": "CPython",
+        "executavel": "/home/danilo/.venv/default/bin/python",
+        "sistema_operacional": "Linux-6.1.60-antix.1-amd64-smp-x86_64-with-glibc2.41",
+        "arquitetura": "x86_64",
+        "dependencias": {
+          "pandas": "3.1.1",
+          "requests": "2.34.2",
+          "matplotlib": "3.11.2",
+          "seaborn": "nao_instalado",
+          "numpy": "2.5.4",
+          "frictionless": "nao_instalado"
+        }
+      },
+      "artefatos_entrada": [
+        {
+          "caminho": "datapackage.json",
+          "existe": true,
+          "sha256": "e0a32c9fb50ab62994d8dd70b7348c5bc748a664e93358b5866324086a13e077",
+          "tamanho_bytes": 26920,
+          "modificado_utc": "2026-12-13T05:01:08Z"
+        },
+        {
+          "caminho": "dados/00_config_global.csv",
+          "existe": true,
+          "sha256": "ad15755447860349d9afe59da58b5a27b4224ec5ec3252b9ab1c28a7f101b4ad",
+          "tamanho_bytes": 1411,
+          "modificado_utc": "2026-12-15T22:02:32Z"
+        },
+        {
+          "caminho": "dados/00_base_busca.csv",
+          "existe": true,
+          "sha256": "522d13a6880f0ad1acee5cde30f1e1dc38384dfbc5f11e3877e81ea50bfc9b1c",
+          "tamanho_bytes": 462,
+          "modificado_utc": "2026-12-10T20:29:22Z"
+        },
+        {
+          "caminho": "dados/00_string_busca.csv",
+          "existe": true,
+          "sha256": "d5496f82a42f003fe465dc1b743f61e0bb0166d7872f0239d25463cee50470e4",
+          "tamanho_bytes": 2915,
+          "modificado_utc": "2026-12-10T20:29:22Z"
+        },
+        {
+          "caminho": "dados/00_criterios_inclusao_exclusao.csv",
+          "existe": true,
+          "sha256": "db6840c543b1367bec4dfef22ed2434fab614165f36dc5e1ef3fcd0655c007e2",
+          "tamanho_bytes": 1174,
+          "modificado_utc": "2026-12-11T00:02:50Z"
+        },
+        {
+          "caminho": "dados/01_identificacao_bruta.csv",
+          "existe": true,
+          "sha256": "8b823d691b90b44ccc2f3c94da72022a580f68c082be621aaf260a7300ab73a9",
+          "tamanho_bytes": 66962,
+          "modificado_utc": "2026-12-11T00:02:50Z"
+        }
+      ],
+      "artefatos_saida": [
+        {
+          "caminho": "dados/01_identificacao_unica.csv",
+          "existe": false,
+          "sha256": null,
+          "tamanho_bytes": null,
+          "modificado_utc": null
+        },
+        {
+          "caminho": "logs/01_deduplicacao_log.csv",
+          "existe": false,
+          "sha256": null,
+          "tamanho_bytes": null,
+          "modificado_utc": null
+        },
+        {
+          "caminho": "dados/01_identificacao_bruta_enriquecido.csv",
+          "existe": false,
+          "sha256": null,
+          "tamanho_bytes": null,
+          "modificado_utc": null
+        },
+        {
+          "caminho": "dados/01_identificacao_completa.csv",
+          "existe": false,
+          "sha256": null,
+          "tamanho_bytes": null,
+          "modificado_utc": null
+        },
+        {
+          "caminho": "logs/relatorio_pipeline_01.md",
+          "existe": true,
+          "sha256": "5a2ac4ae309fa8334556789de9b9eca8bba92a6586535c81cb8dc3642a3af1b1",
+          "tamanho_bytes": 579,
+          "modificado_utc": "2026-12-16T01:40:00Z"
+        }
+      ],
+      "etapas_executadas": [
+        {
+          "chave": "validar_entrada",
+          "nome": "1. Portão de Validação Inicial",
+          "status": "FALHA_CRITICA",
+          "codigo_retorno": 1,
+          "duracao_segundos": 0.011
+        }
+      ]
+    },
+    {
+      "execucao_id": "d9110c27-92b7-4dbd-94c2-1914d0d26df1",
+      "familia": "01",
+      "orquestrador": "scripts/executar_pipeline_01.py",
+      "status_geral": "SUCESSO_COM_ALERTAS",
+      "inicio_utc": "2026-12-16T01:41:28Z",
+      "fim_utc": "2026-12-16T09:03:19Z",
+      "duracao_total_segundos": 26510.866,
+      "argumentos_cli": {
+        "inicio_etapa": "validar_entrada",
+        "pular": [],
+        "offline": false,
+        "forcar_reconsulta": false,
+        "dry_run": false
+      },
+      "config_global_snapshot": {
+        "LIMIAR_SIMILARIDADE_TITULO_AUTOR": "0.90",
+        "LIMIAR_SIMILARIDADE_TITULO_ESTRITO": "0.96",
+        "DIFERENCA_MAXIMA_ANOS_DUPLICATA": "1",
+        "BATCH_SALVAMENTO_ENRIQUECIMENTO": "20",
+        "TIMEOUT_REQUISICAO_HTTP_SEGUNDOS": "15",
+        "MAX_WORKERS_VERIFICACAO_LINKS": "8",
+        "CACHE_NEGATIVO_ATIVO": "Sim",
+        "COLUNAS_IDENTIFICACAO_BRUTA": "id_ref|data_coleta|base_busca|string_busca|titulo|autores|ano|veiculo_publicacao|doi_ou_url|resumo|origem_dados",
+        "BACKUP_PRE_ESCRITA_ATIVO": "Sim",
+        "BACKUP_PRE_ESCRITA_MAX_VERSOES": "5",
+        "BACKUP_PRE_ESCRITA_ARQUIVOS": "01_identificacao_bruta.csv|01_identificacao_unica.csv|01_identificacao_bruta_enriquecido.csv|01_identificacao_completa.csv|02_triagem_decisao.csv|03_elegibilidade_eixos_tematicos.csv|04_corpus_final_extracao.csv",
+        "HTTP_MAX_TENTATIVAS": "4",
+        "HTTP_BACKOFF_BASE_SEGUNDOS": "1.5",
+        "HTTP_INTERVALO_MIN_PADRAO_S": "0.20",
+        "HTTP_INTERVALO_SEMANTIC_SCHOLAR_S": "1.05",
+        "HTTP_INTERVALO_CORE_S": "0.50",
+        "CACHE_NEGATIVO_TTL_DIAS": "30",
+        "VEICULOS_GENERICOS": "Google Scholar|SciELO|CAPES|Não informado",
+        "SENTINELAS_NULAS": "n/a|na|none|null|nan",
+        "LIMIAR_SIMILARIDADE_ENRIQUECIMENTO": "0.80",
+        "LIMIAR_SIMILARIDADE_AUDITORIA": "0.88",
+        "LIMIAR_COMPATIBILIDADE_RESUMO": "0.25",
+        "EXTENSAO_MINIMA_RESUMO_VALIDO": "80",
+        "EXTENSAO_MINIMA_RESUMO_AUDITORIA": "100",
+        "PASTA_LOGS": "logs",
+        "ERPC_ARQUIVO_LOG": "relatorio_extracao_resumo.md"
+      },
+      "ambiente": {
+        "python_versao": "3.13.5",
+        "python_implementacao": "CPython",
+        "executavel": "/home/danilo/.venv/default/bin/python",
+        "sistema_operacional": "Linux-6.1.60-antix.1-amd64-smp-x86_64-with-glibc2.41",
+        "arquitetura": "x86_64",
+        "dependencias": {
+          "pandas": "3.1.1",
+          "requests": "2.34.2",
+          "matplotlib": "3.11.2",
+          "seaborn": "nao_instalado",
+          "numpy": "2.5.4",
+          "frictionless": "nao_instalado"
+        }
+      },
+      "artefatos_entrada": [
+        {
+          "caminho": "datapackage.json",
+          "existe": true,
+          "sha256": "e0a32c9fb50ab62994d8dd70b7348c5bc748a664e93358b5866324086a13e077",
+          "tamanho_bytes": 26920,
+          "modificado_utc": "2026-12-13T05:01:08Z"
+        },
+        {
+          "caminho": "dados/00_config_global.csv",
+          "existe": true,
+          "sha256": "ad15755447860349d9afe59da58b5a27b4224ec5ec3252b9ab1c28a7f101b4ad",
+          "tamanho_bytes": 1411,
+          "modificado_utc": "2026-12-15T22:02:32Z"
+        },
+        {
+          "caminho": "dados/00_base_busca.csv",
+          "existe": true,
+          "sha256": "522d13a6880f0ad1acee5cde30f1e1dc38384dfbc5f11e3877e81ea50bfc9b1c",
+          "tamanho_bytes": 462,
+          "modificado_utc": "2026-12-10T20:29:22Z"
+        },
+        {
+          "caminho": "dados/00_string_busca.csv",
+          "existe": true,
+          "sha256": "d5496f82a42f003fe465dc1b743f61e0bb0166d7872f0239d25463cee50470e4",
+          "tamanho_bytes": 2915,
+          "modificado_utc": "2026-12-10T20:29:22Z"
+        },
+        {
+          "caminho": "dados/00_criterios_inclusao_exclusao.csv",
+          "existe": true,
+          "sha256": "db6840c543b1367bec4dfef22ed2434fab614165f36dc5e1ef3fcd0655c007e2",
+          "tamanho_bytes": 1174,
+          "modificado_utc": "2026-12-11T00:02:50Z"
+        },
+        {
+          "caminho": "dados/01_identificacao_bruta.csv",
+          "existe": true,
+          "sha256": "8b823d691b90b44ccc2f3c94da72022a580f68c082be621aaf260a7300ab73a9",
+          "tamanho_bytes": 66962,
+          "modificado_utc": "2026-12-11T00:02:50Z"
+        }
+      ],
+      "artefatos_saida": [
+        {
+          "caminho": "dados/01_identificacao_unica.csv",
+          "existe": true,
+          "sha256": "8c3210f34e0843cff169dcc3ec461aebef728de32236f52fbe251d0c765632d0",
+          "tamanho_bytes": 70209,
+          "modificado_utc": "2026-12-16T09:03:06Z"
+        },
+        {
+          "caminho": "logs/01_deduplicacao_log.csv",
+          "existe": false,
+          "sha256": null,
+          "tamanho_bytes": null,
+          "modificado_utc": null
+        },
+        {
+          "caminho": "dados/01_identificacao_bruta_enriquecido.csv",
+          "existe": true,
+          "sha256": "d4d74dc667967af5e0acabe41237bbe4c241887a3799d329050ae54ff4398f38",
+          "tamanho_bytes": 61842,
+          "modificado_utc": "2026-12-16T01:59:35Z"
+        },
+        {
+          "caminho": "dados/01_identificacao_completa.csv",
+          "existe": true,
+          "sha256": "498f62a5e5d7b6401ac3c0338a32fbc4599747aaa201483fba34deeaa7855590",
+          "tamanho_bytes": 203740,
+          "modificado_utc": "2026-12-16T09:03:05Z"
+        },
+        {
+          "caminho": "logs/relatorio_pipeline_01.md",
+          "existe": true,
+          "sha256": "559377d6b68ff47874a769cc7fcf53e5490b61dbddef7f6b9466867416030569",
+          "tamanho_bytes": 4766,
+          "modificado_utc": "2026-12-16T09:03:19Z"
+        },
+        {
+          "caminho": "logs/relatorio_validacao.md",
+          "existe": true,
+          "sha256": "b20f060b7ba011ba06ff63e8f08e8168fca12dbaaa8affe1ecb3ac560e69b786",
+          "tamanho_bytes": 1590,
+          "modificado_utc": "2026-12-16T09:03:19Z"
+        },
+        {
+          "caminho": "dados/01_identificacao_bruta.csv",
+          "existe": true,
+          "sha256": "8b823d691b90b44ccc2f3c94da72022a580f68c082be621aaf260a7300ab73a9",
+          "tamanho_bytes": 66962,
+          "modificado_utc": "2026-12-16T01:41:28Z"
+        },
+        {
+          "caminho": "logs/relatorio_normalizacao.md",
+          "existe": true,
+          "sha256": "816b56e9615e212651d591909f839639b9c6353dc439450e1052893183c9da8f",
+          "tamanho_bytes": 698,
+          "modificado_utc": "2026-12-16T01:41:28Z"
+        },
+        {
+          "caminho": "dados/01_deduplicacao_log.csv",
+          "existe": true,
+          "sha256": "98a2775b302bc33c472bc4f84b2d482291e478667ecee2dfd13c51792d6abb3f",
+          "tamanho_bytes": 513,
+          "modificado_utc": "2026-12-16T09:03:06Z"
+        },
+        {
+          "caminho": "logs/relatorio_deduplicacao_prisma.md",
+          "existe": true,
+          "sha256": "ccaa1e7c3568383454d03bebf2d2be2d2767caa26563ead790a1d8edc5a17c7c",
+          "tamanho_bytes": 700,
+          "modificado_utc": "2026-12-16T09:03:06Z"
+        },
+        {
+          "caminho": "logs/relatorio_enriquecimento.md",
+          "existe": true,
+          "sha256": "c60f83b60d67e2228714f5060363686536bfe970dda4a08ec5263f34c3057551",
+          "tamanho_bytes": 11990,
+          "modificado_utc": "2026-12-16T01:59:35Z"
+        },
+        {
+          "caminho": "logs/relatorio_resumos.md",
+          "existe": true,
+          "sha256": "5c2536dea4570e2b6faf18785954ed0474d05ed0021209369fe16bf4eee2c74c",
+          "tamanho_bytes": 15673,
+          "modificado_utc": "2026-12-16T09:03:05Z"
+        },
+        {
+          "caminho": "logs/relatorio_falsos_positivos.md",
+          "existe": true,
+          "sha256": "89af1f8de1604463e3bca6713126efed1230b56b161ed123aad2856cdd3b05a6",
+          "tamanho_bytes": 5384,
+          "modificado_utc": "2026-12-16T09:03:06Z"
+        },
+        {
+          "caminho": "dados/resumo_01_prisma_bases.csv",
+          "existe": true,
+          "sha256": "5c0168a90deae23d28250e774d1c47653c677b983e33a4e325553bb9e59231b7",
+          "tamanho_bytes": 266,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_rendimento_strings.csv",
+          "existe": true,
+          "sha256": "2f2777965f7e80dc22adda7187f5576cf11d5ab7cc7aa8130836876a84a7cdf6",
+          "tamanho_bytes": 411,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_completude.csv",
+          "existe": true,
+          "sha256": "b2e9b36849143c681f90a566d8ce52211fd9249595a4fc3f24c2306ac17a8f99",
+          "tamanho_bytes": 247,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_veiculos_publicacao.csv",
+          "existe": true,
+          "sha256": "e269592d6888905f9ab82d87c1ab5886254131128f037518d6597b7c17155770",
+          "tamanho_bytes": 1076,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_distribuicao_anual.csv",
+          "existe": true,
+          "sha256": "87f2d27c402eedee333d603811393d9bb8a3802e7b38d5d0d52fd073d6a3c1ad",
+          "tamanho_bytes": 527,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_autores_recorrentes.csv",
+          "existe": true,
+          "sha256": "9f47d8acd11fef67e13c7c2f22e78aa1ddc7f82f9723f6790b9bb7d4cda71bf7",
+          "tamanho_bytes": 742,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_autores_multiplas_obras.csv",
+          "existe": true,
+          "sha256": "cea775531669991465c00538216733f71211da70ee4e491ae40e8ae8a7bff3a1",
+          "tamanho_bytes": 3154,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_strings_por_base.csv",
+          "existe": true,
+          "sha256": "d470b048acd7f3a077aa23f882a2e868dc3e8a2793ec3db82afca147d2a301c2",
+          "tamanho_bytes": 465,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_palavras_titulos.csv",
+          "existe": true,
+          "sha256": "d84faaa882c6d55218de8e6a150f74fecd643a58490851fd052c08e55cdcc2cb",
+          "tamanho_bytes": 586,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_palavras_resumos.csv",
+          "existe": true,
+          "sha256": "7956507dbdb6f135f85f8a747eee344eaebbbdc17715076c53376950c9a3c00e",
+          "tamanho_bytes": 601,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_anos_por_string.csv",
+          "existe": true,
+          "sha256": "bb5f85165d564a863e3f36b1078eda46bd32c2792d5942261a7c4f342bce33d0",
+          "tamanho_bytes": 1916,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_anos_por_base.csv",
+          "existe": true,
+          "sha256": "44d5d09918d892b965cd5689f21a2fa408920a56400449616f9f555cc3dda844",
+          "tamanho_bytes": 1152,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_veiculos_por_string.csv",
+          "existe": true,
+          "sha256": "2acab6ba66b208ee7801600a8f554b5189ac01bb6ac3ef0bb689c285a499a381",
+          "tamanho_bytes": 1372,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_veiculos_por_base.csv",
+          "existe": true,
+          "sha256": "42b35c9927869727e4b819127b5ae555d4f134b25cc1b9ec4d80c2997eeb5d8e",
+          "tamanho_bytes": 1397,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_doi_url_por_string.csv",
+          "existe": true,
+          "sha256": "264bc9beb304d6dec41b7541f1ba8162fd3c11749deb2cb37bf9c4f9c9bbf444",
+          "tamanho_bytes": 365,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_doi_url_por_base.csv",
+          "existe": true,
+          "sha256": "79467c904aff129df6a27d727c11b98a2d1ca44b4d01f9179c6bf3c2752d17d3",
+          "tamanho_bytes": 232,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_idioma_estimado_titulos.csv",
+          "existe": true,
+          "sha256": "3b40914ae528d394d3101a1ea8b8879646d1456dde7f416051320019b0cfa6e5",
+          "tamanho_bytes": 179,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_perfil_coautoria.csv",
+          "existe": true,
+          "sha256": "0c6eab7323a16b93afb6a149d2ff1db605dab63e5fc62236fe5751aa92e8312f",
+          "tamanho_bytes": 224,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_diagnostico_qualidade_metadados.csv",
+          "existe": true,
+          "sha256": "59c790af7d031bd6a9baa4d88940cb59b8e37280006a7de4ef8028849e8b4ddb",
+          "tamanho_bytes": 731,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "dados/resumo_01_tipologia_por_veiculo.csv",
+          "existe": true,
+          "sha256": "96160d0b4cc40e90a494ca3bb56312b395818b25050e9f79156282c7faa661e6",
+          "tamanho_bytes": 221,
+          "modificado_utc": "2026-12-16T09:03:08Z"
+        },
+        {
+          "caminho": "figuras/01_anos_por_base.png",
+          "existe": true,
+          "sha256": "af781267b90707cc24f20f32359c0fc9cb94c9cb7a8e161d7a87f39a9fc188ef",
+          "tamanho_bytes": 202735,
+          "modificado_utc": "2026-12-16T09:03:15Z"
+        },
+        {
+          "caminho": "figuras/01_anos_por_string.png",
+          "existe": true,
+          "sha256": "e052837265b5ad3b6437b0ec46df88914181be0444398d0bc5992225e902cf6b",
+          "tamanho_bytes": 261305,
+          "modificado_utc": "2026-12-16T09:03:14Z"
+        },
+        {
+          "caminho": "figuras/01_completude_enriquecimento.png",
+          "existe": true,
+          "sha256": "a2931ba6f552b8d18e8f77acb240452b1e0ffaecce66c9066150200bdfe8c537",
+          "tamanho_bytes": 134846,
+          "modificado_utc": "2026-12-16T09:03:10Z"
+        },
+        {
+          "caminho": "figuras/01_diagnostico_qualidade_metadados.png",
+          "existe": true,
+          "sha256": "b8dc539912f36c7fe19284d91cd15902bbb320860e7356742fba114ff9390975",
+          "tamanho_bytes": 263451,
+          "modificado_utc": "2026-12-16T09:03:18Z"
+        },
+        {
+          "caminho": "figuras/01_doi_url_por_base.png",
+          "existe": true,
+          "sha256": "ee3e088a3ccf2b06b8eb1751d9c0e295d47c150741a12ef073a026a85ec588b0",
+          "tamanho_bytes": 119760,
+          "modificado_utc": "2026-12-16T09:03:17Z"
+        },
+        {
+          "caminho": "figuras/01_doi_url_por_string.png",
+          "existe": true,
+          "sha256": "9e08a32ff0ab28d4b6cea2b84a77727a212a13ed3e17d344e1fcee2f666a9770",
+          "tamanho_bytes": 166103,
+          "modificado_utc": "2026-12-16T09:03:17Z"
+        },
+        {
+          "caminho": "figuras/01_evolucao_temporal.png",
+          "existe": true,
+          "sha256": "fe055335150f843b5b14dd5a24f08e5e7b62db0001afa63e3c9dfd9d08f9f04c",
+          "tamanho_bytes": 196169,
+          "modificado_utc": "2026-12-16T09:03:10Z"
+        },
+        {
+          "caminho": "figuras/01_idioma_estimado_titulos.png",
+          "existe": true,
+          "sha256": "3c51da6e77b3c800a8fc0e2a1d14cf133d207cb9366a17178e39e555025b4b55",
+          "tamanho_bytes": 105481,
+          "modificado_utc": "2026-12-16T09:03:17Z"
+        },
+        {
+          "caminho": "figuras/01_perfil_coautoria.png",
+          "existe": true,
+          "sha256": "ebefe8c04f1422669d338ceb87653db04cc8599d70225a40c814b8b7ebf55759",
+          "tamanho_bytes": 112620,
+          "modificado_utc": "2026-12-16T09:03:18Z"
+        },
+        {
+          "caminho": "figuras/01_prisma_identificacao_bases.png",
+          "existe": true,
+          "sha256": "071dce63779583b80b2f5a8aed03489fcbdb1147dd3579eb30838addc02ebe07",
+          "tamanho_bytes": 125318,
+          "modificado_utc": "2026-12-16T09:03:09Z"
+        },
+        {
+          "caminho": "figuras/01_rendimento_strings.png",
+          "existe": true,
+          "sha256": "4715b20ee285e486e26a7042e628e9f13c4f796fc7d1d7e9ccf318867de92dc4",
+          "tamanho_bytes": 149520,
+          "modificado_utc": "2026-12-16T09:03:09Z"
+        },
+        {
+          "caminho": "figuras/01_resolucao_links_doi.png",
+          "existe": true,
+          "sha256": "813818e1e675b00b9d63738fbbec45a660cf129a7833f95af87da5bdd0471f14",
+          "tamanho_bytes": 105184,
+          "modificado_utc": "2026-12-16T09:03:10Z"
+        },
+        {
+          "caminho": "figuras/01_strings_por_base.png",
+          "existe": true,
+          "sha256": "0e33216f256c5b42041e9a101e11d85accf15a11526730d941e2e4a9a43842ec",
+          "tamanho_bytes": 117011,
+          "modificado_utc": "2026-12-16T09:03:12Z"
+        },
+        {
+          "caminho": "figuras/01_tipologia_por_veiculo.png",
+          "existe": true,
+          "sha256": "834d9b833e20fc4b0cab43ed580c8ba6519e9728fc154690aba179e967a7d98c",
+          "tamanho_bytes": 138699,
+          "modificado_utc": "2026-12-16T09:03:18Z"
+        },
+        {
+          "caminho": "figuras/01_top_autores_recorrentes.png",
+          "existe": true,
+          "sha256": "7518e873f0d69597c4a76b0b893e6cc2a788a3f7299ff2359779b201f25cf5c0",
+          "tamanho_bytes": 268379,
+          "modificado_utc": "2026-12-16T09:03:11Z"
+        },
+        {
+          "caminho": "figuras/01_top_palavras_chave.png",
+          "existe": true,
+          "sha256": "98b3eb3b716f4343ebe717e529ce2a3a192c39ea84caaf29485b79b4182256a4",
+          "tamanho_bytes": 173088,
+          "modificado_utc": "2026-12-16T09:03:12Z"
+        },
+        {
+          "caminho": "figuras/01_top_palavras_resumos.png",
+          "existe": true,
+          "sha256": "336fe2c93a0f0ae922bf2ed81b00d5d6b26e7a3615119e256d407d0025cc8566",
+          "tamanho_bytes": 244463,
+          "modificado_utc": "2026-12-16T09:03:13Z"
+        },
+        {
+          "caminho": "figuras/01_top_palavras_titulos.png",
+          "existe": true,
+          "sha256": "bb8c61a44648c8d116ff7dfdbd2edf13bd842aed24e988c12aba77dc2563c695",
+          "tamanho_bytes": 250288,
+          "modificado_utc": "2026-12-16T09:03:13Z"
+        },
+        {
+          "caminho": "figuras/01_top_veiculos_publicacao.png",
+          "existe": true,
+          "sha256": "29339e7e5e2bc6192e074c9d5f0f3c260ee732de3b7595d969094ff3cc803435",
+          "tamanho_bytes": 325212,
+          "modificado_utc": "2026-12-16T09:03:11Z"
+        },
+        {
+          "caminho": "figuras/01_veiculos_por_base.png",
+          "existe": true,
+          "sha256": "2aa6a1d811a6f74ea86bdc2f71787a91d14df1ff03b35826c20093fea882fa22",
+          "tamanho_bytes": 295609,
+          "modificado_utc": "2026-12-16T09:03:17Z"
+        },
+        {
+          "caminho": "figuras/01_veiculos_por_string.png",
+          "existe": true,
+          "sha256": "9f20cadf33ec9a4a1e8da6165be95132770aa9a817e07081c48f7230be5702f4",
+          "tamanho_bytes": 337382,
+          "modificado_utc": "2026-12-16T09:03:16Z"
+        },
+        {
+          "caminho": "report/analise_familia_01.md",
+          "existe": true,
+          "sha256": "ecc0c9300079d0afe7e3887bdf362783919706d935dac88e2a6a45f22bbd3f69",
+          "tamanho_bytes": 58026,
+          "modificado_utc": "2026-12-16T09:03:19Z"
+        }
+      ],
+      "etapas_executadas": [
+        {
+          "chave": "validar_entrada",
+          "nome": "1. Portão de Validação Inicial",
+          "status": "CONCLUIDA_COM_ALERTA",
+          "codigo_retorno": 2,
+          "duracao_segundos": 0.063
+        },
+        {
+          "chave": "normalizar",
+          "nome": "2. Normalização Estrutural CSV",
+          "status": "CONCLUIDA_COM_ALERTA",
+          "codigo_retorno": 2,
+          "duracao_segundos": 0.055
+        },
+        {
+          "chave": "deduplicar_id",
+          "nome": "3. Deduplicação da Identificação",
+          "status": "CONCLUIDA",
+          "codigo_retorno": 0,
+          "duracao_segundos": 0.059
+        },
+        {
+          "chave": "enriquecer",
+          "nome": "4. Enriquecimento de Metadados via APIs",
+          "status": "CONCLUIDA_COM_ALERTA",
+          "codigo_retorno": 2,
+          "duracao_segundos": 1086.694
+        },
+        {
+          "chave": "extrair_resumos",
+          "nome": "5. Extração de Resumos e Palavras-Chave",
+          "status": "CONCLUIDA_COM_ALERTA",
+          "codigo_retorno": 2,
+          "duracao_segundos": 25409.589
+        },
+        {
+          "chave": "verificar_links",
+          "nome": "6. Auditoria Concorrente de Links e DOIs",
+          "status": "FALHA_NAO_CRITICA",
+          "codigo_retorno": 1,
+          "duracao_segundos": 0.8
+        },
+        {
+          "chave": "auditar_fp",
+          "nome": "7. Auditoria de Falsos Positivos",
+          "status": "CONCLUIDA_COM_ALERTA",
+          "codigo_retorno": 2,
+          "duracao_segundos": 0.114
+        },
+        {
+          "chave": "deduplicar_corpus",
+          "nome": "8. Deduplicação Residual do Corpus",
+          "status": "CONCLUIDA_COM_ALERTA",
+          "codigo_retorno": 2,
+          "duracao_segundos": 0.187
+        },
+        {
+          "chave": "analisar",
+          "nome": "9. Análise Quantitativa da Identificação",
+          "status": "CONCLUIDA_COM_ALERTA",
+          "codigo_retorno": 2,
+          "duracao_segundos": 12.83
+        },
+        {
+          "chave": "validar_final",
+          "nome": "10. Portão de Validação Pós-Enriquecimento",
+          "status": "CONCLUIDA",
+          "codigo_retorno": 0,
+          "duracao_segundos": 0.3
+        }
+      ]
+    },
+    {
+      "execucao_id": "6ee31a51-f657-4618-87b9-53eda47da42e",
+      "familia": "01",
+      "orquestrador": "scripts/executar_pipeline_01.py",
+      "status_geral": "SUCESSO_COM_ALERTAS",
+      "inicio_utc": "2026-12-16T14:55:30Z",
+      "fim_utc": "2026-12-16T14:56:29Z",
+      "duracao_total_segundos": 59.412,
+      "argumentos_cli": {
+        "inicio_etapa": "verificar_links",
+        "pular": [],
+        "offline": false,
+        "forcar_reconsulta": false,
+        "dry_run": false
+      },
+      "config_global_snapshot": {
+        "LIMIAR_SIMILARIDADE_TITULO_AUTOR": "0.90",
+        "LIMIAR_SIMILARIDADE_TITULO_ESTRITO": "0.96",
+        "DIFERENCA_MAXIMA_ANOS_DUPLICATA": "1",
+        "BATCH_SALVAMENTO_ENRIQUECIMENTO": "20",
+        "TIMEOUT_REQUISICAO_HTTP_SEGUNDOS": "15",
+        "MAX_WORKERS_VERIFICACAO_LINKS": "8",
+        "CACHE_NEGATIVO_ATIVO": "Sim",
+        "COLUNAS_IDENTIFICACAO_BRUTA": "id_ref|data_coleta|base_busca|string_busca|titulo|autores|ano|veiculo_publicacao|doi_ou_url|resumo|origem_dados",
+        "BACKUP_PRE_ESCRITA_ATIVO": "Sim",
+        "BACKUP_PRE_ESCRITA_MAX_VERSOES": "5",
+        "BACKUP_PRE_ESCRITA_ARQUIVOS": "01_identificacao_bruta.csv|01_identificacao_unica.csv|01_identificacao_bruta_enriquecido.csv|01_identificacao_completa.csv|02_triagem_decisao.csv|03_elegibilidade_eixos_tematicos.csv|04_corpus_final_extracao.csv",
+        "HTTP_MAX_TENTATIVAS": "4",
+        "HTTP_BACKOFF_BASE_SEGUNDOS": "1.5",
+        "HTTP_INTERVALO_MIN_PADRAO_S": "0.20",
+        "HTTP_INTERVALO_SEMANTIC_SCHOLAR_S": "1.05",
+        "HTTP_INTERVALO_CORE_S": "0.50",
+        "CACHE_NEGATIVO_TTL_DIAS": "30",
+        "VEICULOS_GENERICOS": "Google Scholar|SciELO|CAPES|Não informado",
+        "SENTINELAS_NULAS": "n/a|na|none|null|nan",
+        "LIMIAR_SIMILARIDADE_ENRIQUECIMENTO": "0.80",
+        "LIMIAR_SIMILARIDADE_AUDITORIA": "0.88",
+        "LIMIAR_COMPATIBILIDADE_RESUMO": "0.25",
+        "EXTENSAO_MINIMA_RESUMO_VALIDO": "80",
+        "EXTENSAO_MINIMA_RESUMO_AUDITORIA": "100",
+        "PASTA_LOGS": "logs",
+        "ERPC_ARQUIVO_LOG": "relatorio_extracao_resumo.md"
+      },
+      "ambiente": {
+        "python_versao": "3.13.5",
+        "python_implementacao": "CPython",
+        "executavel": "/home/danilo/.venv/default/bin/python",
+        "sistema_operacional": "Linux-6.1.60-antix.1-amd64-smp-x86_64-with-glibc2.41",
+        "arquitetura": "x86_64",
+        "dependencias": {
+          "pandas": "3.1.1",
+          "requests": "2.34.2",
+          "matplotlib": "3.11.2",
+          "seaborn": "nao_instalado",
+          "numpy": "2.5.4",
+          "frictionless": "nao_instalado"
+        }
+      },
+      "artefatos_entrada": [
+        {
+          "caminho": "datapackage.json",
+          "existe": true,
+          "sha256": "e0a32c9fb50ab62994d8dd70b7348c5bc748a664e93358b5866324086a13e077",
+          "tamanho_bytes": 26920,
+          "modificado_utc": "2026-12-13T05:01:08Z"
+        },
+        {
+          "caminho": "dados/00_config_global.csv",
+          "existe": true,
+          "sha256": "ad15755447860349d9afe59da58b5a27b4224ec5ec3252b9ab1c28a7f101b4ad",
+          "tamanho_bytes": 1411,
+          "modificado_utc": "2026-12-15T22:02:32Z"
+        },
+        {
+          "caminho": "dados/00_base_busca.csv",
+          "existe": true,
+          "sha256": "522d13a6880f0ad1acee5cde30f1e1dc38384dfbc5f11e3877e81ea50bfc9b1c",
+          "tamanho_bytes": 462,
+          "modificado_utc": "2026-12-10T20:29:22Z"
+        },
+        {
+          "caminho": "dados/00_string_busca.csv",
+          "existe": true,
+          "sha256": "d5496f82a42f003fe465dc1b743f61e0bb0166d7872f0239d25463cee50470e4",
+          "tamanho_bytes": 2915,
+          "modificado_utc": "2026-12-10T20:29:22Z"
+        },
+        {
+          "caminho": "dados/00_criterios_inclusao_exclusao.csv",
+          "existe": true,
+          "sha256": "db6840c543b1367bec4dfef22ed2434fab614165f36dc5e1ef3fcd0655c007e2",
+          "tamanho_bytes": 1174,
+          "modificado_utc": "2026-12-11T00:02:50Z"
+        },
+        {
+          "caminho": "dados/01_identificacao_bruta.csv",
+          "existe": true,
+          "sha256": "8b823d691b90b44ccc2f3c94da72022a580f68c082be621aaf260a7300ab73a9",
+          "tamanho_bytes": 66962,
+          "modificado_utc": "2026-12-16T01:41:28Z"
+        }
+      ],
+      "artefatos_saida": [
+        {
+          "caminho": "dados/01_identificacao_unica.csv",
+          "existe": true,
+          "sha256": "8c3210f34e0843cff169dcc3ec461aebef728de32236f52fbe251d0c765632d0",
+          "tamanho_bytes": 70209,
+          "modificado_utc": "2026-12-16T14:56:18Z"
+        },
+        {
+          "caminho": "logs/01_deduplicacao_log.csv",
+          "existe": false,
+          "sha256": null,
+          "tamanho_bytes": null,
+          "modificado_utc": null
+        },
+        {
+          "caminho": "dados/01_identificacao_bruta_enriquecido.csv",
+          "existe": true,
+          "sha256": "d4d74dc667967af5e0acabe41237bbe4c241887a3799d329050ae54ff4398f38",
+          "tamanho_bytes": 61842,
+          "modificado_utc": "2026-12-16T01:59:35Z"
+        },
+        {
+          "caminho": "dados/01_identificacao_completa.csv",
+          "existe": true,
+          "sha256": "498f62a5e5d7b6401ac3c0338a32fbc4599747aaa201483fba34deeaa7855590",
+          "tamanho_bytes": 203740,
+          "modificado_utc": "2026-12-16T09:03:05Z"
+        },
+        {
+          "caminho": "logs/relatorio_pipeline_01.md",
+          "existe": true,
+          "sha256": "a81f32e91b2b161558fe8393598da042dbf7b14a8b58fe39ffc4118477c6ea12",
+          "tamanho_bytes": 2193,
+          "modificado_utc": "2026-12-16T14:56:29Z"
+        },
+        {
+          "caminho": "logs/relatorio_links.md",
+          "existe": true,
+          "sha256": "b7e1a700a29b588b7f5ca33d3941805617d1b87a069527248ad7ea16c1fe751f",
+          "tamanho_bytes": 10447,
+          "modificado_utc": "2026-12-16T14:56:17Z"
+        },
+        {
+          "caminho": "logs/relatorio_falsos_positivos.md",
+          "existe": true,
+          "sha256": "fb9ed9acb043ca54f871f574badd2e548c5e4ffcb9a2f406f02ec904d05ff0fe",
+          "tamanho_bytes": 5384,
+          "modificado_utc": "2026-12-16T14:56:18Z"
+        },
+        {
+          "caminho": "dados/01_deduplicacao_log.csv",
+          "existe": true,
+          "sha256": "98a2775b302bc33c472bc4f84b2d482291e478667ecee2dfd13c51792d6abb3f",
+          "tamanho_bytes": 513,
+          "modificado_utc": "2026-12-16T14:56:18Z"
+        },
+        {
+          "caminho": "logs/relatorio_deduplicacao_prisma.md",
+          "existe": true,
+          "sha256": "a4a5528ac18093679cda5e345723c93d95dfbe7d9657e0f7f0d74bd43cadcbe7",
+          "tamanho_bytes": 700,
+          "modificado_utc": "2026-12-16T14:56:18Z"
+        },
+        {
+          "caminho": "dados/resumo_01_prisma_bases.csv",
+          "existe": true,
+          "sha256": "5c0168a90deae23d28250e774d1c47653c677b983e33a4e325553bb9e59231b7",
+          "tamanho_bytes": 266,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_rendimento_strings.csv",
+          "existe": true,
+          "sha256": "2f2777965f7e80dc22adda7187f5576cf11d5ab7cc7aa8130836876a84a7cdf6",
+          "tamanho_bytes": 411,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_completude.csv",
+          "existe": true,
+          "sha256": "b2e9b36849143c681f90a566d8ce52211fd9249595a4fc3f24c2306ac17a8f99",
+          "tamanho_bytes": 247,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_veiculos_publicacao.csv",
+          "existe": true,
+          "sha256": "e269592d6888905f9ab82d87c1ab5886254131128f037518d6597b7c17155770",
+          "tamanho_bytes": 1076,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_distribuicao_anual.csv",
+          "existe": true,
+          "sha256": "87f2d27c402eedee333d603811393d9bb8a3802e7b38d5d0d52fd073d6a3c1ad",
+          "tamanho_bytes": 527,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_autores_recorrentes.csv",
+          "existe": true,
+          "sha256": "9f47d8acd11fef67e13c7c2f22e78aa1ddc7f82f9723f6790b9bb7d4cda71bf7",
+          "tamanho_bytes": 742,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_autores_multiplas_obras.csv",
+          "existe": true,
+          "sha256": "cea775531669991465c00538216733f71211da70ee4e491ae40e8ae8a7bff3a1",
+          "tamanho_bytes": 3154,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_strings_por_base.csv",
+          "existe": true,
+          "sha256": "d470b048acd7f3a077aa23f882a2e868dc3e8a2793ec3db82afca147d2a301c2",
+          "tamanho_bytes": 465,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_palavras_titulos.csv",
+          "existe": true,
+          "sha256": "d84faaa882c6d55218de8e6a150f74fecd643a58490851fd052c08e55cdcc2cb",
+          "tamanho_bytes": 586,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_palavras_resumos.csv",
+          "existe": true,
+          "sha256": "7956507dbdb6f135f85f8a747eee344eaebbbdc17715076c53376950c9a3c00e",
+          "tamanho_bytes": 601,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_anos_por_string.csv",
+          "existe": true,
+          "sha256": "bb5f85165d564a863e3f36b1078eda46bd32c2792d5942261a7c4f342bce33d0",
+          "tamanho_bytes": 1916,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_anos_por_base.csv",
+          "existe": true,
+          "sha256": "44d5d09918d892b965cd5689f21a2fa408920a56400449616f9f555cc3dda844",
+          "tamanho_bytes": 1152,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_veiculos_por_string.csv",
+          "existe": true,
+          "sha256": "2acab6ba66b208ee7801600a8f554b5189ac01bb6ac3ef0bb689c285a499a381",
+          "tamanho_bytes": 1372,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_veiculos_por_base.csv",
+          "existe": true,
+          "sha256": "42b35c9927869727e4b819127b5ae555d4f134b25cc1b9ec4d80c2997eeb5d8e",
+          "tamanho_bytes": 1397,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_doi_url_por_string.csv",
+          "existe": true,
+          "sha256": "264bc9beb304d6dec41b7541f1ba8162fd3c11749deb2cb37bf9c4f9c9bbf444",
+          "tamanho_bytes": 365,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_doi_url_por_base.csv",
+          "existe": true,
+          "sha256": "79467c904aff129df6a27d727c11b98a2d1ca44b4d01f9179c6bf3c2752d17d3",
+          "tamanho_bytes": 232,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_idioma_estimado_titulos.csv",
+          "existe": true,
+          "sha256": "3b40914ae528d394d3101a1ea8b8879646d1456dde7f416051320019b0cfa6e5",
+          "tamanho_bytes": 179,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_perfil_coautoria.csv",
+          "existe": true,
+          "sha256": "0c6eab7323a16b93afb6a149d2ff1db605dab63e5fc62236fe5751aa92e8312f",
+          "tamanho_bytes": 224,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_diagnostico_qualidade_metadados.csv",
+          "existe": true,
+          "sha256": "59c790af7d031bd6a9baa4d88940cb59b8e37280006a7de4ef8028849e8b4ddb",
+          "tamanho_bytes": 731,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "dados/resumo_01_tipologia_por_veiculo.csv",
+          "existe": true,
+          "sha256": "96160d0b4cc40e90a494ca3bb56312b395818b25050e9f79156282c7faa661e6",
+          "tamanho_bytes": 221,
+          "modificado_utc": "2026-12-16T14:56:19Z"
+        },
+        {
+          "caminho": "figuras/01_anos_por_base.png",
+          "existe": true,
+          "sha256": "af781267b90707cc24f20f32359c0fc9cb94c9cb7a8e161d7a87f39a9fc188ef",
+          "tamanho_bytes": 202735,
+          "modificado_utc": "2026-12-16T14:56:26Z"
+        },
+        {
+          "caminho": "figuras/01_anos_por_string.png",
+          "existe": true,
+          "sha256": "e052837265b5ad3b6437b0ec46df88914181be0444398d0bc5992225e902cf6b",
+          "tamanho_bytes": 261305,
+          "modificado_utc": "2026-12-16T14:56:24Z"
+        },
+        {
+          "caminho": "figuras/01_completude_enriquecimento.png",
+          "existe": true,
+          "sha256": "a2931ba6f552b8d18e8f77acb240452b1e0ffaecce66c9066150200bdfe8c537",
+          "tamanho_bytes": 134846,
+          "modificado_utc": "2026-12-16T14:56:21Z"
+        },
+        {
+          "caminho": "figuras/01_diagnostico_qualidade_metadados.png",
+          "existe": true,
+          "sha256": "b8dc539912f36c7fe19284d91cd15902bbb320860e7356742fba114ff9390975",
+          "tamanho_bytes": 263451,
+          "modificado_utc": "2026-12-16T14:56:28Z"
+        },
+        {
+          "caminho": "figuras/01_doi_url_por_base.png",
+          "existe": true,
+          "sha256": "ee3e088a3ccf2b06b8eb1751d9c0e295d47c150741a12ef073a026a85ec588b0",
+          "tamanho_bytes": 119760,
+          "modificado_utc": "2026-12-16T14:56:28Z"
+        },
+        {
+          "caminho": "figuras/01_doi_url_por_string.png",
+          "existe": true,
+          "sha256": "9e08a32ff0ab28d4b6cea2b84a77727a212a13ed3e17d344e1fcee2f666a9770",
+          "tamanho_bytes": 166103,
+          "modificado_utc": "2026-12-16T14:56:27Z"
+        },
+        {
+          "caminho": "figuras/01_evolucao_temporal.png",
+          "existe": true,
+          "sha256": "fe055335150f843b5b14dd5a24f08e5e7b62db0001afa63e3c9dfd9d08f9f04c",
+          "tamanho_bytes": 196169,
+          "modificado_utc": "2026-12-16T14:56:20Z"
+        },
+        {
+          "caminho": "figuras/01_idioma_estimado_titulos.png",
+          "existe": true,
+          "sha256": "3c51da6e77b3c800a8fc0e2a1d14cf133d207cb9366a17178e39e555025b4b55",
+          "tamanho_bytes": 105481,
+          "modificado_utc": "2026-12-16T14:56:28Z"
+        },
+        {
+          "caminho": "figuras/01_perfil_coautoria.png",
+          "existe": true,
+          "sha256": "ebefe8c04f1422669d338ceb87653db04cc8599d70225a40c814b8b7ebf55759",
+          "tamanho_bytes": 112620,
+          "modificado_utc": "2026-12-16T14:56:28Z"
+        },
+        {
+          "caminho": "figuras/01_prisma_identificacao_bases.png",
+          "existe": true,
+          "sha256": "071dce63779583b80b2f5a8aed03489fcbdb1147dd3579eb30838addc02ebe07",
+          "tamanho_bytes": 125318,
+          "modificado_utc": "2026-12-16T14:56:20Z"
+        },
+        {
+          "caminho": "figuras/01_rendimento_strings.png",
+          "existe": true,
+          "sha256": "4715b20ee285e486e26a7042e628e9f13c4f796fc7d1d7e9ccf318867de92dc4",
+          "tamanho_bytes": 149520,
+          "modificado_utc": "2026-12-16T14:56:20Z"
+        },
+        {
+          "caminho": "figuras/01_resolucao_links_doi.png",
+          "existe": true,
+          "sha256": "813818e1e675b00b9d63738fbbec45a660cf129a7833f95af87da5bdd0471f14",
+          "tamanho_bytes": 105184,
+          "modificado_utc": "2026-12-16T14:56:21Z"
+        },
+        {
+          "caminho": "figuras/01_strings_por_base.png",
+          "existe": true,
+          "sha256": "0e33216f256c5b42041e9a101e11d85accf15a11526730d941e2e4a9a43842ec",
+          "tamanho_bytes": 117011,
+          "modificado_utc": "2026-12-16T14:56:23Z"
+        },
+        {
+          "caminho": "figuras/01_tipologia_por_veiculo.png",
+          "existe": true,
+          "sha256": "834d9b833e20fc4b0cab43ed580c8ba6519e9728fc154690aba179e967a7d98c",
+          "tamanho_bytes": 138699,
+          "modificado_utc": "2026-12-16T14:56:29Z"
+        },
+        {
+          "caminho": "figuras/01_top_autores_recorrentes.png",
+          "existe": true,
+          "sha256": "7518e873f0d69597c4a76b0b893e6cc2a788a3f7299ff2359779b201f25cf5c0",
+          "tamanho_bytes": 268379,
+          "modificado_utc": "2026-12-16T14:56:22Z"
+        },
+        {
+          "caminho": "figuras/01_top_palavras_chave.png",
+          "existe": true,
+          "sha256": "98b3eb3b716f4343ebe717e529ce2a3a192c39ea84caaf29485b79b4182256a4",
+          "tamanho_bytes": 173088,
+          "modificado_utc": "2026-12-16T14:56:22Z"
+        },
+        {
+          "caminho": "figuras/01_top_palavras_resumos.png",
+          "existe": true,
+          "sha256": "336fe2c93a0f0ae922bf2ed81b00d5d6b26e7a3615119e256d407d0025cc8566",
+          "tamanho_bytes": 244463,
+          "modificado_utc": "2026-12-16T14:56:24Z"
+        },
+        {
+          "caminho": "figuras/01_top_palavras_titulos.png",
+          "existe": true,
+          "sha256": "bb8c61a44648c8d116ff7dfdbd2edf13bd842aed24e988c12aba77dc2563c695",
+          "tamanho_bytes": 250288,
+          "modificado_utc": "2026-12-16T14:56:23Z"
+        },
+        {
+          "caminho": "figuras/01_top_veiculos_publicacao.png",
+          "existe": true,
+          "sha256": "29339e7e5e2bc6192e074c9d5f0f3c260ee732de3b7595d969094ff3cc803435",
+          "tamanho_bytes": 325212,
+          "modificado_utc": "2026-12-16T14:56:21Z"
+        },
+        {
+          "caminho": "figuras/01_veiculos_por_base.png",
+          "existe": true,
+          "sha256": "2aa6a1d811a6f74ea86bdc2f71787a91d14df1ff03b35826c20093fea882fa22",
+          "tamanho_bytes": 295609,
+          "modificado_utc": "2026-12-16T14:56:27Z"
+        },
+        {
+          "caminho": "figuras/01_veiculos_por_string.png",
+          "existe": true,
+          "sha256": "9f20cadf33ec9a4a1e8da6165be95132770aa9a817e07081c48f7230be5702f4",
+          "tamanho_bytes": 337382,
+          "modificado_utc": "2026-12-16T14:56:26Z"
+        },
+        {
+          "caminho": "report/analise_familia_01.md",
+          "existe": true,
+          "sha256": "ecc0c9300079d0afe7e3887bdf362783919706d935dac88e2a6a45f22bbd3f69",
+          "tamanho_bytes": 58026,
+          "modificado_utc": "2026-12-16T14:56:29Z"
+        },
+        {
+          "caminho": "logs/relatorio_validacao.md",
+          "existe": true,
+          "sha256": "ee772108157203f59625d51dc0df9ea7bab478afae4d41f5aad83aa1bdf0ff11",
+          "tamanho_bytes": 1590,
+          "modificado_utc": "2026-12-16T14:56:29Z"
+        }
+      ],
+      "etapas_executadas": [
+        {
+          "chave": "verificar_links",
+          "nome": "6. Auditoria Concorrente de Links e DOIs",
+          "status": "CONCLUIDA_COM_ALERTA",
+          "codigo_retorno": 2,
+          "duracao_segundos": 47.507
+        },
+        {
+          "chave": "auditar_fp",
+          "nome": "7. Auditoria de Falsos Positivos",
+          "status": "CONCLUIDA_COM_ALERTA",
+          "codigo_retorno": 2,
+          "duracao_segundos": 0.128
+        },
+        {
+          "chave": "deduplicar_corpus",
+          "nome": "8. Deduplicação Residual do Corpus",
+          "status": "CONCLUIDA_COM_ALERTA",
+          "codigo_retorno": 2,
+          "duracao_segundos": 0.149
+        },
+        {
+          "chave": "analisar",
+          "nome": "9. Análise Quantitativa da Identificação",
+          "status": "CONCLUIDA_COM_ALERTA",
+          "codigo_retorno": 2,
+          "duracao_segundos": 11.051
+        },
+        {
+          "chave": "validar_final",
+          "nome": "10. Portão de Validação Pós-Enriquecimento",
+          "status": "CONCLUIDA",
+          "codigo_retorno": 0,
+          "duracao_segundos": 0.348
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+{
+  "etapa": "enriquecer_metadados",
+  "ttl_dias": 30,
+  "atualizado_em": "2026-12-16T01:59:35Z",
+  "registros": {
+    "REF012": {
+      "assinatura": "3d45d53c51ffe1b96cbea1df22628652a2691f05bef861a0edd92022143ab6df",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:41:58Z"
+    },
+    "REF036": {
+      "assinatura": "a37b5bb4d8240f120a4cc789918d84d1d54a1e5ae2b50654a283bd04fbdd9f56",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:42:32Z"
+    },
+    "REF038": {
+      "assinatura": "cbaf2b9b47918527697d354eece3ea70d3d7cc683a9663989d188ff2121ee172",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:43:32Z"
+    },
+    "REF053": {
+      "assinatura": "6dc9f364635096e048cd9d0ee895760cadebc568cf6df9a8cdb846b3d70bcb35",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:44:32Z"
+    },
+    "REF066": {
+      "assinatura": "947085aa9f09cc17d9e5af5a466d93e75be92a40d81850c3628dae5269290bd0",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:45:32Z"
+    },
+    "REF068": {
+      "assinatura": "23f6f0f5c7c32cc874f7f60810e4a13550f77da7db2eafc3517c25baae8c7520",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:46:32Z"
+    },
+    "REF073": {
+      "assinatura": "c53fe17ef6b284b2f1b0411676ef38e54f935a22e196cecce550ca4b1ba79998",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:47:32Z"
+    },
+    "REF075": {
+      "assinatura": "7441ba2964de780fe63c36efb1bba627dd9c5216d5d7dec9a472163047dbbf20",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:48:32Z"
+    },
+    "REF091": {
+      "assinatura": "0d202a40d6ad82ebcc2afb7d62f848d07d686cf7b7a499b4dd7f8f34c949f58a",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:49:32Z"
+    },
+    "REF099": {
+      "assinatura": "6d574809760687d27f4eac14cc01c8a75b536862e7bd9ad3c1be05ba7132395d",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:50:32Z"
+    },
+    "REF135": {
+      "assinatura": "4547f845cae005d505c68d6bc3a4b13c97f69a17f741024b15657cf2ae6aac75",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:51:32Z"
+    },
+    "REF137": {
+      "assinatura": "0c42560aae0e49af3f527568e8b3a300a86057960a9c30bac58174eb4937e85d",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:52:32Z"
+    },
+    "REF145": {
+      "assinatura": "cab28bc82dd3f9be91e6da963cef947b84273fc76aef8bd0e35cd04cdce8c96d",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:53:32Z"
+    },
+    "REF149": {
+      "assinatura": "b42b23fd80def7b99cb768a0b391fff3246b729aad641cc18ea797ddb310b601",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:54:32Z"
+    },
+    "REF187": {
+      "assinatura": "8ee325af7d7e64be9bfb84b3f3c1df21d5e2c9eeca4952f2b1a0c3eb016cbf62",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:55:32Z"
+    },
+    "REF194": {
+      "assinatura": "f53ec441ae5abd52f0494e53790bc53e8d6c830c41de9c023c2048f817642838",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:56:32Z"
+    },
+    "REF204": {
+      "assinatura": "3cf0f8472497bf80ff5dacda9ba2358dd92507ab64448f5fa52056dfe6151bdb",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:57:32Z"
+    },
+    "REF223": {
+      "assinatura": "f545131184e20bef70acd454d868f1e7fde3a57b057f3385e5a19e922298a3b3",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:58:32Z"
+    },
+    "REF233": {
+      "assinatura": "22c7de5fb486caaa647a90f67b916490365557a3ef3399d30244e10e879352ac",
+      "motivo": "sem_novos_metadados",
+      "timestamp": "2026-12-16T01:59:35Z"
+    }
+  }
+}
