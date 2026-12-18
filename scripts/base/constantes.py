@@ -4,58 +4,12 @@ Define a estrutura de diretórios do repositório, os caminhos padrão dos
 artefatos CSV e JSON das famílias ``00`` a ``02`` e as tuplas ordenadas de
 colunas utilizadas como *fallback* quando ``datapackage.json`` não está
 disponível, além de limiares, *stopwords* e sentinelas de normalização.
-
-Attributes:
-    DIRETORIO_RAIZ (Path): Raiz do repositório resolvido a partir de
-        ``scripts/base/constantes.py``.
-    DATAPACKAGE_PATH (Path): Caminho para o descritor FAIR
-        ``datapackage.json``.
-    PASTA_DADOS (Path): Diretório ``dados/`` contendo os arquivos CSV.
-    PASTA_LOGS (Path): Diretório ``logs/`` para relatórios de auditoria.
-    PASTA_PROTOCOLO (Path): Diretório ``protocolo/`` com parâmetros do
-        protocolo da revisão.
-    PASTA_FIGURAS (Path): Diretório ``figuras/`` para gráficos gerados.
-    PASTA_REPORT (Path): Diretório ``report/`` para artefatos de relatório.
-    ARQUIVO_CONFIG_GLOBAL (Path): Caminho de ``dados/00_config_global.csv``.
-    CONFIG (ConfigGlobal): Instância em cache da configuração global.
-    ARQUIVO_IDENTIFICACAO_BRUTA_PADRAO (Path): Caminho padrão de
-        ``dados/01_identificacao_bruta.csv``.
-    ARQUIVO_IDENTIFICACAO_UNICA_PADRAO (Path): Caminho padrão de
-        ``dados/01_identificacao_unica.csv``.
-    ARQUIVO_IDENTIFICACAO_ENRIQUECIDA_PADRAO (Path): Caminho padrão de
-        ``dados/01_identificacao_bruta_enriquecido.csv``.
-    ARQUIVO_IDENTIFICACAO_COMPLETA_PADRAO (Path): Caminho padrão de
-        ``dados/01_identificacao_completa.csv``.
-    ARQUIVO_TRIAGEM_DECISAO_PADRAO (Path): Caminho padrão de
-        ``dados/02_triagem_decisao.csv``.
-    ARQUIVO_BLACKLIST_ENRIQUECIMENTO (Path): Caminho padrão de
-        ``protocolo/blacklist_enriquecimento.json``.
-    COLUNAS_IDENTIFICACAO_BRUTA (tuple[str, ...]): Esquema padrão de colunas
-        da tabela ``01_identificacao_bruta.csv``.
-    COLUNAS_IDENTIFICACAO_UNICA (tuple[str, ...]): Esquema padrão de colunas
-        da tabela ``01_identificacao_unica.csv``.
-    COLUNAS_IDENTIFICACAO_ENRIQUECIDA (tuple[str, ...]): Esquema padrão de
-        colunas da tabela ``01_identificacao_bruta_enriquecido.csv``.
-    COLUNAS_IDENTIFICACAO_COMPLETA (tuple[str, ...]): Esquema padrão de
-        colunas da tabela ``01_identificacao_completa.csv``.
-    PASTA_HISTORICO_DADOS (Path): Diretório ``dados/.historico/`` para
-        snapshots de backup pré-escrita.
-    ARQUIVO_DEDUP_LOG_PADRAO (Path): Caminho padrão de
-        ``logs/01_deduplicacao_log.csv``.
-    STOPWORDS_PT_ES (frozenset[str]): Stopwords em português e espanhol.
-    STOPWORDS_EN (frozenset[str]): Stopwords em inglês.
-    STOPWORDS_TRILINGUES (frozenset[str]): União normalizada de stopwords em
-        português, espanhol e inglês.
-    SENTINELAS_NULAS (list[str]): Marcadores textuais tratados como ausência
-        de dado.
-    VEICULOS_GENERICOS (list[str]): Bases ou rótulos genéricos de veículo.
-    VEICULOS_INSUFICIENTES (frozenset[str]): Conjunto normalizado de veículos
-        genéricos e sentinelas nulas.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+import unicodedata
 
 from .config_global import ConfigGlobal
 
@@ -100,7 +54,6 @@ LIMIAR_SIMILARIDADE_TITULO_AUTOR: float = CONFIG.get_float(
 LIMIAR_SIMILARIDADE_TITULO_ESTRITO: float = CONFIG.get_float(
     "LIMIAR_SIMILARIDADE_TITULO_ESTRITO", 0.96
 )
-# Limiares padrão de qualidade e correspondência bibliográfica
 LIMIAR_SIMILARIDADE_ENRIQUECIMENTO: float = CONFIG.get_float(
     "LIMIAR_SIMILARIDADE_ENRIQUECIMENTO", 0.80
 )
@@ -125,6 +78,7 @@ EXTENSAO_MINIMA_RESUMO_AUDITORIA: int = CONFIG.get_int(
 DIFERENCA_MAXIMA_ANOS_DUPLICATA: int = CONFIG.get_int(
     "DIFERENCA_MAXIMA_ANOS_DUPLICATA", 1
 )
+
 # Parâmetros operacionais de lote, rede, concorrência e cache negativo
 BATCH_SALVAMENTO_ENRIQUECIMENTO: int = CONFIG.get_int(
     "BATCH_SALVAMENTO_ENRIQUECIMENTO", 20
@@ -199,7 +153,6 @@ PADROES_MARCADORES_SERIADOS: tuple[str, ...] = (
     r"\b(20\d{2})\b",
 )
 
-# Padrões de resumos genéricos (expedientes, coletâneas, dossiês, e-books)
 PADROES_RESUMOS_GENERICOS: tuple[str, ...] = (
     r"biografia dos organizadores",
     r"e-book .* re[uú]ne um conjunto",
@@ -214,7 +167,18 @@ PADROES_RESUMOS_GENERICOS: tuple[str, ...] = (
     r"editorial team",
 )
 
-# Stopwords trilíngues (PT, EN, ES) para comparação lexical e detecção de idioma
+
+def _normalizar_stopword(termo: str) -> str:
+    """Normaliza acentos e caixa baixa sem depender de imports circulares."""
+    sem_acento = "".join(
+        ch
+        for ch in unicodedata.normalize("NFKD", termo.strip().lower())
+        if not unicodedata.combining(ch)
+    )
+    return " ".join(sem_acento.split())
+
+
+# Fallback local mínimo (PT, ES e EN) para ambientes offline ou sem corpus
 STOPWORDS_PT_ES: frozenset[str] = frozenset(
     {
         "a", "o", "as", "os", "um", "uma", "uns", "umas", "de", "do", "da",
@@ -253,13 +217,43 @@ STOPWORDS_EN: frozenset[str] = frozenset(
     }
 )
 
-STOPWORDS_TRILINGUES: frozenset[str] = (
-    frozenset(item.strip().lower() for item in STOPWORDS_PT_ES)
-    | frozenset(item.strip().lower() for item in STOPWORDS_EN)
-)
+
+def obter_stopwords_trilingues(
+    idiomas: tuple[str, ...] = ("portuguese", "english", "spanish"),
+    fallback: frozenset[str] | None = None,
+) -> tuple[frozenset[str], str]:
+    """Carrega stopwords trilíngues de biblioteca Python com fallback local."""
+    base_fallback = (
+        fallback
+        if fallback is not None
+        else (STOPWORDS_PT_ES | STOPWORDS_EN)
+    )
+    fallback_norm = frozenset(
+        norm
+        for item in base_fallback
+        if (norm := _normalizar_stopword(item))
+    )
+    try:
+        from nltk.corpus import stopwords as nltk_stopwords
+
+        termos: set[str] = set()
+        for idioma in idiomas:
+            termos.update(nltk_stopwords.words(idioma))
+        normalizados = frozenset(
+            norm
+            for item in termos
+            if (norm := _normalizar_stopword(item))
+        )
+        if normalizados:
+            return normalizados, "nltk.corpus.stopwords"
+    except (ImportError, LookupError, OSError):
+        pass
+    return fallback_norm, "base.constantes.fallback"
+
+
+STOPWORDS_TRILINGUES, ORIGEM_STOPWORDS_TRILINGUES = obter_stopwords_trilingues()
 
 ARQUIVO_DEDUP_LOG_PADRAO: Path = PASTA_LOGS / "01_deduplicacao_log.csv"
-
 
 # Sentinelas de ausência de dados e veículos genéricos
 _SENTINELAS_NULAS: frozenset[str] = frozenset(

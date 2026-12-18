@@ -76,6 +76,8 @@ from .constantes import (
     STOPWORDS_EN,
     STOPWORDS_PT_ES,
     BACKUP_PRE_ESCRITA_MAX_VERSOES,
+    _normalizar_stopword,
+    obter_stopwords_trilingues,
 )
 from .io_datapackage import (
     obter_esquema_datapackage,
@@ -218,4 +220,5 @@ __all__: list[str] = [
     "STOPWORDS_EN",
     "STOPWORDS_PT_ES",
     "carregar_datapackage",
+    "obter_stopwords_trilingues",
 ]

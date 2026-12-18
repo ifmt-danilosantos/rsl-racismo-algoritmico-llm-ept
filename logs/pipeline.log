@@ -1704,3 +1704,32 @@ RuntimeError: falha interna
 2026-12-18 13:53:19 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
 2026-12-18 13:53:19 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
 2026-12-18 13:53:19 UTC | ERROR    | rsl.01.analisar_identificacao      | MainThread | Arquivo obrigatório ausente: /tmp/pytest-of-danilo/pytest-73/test_executar_arquivo_obrigato0/ausente_bases.csv
+2026-12-18 15:36:00 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 15:36:00 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | [DRY-RUN] Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-18 15:36:00 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 15:36:00 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-74/test_executar_dry_run_nao_pers0/bases.csv' (2 linha(s)).
+2026-12-18 15:36:00 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-74/test_executar_dry_run_nao_pers0/strings.csv' (2 linha(s)).
+2026-12-18 15:36:00 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-74/test_executar_dry_run_nao_pers0/bruta.csv' (3 linha(s)).
+2026-12-18 15:36:00 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-74/test_executar_dry_run_nao_pers0/completa.csv' (2 linha(s)).
+2026-12-18 15:36:01 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 15:36:01 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-18 15:36:01 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 15:36:01 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-74/test_executar_fluxo_completo_g0/bases.csv' (2 linha(s)).
+2026-12-18 15:36:01 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-74/test_executar_fluxo_completo_g0/strings.csv' (2 linha(s)).
+2026-12-18 15:36:01 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-74/test_executar_fluxo_completo_g0/bruta.csv' (3 linha(s)).
+2026-12-18 15:36:01 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-74/test_executar_fluxo_completo_g0/completa.csv' (2 linha(s)).
+2026-12-18 15:36:01 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise da Família 01 concluída (2 registros únicos, 19 tabelas CSV, 0 figuras): /tmp/pytest-of-danilo/pytest-74/test_executar_fluxo_completo_g0/report/analise_familia_01.md
+2026-12-18 15:36:01 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 15:36:01 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-18 15:36:01 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 15:36:01 UTC | ERROR    | rsl.01.analisar_identificacao      | MainThread | Arquivo obrigatório ausente: /tmp/pytest-of-danilo/pytest-74/test_executar_arquivo_obrigato0/ausente_bases.csv
+2026-12-18 15:37:18 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 15:37:18 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-18 15:37:18 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 15:37:18 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/dados/00_base_busca.csv' (3 linha(s)).
+2026-12-18 15:37:18 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/dados/00_string_busca.csv' (7 linha(s)).
+2026-12-18 15:37:18 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/dados/01_identificacao_bruta.csv' (234 linha(s)).
+2026-12-18 15:37:18 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/dados/01_identificacao_completa.csv' (232 linha(s)).
+2026-12-18 15:37:19 UTC | WARNING  | rsl.01.analisar_identificacao      | MainThread | 144 registro(s) apresentam alguma pendência de metadados na auditoria de qualidade.
+2026-12-18 15:37:19 UTC | WARNING  | rsl.01.analisar_identificacao      | MainThread | 6 registro(s) estão sem ano válido no intervalo 2000–2026.
+2026-12-18 15:37:29 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise da Família 01 concluída (232 registros únicos, 20 tabelas CSV, 21 figuras): report/analise_familia_01.md

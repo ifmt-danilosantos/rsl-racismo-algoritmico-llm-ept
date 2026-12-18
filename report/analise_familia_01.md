@@ -13,6 +13,11 @@
 | Google Scholar | Google Scholar |                228 |                      2 |                          226 |                       97.41 |                    226 |                97.41 |                  0.88 |
 | SciELO         | SciELO         |                  6 |                      0 |                            6 |                        2.59 |                      6 |                 2.59 |                  0    |
 
+* **Notas informativas e dicionário de campos:**
+  * Base de maior volume bruto: **Google Scholar** (228/234 brutos; 97.41% de participação primária).
+  * Total de duplicatas inferidas por diferença entre bases: 2; sobreposição inter-bases: 0 obra(s) (0.0%).
+  * **Campos da tabela:** `id_base`: Identificador da base ou fonte de busca conforme `00_base_busca.csv` / `datapackage.json`.; `nome_base`: Nome legível da base de busca enriquecido a partir do catálogo da Família 00.; `registros_brutos`: Total de linhas recuperadas na identificação bruta (`01_identificacao_bruta.csv`) antes da deduplicação.; `duplicatas_removidas`: Diferença não negativa entre registros brutos e únicos primários atribuídos ao grupo.; `registros_unicos_primarios`: Obras únicas atribuídas primariamente (primeiro token) ao grupo na base consolidada.; `participacao_primaria_pct`: Percentual de `registros_unicos_primarios` em relação ao total do corpus único.; `alcance_total_unicos`: Total de obras únicas em que o grupo aparece (considerando coocorrência multivalorada).; `alcance_corpus_pct`: Percentual de `alcance_total_unicos` em relação ao total do corpus único.; `taxa_duplicacao_pct`: Proporção percentual de duplicatas removidas em relação aos registros brutos do grupo.
+
 ### 1.2 Rendimento e Alcance por String de Busca
 - **Obras recuperadas por múltiplas strings simultaneamente:** 0 (0.0% do corpus único)
 
@@ -24,6 +29,9 @@
 | String 2    | String 2           |                  5 |                      0 |                            5 |                  100    |                        2.16 |                      5 |                 2.16 |
 | String 3    | String 3           |                  1 |                      0 |                            1 |                  100    |                        0.43 |                      1 |                 0.43 |
 
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `id_string`: Identificador da expressão booleana/string de busca conforme `00_string_busca.csv`.; `descricao_string`: Descrição ou eixo temático associado à string de busca no catálogo da Família 00.; `registros_brutos`: Total de linhas recuperadas na identificação bruta (`01_identificacao_bruta.csv`) antes da deduplicação.; `duplicatas_removidas`: Diferença não negativa entre registros brutos e únicos primários atribuídos ao grupo.; `registros_unicos_primarios`: Obras únicas atribuídas primariamente (primeiro token) ao grupo na base consolidada.; `precisao_primaria_pct`: Razão percentual entre registros únicos primários e registros brutos recuperados pela string.; `participacao_primaria_pct`: Percentual de `registros_unicos_primarios` em relação ao total do corpus único.; `alcance_total_unicos`: Total de obras únicas em que o grupo aparece (considerando coocorrência multivalorada).; `alcance_corpus_pct`: Percentual de `alcance_total_unicos` em relação ao total do corpus único.
+
 ### 1.3 Strings com Obras Identificadas por Base de Busca
 
 | id_base        | nome_base      | id_string   | descricao_string   |   registros_brutos |   registros_unicos_primarios |   participacao_primaria_pct |   alcance_total_unicos |   alcance_corpus_pct |
@@ -34,12 +42,18 @@
 | SciELO         | SciELO         | String 2    | String 2           |                  5 |                            5 |                        2.16 |                      5 |                 2.16 |
 | SciELO         | SciELO         | String 3    | String 3           |                  1 |                            1 |                        0.43 |                      1 |                 0.43 |
 
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `id_base`: Identificador da base ou fonte de busca conforme `00_base_busca.csv` / `datapackage.json`.; `nome_base`: Nome legível da base de busca enriquecido a partir do catálogo da Família 00.; `id_string`: Identificador da expressão booleana/string de busca conforme `00_string_busca.csv`.; `descricao_string`: Descrição ou eixo temático associado à string de busca no catálogo da Família 00.; `registros_brutos`: Total de linhas recuperadas na identificação bruta (`01_identificacao_bruta.csv`) antes da deduplicação.; `registros_unicos_primarios`: Obras únicas atribuídas primariamente (primeiro token) ao grupo na base consolidada.; `participacao_primaria_pct`: Percentual de `registros_unicos_primarios` em relação ao total do corpus único.; `alcance_total_unicos`: Total de obras únicas em que o grupo aparece (considerando coocorrência multivalorada).; `alcance_corpus_pct`: Percentual de `alcance_total_unicos` em relação ao total do corpus único.
+
 ### 1.4 Critérios de Remoção de Duplicatas (`01_deduplicacao_log.csv`)
 
 | criterio_deduplicacao   |   ocorrencias |   participacao_pct |
 |:------------------------|--------------:|-------------------:|
 | TITULO_ANO_AUTOR        |             1 |                 50 |
 | DOI_EXATO               |             1 |                 50 |
+
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `criterio_deduplicacao`: Regra de correspondência registrada em `01_deduplicacao_log.csv` (ex.: `DOI_EXATO`, `TITULO_ANO_AUTOR`).; `ocorrencias`: Quantidade de pares duplicados removidos sob o critério ou termo indicado.; `participacao_pct`: Percentual de participação do item em relação ao total avaliado na tabela.
 
 ## 2. Auditoria de Completude e Acessibilidade (Pré vs. Pós-Enriquecimento)
 | campo              |   completude_bruta_pct |   completude_completa_pct |   ganho_pp |
@@ -59,6 +73,9 @@
 | Registros com DOI válido/preenchido |          95 |              40.95 |
 | Registros com URL preenchida        |          98 |              42.24 |
 
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `indicador`: Métrica específica de identificação digital (DOI/URL) ou resposta HTTP auditada.; `registros`: Quantidade de registros enquadrados na categoria ou indicador.; `participacao_pct`: Percentual de participação do item em relação ao total avaliado na tabela.
+
 ### 2.2.1 Disponibilidade de DOI e URL por String de Busca (Base Completa)
 
 | id_string   | descricao_string   |   alcance_total_unicos |   com_doi |   cobertura_doi_pct |   com_url |   cobertura_url_pct |   com_doi_ou_url |   cobertura_doi_ou_url_pct |
@@ -69,12 +86,18 @@
 | String 2    | String 2           |                      5 |         2 |                40   |         2 |               40    |                2 |                      40    |
 | String 3    | String 3           |                      1 |         0 |                 0   |         0 |                0    |                0 |                       0    |
 
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `id_string`: Identificador da expressão booleana/string de busca conforme `00_string_busca.csv`.; `descricao_string`: Descrição ou eixo temático associado à string de busca no catálogo da Família 00.; `alcance_total_unicos`: Total de obras únicas em que o grupo aparece (considerando coocorrência multivalorada).; `com_doi`: Quantidade de obras únicas com identificador DOI válido no escopo do grupo.; `cobertura_doi_pct`: Percentual de `com_doi` sobre `alcance_total_unicos` do grupo.; `com_url`: Quantidade de obras únicas com URL HTTP/HTTPS preenchida no escopo do grupo.; `cobertura_url_pct`: Percentual de `com_url` sobre `alcance_total_unicos` do grupo.; `com_doi_ou_url`: Quantidade de obras únicas com ao menos um identificador digital (DOI ou URL).; `cobertura_doi_ou_url_pct`: Percentual de `com_doi_ou_url` sobre `alcance_total_unicos` do grupo.
+
 ### 2.2.2 Disponibilidade de DOI e URL por Base de Busca (Base Completa)
 
 | id_base        | nome_base      |   alcance_total_unicos |   com_doi |   cobertura_doi_pct |   com_url |   cobertura_url_pct |   com_doi_ou_url |   cobertura_doi_ou_url_pct |
 |:---------------|:---------------|-----------------------:|----------:|--------------------:|----------:|--------------------:|-----------------:|---------------------------:|
 | Google Scholar | Google Scholar |                    226 |        93 |               41.15 |        96 |               42.48 |               96 |                      42.48 |
 | SciELO         | SciELO         |                      6 |         2 |               33.33 |         2 |               33.33 |                2 |                      33.33 |
+
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `id_base`: Identificador da base ou fonte de busca conforme `00_base_busca.csv` / `datapackage.json`.; `nome_base`: Nome legível da base de busca enriquecido a partir do catálogo da Família 00.; `alcance_total_unicos`: Total de obras únicas em que o grupo aparece (considerando coocorrência multivalorada).; `com_doi`: Quantidade de obras únicas com identificador DOI válido no escopo do grupo.; `cobertura_doi_pct`: Percentual de `com_doi` sobre `alcance_total_unicos` do grupo.; `com_url`: Quantidade de obras únicas com URL HTTP/HTTPS preenchida no escopo do grupo.; `cobertura_url_pct`: Percentual de `com_url` sobre `alcance_total_unicos` do grupo.; `com_doi_ou_url`: Quantidade de obras únicas com ao menos um identificador digital (DOI ou URL).; `cobertura_doi_ou_url_pct`: Percentual de `com_doi_ou_url` sobre `alcance_total_unicos` do grupo.
 
 ### 2.3 Diagnóstico de Qualidade e Integridade dos Metadados (Base Completa)
 - **Obras com metadados essenciais 100% íntegros:** 88 (37.93% do corpus)
@@ -92,6 +115,9 @@
 | Registros com títulos idênticos/duplicados residuais  | Unicidade       | Alta         |                    0 |                      0    |
 | Título ausente ou vazio                               | Completude      | Alta         |                    0 |                      0    |
 | Título excessivamente curto (< 15 caracteres)         | Consistência    | Média        |                    0 |                      0    |
+
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `indicador_qualidade`: Regra de auditoria semântica ou estrutural aplicada à base completa.; `dimensao`: Dimensão DAMA/FAIR avaliada (Completude, Unicidade, Consistência ou Rastreabilidade).; `severidade`: Classificação de criticidade da pendência (Alta, Média ou Baixa).; `registros_afetados`: Total de registros da base completa que acionaram o indicador de qualidade.; `participacao_corpus_pct`: Percentual do item em relação ao total de registros da base completa.
 
 ## 3. Perfil Bibliométrico Descritivo do Corpus Identificado
 
@@ -169,6 +195,9 @@
 |  2026 | String 4b   | String 4b          |                  5 |                            5 |                        2.16 |                      5 |                 2.16 |
 |  2026 | String 4c   | String 4c          |                  3 |                            3 |                        1.29 |                      3 |                 1.29 |
 
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `ano`: Ano de publicação em quatro dígitos (YYYY) dentro da janela temporal válida.; `id_string`: Identificador da expressão booleana/string de busca conforme `00_string_busca.csv`.; `descricao_string`: Descrição ou eixo temático associado à string de busca no catálogo da Família 00.; `registros_brutos`: Total de linhas recuperadas na identificação bruta (`01_identificacao_bruta.csv`) antes da deduplicação.; `registros_unicos_primarios`: Obras únicas atribuídas primariamente (primeiro token) ao grupo na base consolidada.; `participacao_primaria_pct`: Percentual de `registros_unicos_primarios` em relação ao total do corpus único.; `alcance_total_unicos`: Total de obras únicas em que o grupo aparece (considerando coocorrência multivalorada).; `alcance_corpus_pct`: Percentual de `alcance_total_unicos` em relação ao total do corpus único.
+
 ### 3.1.2 Anos de Publicação por Base de Busca
 
 |   ano | id_base        | nome_base      |   registros_brutos |   registros_unicos_primarios |   participacao_primaria_pct |   alcance_total_unicos |   alcance_corpus_pct |
@@ -194,6 +223,9 @@
 |  2026 | Google Scholar | Google Scholar |                 22 |                           22 |                        9.48 |                     22 |                 9.48 |
 |  2026 | SciELO         | SciELO         |                  3 |                            3 |                        1.29 |                      3 |                 1.29 |
 
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `ano`: Ano de publicação em quatro dígitos (YYYY) dentro da janela temporal válida.; `id_base`: Identificador da base ou fonte de busca conforme `00_base_busca.csv` / `datapackage.json`.; `nome_base`: Nome legível da base de busca enriquecido a partir do catálogo da Família 00.; `registros_brutos`: Total de linhas recuperadas na identificação bruta (`01_identificacao_bruta.csv`) antes da deduplicação.; `registros_unicos_primarios`: Obras únicas atribuídas primariamente (primeiro token) ao grupo na base consolidada.; `participacao_primaria_pct`: Percentual de `registros_unicos_primarios` em relação ao total do corpus único.; `alcance_total_unicos`: Total de obras únicas em que o grupo aparece (considerando coocorrência multivalorada).; `alcance_corpus_pct`: Percentual de `alcance_total_unicos` em relação ao total do corpus único.
+
 ### 3.2.1 Distribuição Estimada por Idioma do Título (Base Completa)
 - **Registros sem metadado oficial de idioma:** 232
 - **Registros classificados via heurística léxica do título:** 218 (93.97% das lacunas)
@@ -204,6 +236,9 @@
 | Inglês            |                 27 |                     11.64 |                      0 |                     27 |
 | Não identificado  |                 14 |                      6.03 |                      0 |                     14 |
 
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `idioma_estimado`: Idioma consolidado a partir do metadado oficial ou de heurística léxica sobre o título.; `registros_totais`: Total de obras atribuídas ao idioma na base completa.; `participacao_corpus_pct`: Percentual do item em relação ao total de registros da base completa.; `via_metadado_oficial`: Quantidade de registros cujo idioma veio preenchido na coluna de origem.; `inferido_pelo_titulo`: Quantidade de registros sem metadado oficial classificados por stopwords/heurística do título.
+
 ### 3.3.1 Tipologia Documental Estimada por Veículo de Publicação (Base Completa)
 - **Registros classificados por inferência léxica do veículo:** 232 (100.0% do corpus)
 
@@ -213,6 +248,9 @@
 | Outros / Não classificado     |     100 |                     43.1  |                   76 |
 | Conferência / Anais de Evento |      18 |                      7.76 |                   17 |
 | Livro / Série Editorial       |       1 |                      0.43 |                    1 |
+
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `tipologia_documental`: Categoria documental estimada (periódico, evento, repositório, livro ou não classificado).; `obras`: Quantidade de obras vinculadas à categoria ou ao autor.; `participacao_corpus_pct`: Percentual do item em relação ao total de registros da base completa.; `veiculos_distintos`: Quantidade de veículos de publicação distintos dentro da tipologia.
 
 ### 3.4 Principais Veículos de Publicação e Padrões de Concentração
 - **Registros com veículo identificado:** 232 (sem informação: 0)
@@ -264,6 +302,9 @@
 | Simbiótica. Revista Eletrônica                                                                  | String 4c   | String 4c          |                            2 |                        0.86 |                      2 |                 0.86 |
 | Revista Brasileira de Educação Médica                                                           | String 2    | String 2           |                            1 |                        0.43 |                      1 |                 0.43 |
 
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `veiculo_publicacao`: Nome normalizado do periódico, conferência, repositório ou fonte informada.; `id_string`: Identificador da expressão booleana/string de busca conforme `00_string_busca.csv`.; `descricao_string`: Descrição ou eixo temático associado à string de busca no catálogo da Família 00.; `registros_unicos_primarios`: Obras únicas atribuídas primariamente (primeiro token) ao grupo na base consolidada.; `participacao_primaria_pct`: Percentual de `registros_unicos_primarios` em relação ao total do corpus único.; `alcance_total_unicos`: Total de obras únicas em que o grupo aparece (considerando coocorrência multivalorada).; `alcance_corpus_pct`: Percentual de `alcance_total_unicos` em relação ao total do corpus único.
+
 ### 3.4.2 Veículos de Publicação por Base de Busca (Base Completa)
 
 | veiculo_publicacao                                                                              | id_base        | nome_base      |   registros_unicos_primarios |   participacao_primaria_pct |   alcance_total_unicos |   alcance_corpus_pct |
@@ -284,6 +325,9 @@
 | Revistaft                                                                                       | Google Scholar | Google Scholar |                            2 |                        0.86 |                      2 |                 0.86 |
 | Simbiótica. Revista Eletrônica                                                                  | Google Scholar | Google Scholar |                            2 |                        0.86 |                      2 |                 0.86 |
 | Revista Brasileira de Educação Médica                                                           | SciELO         | SciELO         |                            1 |                        0.43 |                      1 |                 0.43 |
+
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `veiculo_publicacao`: Nome normalizado do periódico, conferência, repositório ou fonte informada.; `id_base`: Identificador da base ou fonte de busca conforme `00_base_busca.csv` / `datapackage.json`.; `nome_base`: Nome legível da base de busca enriquecido a partir do catálogo da Família 00.; `registros_unicos_primarios`: Obras únicas atribuídas primariamente (primeiro token) ao grupo na base consolidada.; `participacao_primaria_pct`: Percentual de `registros_unicos_primarios` em relação ao total do corpus único.; `alcance_total_unicos`: Total de obras únicas em que o grupo aparece (considerando coocorrência multivalorada).; `alcance_corpus_pct`: Percentual de `alcance_total_unicos` em relação ao total do corpus único.
 
 ### 3.5 Autores Mais Recorrentes (Base Completa)
 - **Obras com autoria identificada:** 232 (sem autor informado: 0)
@@ -328,6 +372,9 @@
 | Tavares                          |       2 |                      0.86 | 2021–2025         | Trabalhar e obedecer para merecer: as representações de feminilid... (2021) | Direitos Humanos, Equidade Racial e Formação Policial: Experiênci... (2025)                                                                                                                                                             |
 | Toledo, Luciano Augusto          |       2 |                      0.86 | 2025              | A aplicação da Inteligência Artificial pelo mercado financeiro br... (2025) | Inteligência Artificial e personalização de experiências de consu... (2025)                                                                                                                                                             |
 
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `autor`: Nome padronizado do autor extraído do campo `autores`.; `obras`: Quantidade de obras vinculadas à categoria ou ao autor.; `participacao_corpus_pct`: Percentual do item em relação ao total de registros da base completa.; `periodo_atuacao`: Faixa temporal (`YYYY–YYYY`) ou ano único de produção do autor no corpus.; `obras_identificadas`: Lista resumida das obras associadas ao autor (título truncado e ano).
+
 ### 3.5.2 Perfil de Coautoria e Tamanho das Equipes (Base Completa)
 - **Média de autores por obra:** 3.0
 - **Mediana de autores por obra:** 2.0
@@ -338,6 +385,9 @@
 | Autoria única (1 autor)                |      17 |                             7.33 |                      7.33 |
 | Coautoria pequena (2 a 3 autores)      |     167 |                            71.98 |                     71.98 |
 | Coautoria ampliada (4 ou mais autores) |      48 |                            20.69 |                     20.69 |
+
+* **Notas informativas e dicionário de campos:**
+  * **Campos da tabela:** `configuracao_autoria`: Faixa de tamanho da equipe autoral (autoria única, pequena ou ampliada).; `obras`: Quantidade de obras vinculadas à categoria ou ao autor.; `participacao_obras_validas_pct`: Percentual em relação ao total de obras com metadado válido na dimensão.; `participacao_corpus_pct`: Percentual do item em relação ao total de registros da base completa.
 
 ### 3.6 Top 20 Palavras-Chave / Descritores
 | termo                                |   frequencia |
@@ -394,22 +444,22 @@
 | ensino           |                   60 |                25 |                         25.77 |                  10.78 |
 | formacao         |                   50 |                20 |                         20.62 |                   8.62 |
 | artificial       |                   30 |                20 |                         20.62 |                   8.62 |
-| tem              |                   29 |                24 |                         24.74 |                  10.34 |
 | social           |                   27 |                12 |                         12.37 |                   5.17 |
-| partir           |                   26 |                17 |                         17.53 |                   7.33 |
 | relacoes         |                   26 |                15 |                         15.46 |                   6.47 |
 | praticas         |                   25 |                17 |                         17.53 |                   7.33 |
 | historia         |                   24 |                10 |                         10.31 |                   4.31 |
 | docente          |                   23 |                12 |                         12.37 |                   5.17 |
 | estudantes       |                   23 |                14 |                         14.43 |                   6.03 |
 | inteligencia     |                   22 |                16 |                         16.49 |                   6.9  |
-| sao              |                   22 |                21 |                         21.65 |                   9.05 |
 | dados            |                   21 |                17 |                         17.53 |                   7.33 |
 | professores      |                   21 |                11 |                         11.34 |                   4.74 |
 | uso              |                   20 |                14 |                         14.43 |                   6.03 |
 | alem             |                   19 |                16 |                         16.49 |                   6.9  |
 | experiencias     |                   19 |                13 |                         13.4  |                   5.6  |
 | campo            |                   19 |                14 |                         14.43 |                   6.03 |
+| meio             |                   19 |                16 |                         16.49 |                   6.9  |
+| necessidade      |                   18 |                16 |                         16.49 |                   6.9  |
+| sociais          |                   18 |                15 |                         15.46 |                   6.47 |
 
 ## 4. Artefatos Gerados
 - `dados/resumo_01_prisma_bases.csv`
