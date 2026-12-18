@@ -28,6 +28,7 @@ from .constantes import (
     DIRETORIO_RAIZ,
     PASTA_DADOS,
     PASTA_HISTORICO_DADOS,
+    RELATORIO_ORQUESTRADOR_MAX_VERSOES,
 )
 from .matching_bibliografico import remover_acentos
 
@@ -52,6 +53,33 @@ def _hash_rapido(caminho: Path) -> str:
             h.update(bloco)
     return h.hexdigest()
 
+
+def _salvar_versao_historico_relatorio(
+    conteudo: str,
+    caminho_relatorio: Path,
+    execucao_id: str | None = None,
+    max_versoes: int = RELATORIO_ORQUESTRADOR_MAX_VERSOES,
+) -> Path | None:
+    if max_versoes <= 0:
+        return None
+
+    pasta_hist = caminho_relatorio.parent / ".historico"
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    sufixo_id = re.sub(r"[^A-Za-z0-9_-]", "", (execucao_id or ""))[:8]
+    tag_id = f"_{sufixo_id}" if sufixo_id else ""
+    nome_base = caminho_relatorio.stem
+    ext = caminho_relatorio.suffix or ".md"
+
+    arq_versao = pasta_hist / f"{nome_base}_{stamp}{tag_id}{ext}"
+    salvar_texto_atomico(conteudo, arq_versao)
+
+    padrao_glob = f"{nome_base}_*{ext}"
+    snapshots = sorted(pasta_hist.glob(padrao_glob), key=lambda p: p.name)
+    for antigo in snapshots[:-max_versoes]:
+        antigo.unlink(missing_ok=True)
+
+    return arq_versao
+    
 
 def criar_snapshot_pre_escrita(
     destino: Path,

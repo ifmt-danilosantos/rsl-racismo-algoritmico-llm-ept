@@ -89,6 +89,9 @@ ARQUIVO_TRIAGEM_DECISAO_PADRAO: Path = PASTA_DADOS / "02_triagem_decisao.csv"
 ARQUIVO_BLACKLIST_ENRIQUECIMENTO: Path = (
     PASTA_PROTOCOLO / "blacklist_enriquecimento.json"
 )
+RELATORIO_ORQUESTRADOR_MAX_VERSOES: int = CONFIG.get_int(
+    "RELATORIO_ORQUESTRADOR_MAX_VERSOES", 3
+)
 
 # Parâmetros metodológicos e operacionais carregados via cache de 00_config_global.csv
 LIMIAR_SIMILARIDADE_TITULO_AUTOR: float = CONFIG.get_float(

@@ -1358,3 +1358,349 @@ TypeError: ClienteHTTPResiliente.requisitar() got an unexpected keyword argument
 2026-12-16 14:56:29 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Relatório de orquestração gravado em '/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/logs/relatorio_pipeline_01.md'.
 2026-12-16 14:56:29 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Manifesto de execução salvo em '/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/logs/manifesto_execucao.json' (id='6ee31a51-f657-4618-87b9-53eda47da42e', status='SUCESSO_COM_ALERTAS').
 2026-12-16 14:56:29 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Pipeline Família 01: CONCLUÍDO COM ALERTAS (CÓD. 2) em 59.19s (5 concluída(s), 4 com alerta, 0 pulada(s)).
+2026-12-18 13:05:25 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Invocando etapa 'enriquecer' via: fake_etapa_enriquecer.executar(dry_run=False, forcar_reconsulta=True)
+2026-12-18 13:05:25 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Exceção não tratada durante 'fake_etapa_enriquecer.py'.
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/exec/executar_pipeline_01.py", line 236, in invocar_etapa_modulo
+    mod = importlib.import_module(spec.modulo)
+          ^^^^^^^^^
+NameError: name 'importlib' is not defined. Did you forget to import 'importlib'?
+2026-12-18 13:05:25 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Invocando etapa 'normalizar' via: fake_etapa_invalida.executar(dry_run=False)
+2026-12-18 13:05:25 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Exceção não tratada durante 'fake_etapa_invalida.py'.
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/exec/executar_pipeline_01.py", line 236, in invocar_etapa_modulo
+    mod = importlib.import_module(spec.modulo)
+          ^^^^^^^^^
+NameError: name 'importlib' is not defined. Did you forget to import 'importlib'?
+2026-12-18 13:05:25 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Invocando etapa 'normalizar' via: fake_etapa_invalida.executar(dry_run=False)
+2026-12-18 13:05:25 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Exceção não tratada durante 'fake_etapa_invalida.py'.
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/exec/executar_pipeline_01.py", line 236, in invocar_etapa_modulo
+    mod = importlib.import_module(spec.modulo)
+          ^^^^^^^^^
+NameError: name 'importlib' is not defined. Did you forget to import 'importlib'?
+2026-12-18 13:05:25 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Invocando etapa 'normalizar' via: fake_etapa_invalida.executar(dry_run=False)
+2026-12-18 13:05:25 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Exceção não tratada durante 'fake_etapa_invalida.py'.
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/exec/executar_pipeline_01.py", line 236, in invocar_etapa_modulo
+    mod = importlib.import_module(spec.modulo)
+          ^^^^^^^^^
+NameError: name 'importlib' is not defined. Did you forget to import 'importlib'?
+2026-12-18 13:05:26 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Chave de início inválida: `etapa_inexistente`. Opções válidas: validar_entrada, normalizar, deduplicar_id, enriquecer, extrair_resumos, verificar_links, auditar_fp, deduplicar_corpus, analisar, validar_final.
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Orquestração da Pipeline — Família 01 (RSL PRISMA)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Parâmetros de execução: inicio_etapa='validar_entrada', etapas_selecionadas=10, pular=[], offline=True, forcar_reconsulta=False
+2026-12-18 13:05:26 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Manifesto de execução inicializado: id='836828a0-7d09-4f35-b785-7ef50709874f'.
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 1. Portão de Validação Inicial (validar_dados.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_entrada' concluída (CONCLUIDA) em 0.05s | validar_entrada ok
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 2. Normalização Estrutural CSV (normalizar_csv.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'normalizar' concluída (CONCLUIDA) em 0.05s | normalizar ok
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 3. Deduplicação da Identificação (deduplicar_identificacao.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'deduplicar_id' concluída (CONCLUIDA) em 0.05s | deduplicar_id ok
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 4. Enriquecimento de Metadados via APIs (enriquecer_metadados.py) -> Pulado (--offline)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 5. Extração de Resumos e Palavras-Chave (extrair_resumos_palavras_chave.py) -> Pulado (--offline)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 6. Auditoria Concorrente de Links e DOIs (verificar_links.py) -> Pulado (--offline)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 7. Auditoria de Falsos Positivos (auditar_falsos_positivos.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'auditar_fp' concluída (CONCLUIDA) em 0.05s | auditar_fp ok
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 8. Deduplicação Residual do Corpus (deduplicar_corpus.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'deduplicar_corpus' concluída (CONCLUIDA) em 0.05s | deduplicar_corpus ok
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 9. Análise Quantitativa da Identificação (analisar_identificacao.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'analisar' concluída (CONCLUIDA) em 0.05s | analisar ok
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 10. Portão de Validação Pós-Enriquecimento (validar_dados.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_final' concluída (CONCLUIDA) em 0.05s | validar_final ok
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] Orquestração da Pipeline — Família 01 (RSL PRISMA)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Parâmetros de execução: inicio_etapa='validar_entrada', etapas_selecionadas=10, pular=[], offline=False, forcar_reconsulta=False
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 1. Portão de Validação Inicial (validar_dados.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_entrada' concluída (DRY_RUN) em 0.01s | OK
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 2. Normalização Estrutural CSV (normalizar_csv.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Etapa crítica 'normalizar' falhou (código 1) em 0.02s | Falha estrutural no CSV
+2026-12-18 13:05:26 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Pipeline da Família 01 abortada na etapa crítica '2. Normalização Estrutural CSV' para preservar integridade dos dados.
+2026-12-18 13:05:26 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Simulação (dry-run): REPROVADO (ERRO BLOQUEANTE) em 0.00s (1 concluída(s), 0 com alerta, 0 pulada(s)).
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] Orquestração da Pipeline — Família 01 (RSL PRISMA)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Parâmetros de execução: inicio_etapa='validar_entrada', etapas_selecionadas=10, pular=['enriquecer', 'extrair_resumos', 'verificar_links'], offline=False, forcar_reconsulta=False
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 1. Portão de Validação Inicial (validar_dados.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_entrada' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 2. Normalização Estrutural CSV (normalizar_csv.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'normalizar' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 3. Deduplicação da Identificação (deduplicar_identificacao.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'deduplicar_id' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 4. Enriquecimento de Metadados via APIs (enriquecer_metadados.py) -> Pulado (--pular)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 5. Extração de Resumos e Palavras-Chave (extrair_resumos_palavras_chave.py) -> Pulado (--pular)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 6. Auditoria Concorrente de Links e DOIs (verificar_links.py) -> Pulado (--pular)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 7. Auditoria de Falsos Positivos (auditar_falsos_positivos.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'auditar_fp' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 8. Deduplicação Residual do Corpus (deduplicar_corpus.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'deduplicar_corpus' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 9. Análise Quantitativa da Identificação (analisar_identificacao.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'analisar' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 10. Portão de Validação Pós-Enriquecimento (validar_dados.py)
+2026-12-18 13:05:26 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:05:26 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_final' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:05:26 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Simulação (dry-run): SIMULAÇÃO COM ALERTAS (DRY-RUN) em 0.00s (7 concluída(s), 7 com alerta, 3 pulada(s)).
+2026-12-18 13:10:46 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Invocando etapa 'enriquecer' via: fake_etapa_enriquecer.executar(dry_run=False, forcar_reconsulta=True)
+2026-12-18 13:10:46 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Invocando etapa 'normalizar' via: fake_etapa_invalida.executar(dry_run=False)
+2026-12-18 13:10:46 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Módulo `fake_etapa_invalida` não expõe a função padrão `executar(config, dry_run)`.
+2026-12-18 13:10:46 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Invocando etapa 'normalizar' via: fake_etapa_invalida.executar(dry_run=False)
+2026-12-18 13:10:46 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | `fake_etapa_invalida.executar()` retornou `str` em vez de `ResultadoEtapa`.
+2026-12-18 13:10:46 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Invocando etapa 'normalizar' via: fake_etapa_invalida.executar(dry_run=False)
+2026-12-18 13:10:46 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Exceção não tratada durante 'fake_etapa_invalida.py'.
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/exec/executar_pipeline_01.py", line 256, in invocar_etapa_modulo
+    res = fn_executar(config=config, dry_run=dry_run, **kwargs_efetivos)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_executar_pipeline_01.py", line 130, in <lambda>
+    lambda config, dry_run: (_ for _ in ()).throw(RuntimeError("falha interna")),
+                            ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_executar_pipeline_01.py", line 130, in <genexpr>
+    lambda config, dry_run: (_ for _ in ()).throw(RuntimeError("falha interna")),
+RuntimeError: falha interna
+2026-12-18 13:10:46 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Chave de início inválida: `etapa_inexistente`. Opções válidas: validar_entrada, normalizar, deduplicar_id, enriquecer, extrair_resumos, verificar_links, auditar_fp, deduplicar_corpus, analisar, validar_final.
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Orquestração da Pipeline — Família 01 (RSL PRISMA)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Parâmetros de execução: inicio_etapa='validar_entrada', etapas_selecionadas=10, pular=[], offline=True, forcar_reconsulta=False
+2026-12-18 13:10:46 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Manifesto de execução inicializado: id='eada2cba-bdff-48af-9137-16302bafce09'.
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 1. Portão de Validação Inicial (validar_dados.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_entrada' concluída (CONCLUIDA) em 0.05s | validar_entrada ok
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 2. Normalização Estrutural CSV (normalizar_csv.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'normalizar' concluída (CONCLUIDA) em 0.05s | normalizar ok
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 3. Deduplicação da Identificação (deduplicar_identificacao.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'deduplicar_id' concluída (CONCLUIDA) em 0.05s | deduplicar_id ok
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 4. Enriquecimento de Metadados via APIs (enriquecer_metadados.py) -> Pulado (--offline)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 5. Extração de Resumos e Palavras-Chave (extrair_resumos_palavras_chave.py) -> Pulado (--offline)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 6. Auditoria Concorrente de Links e DOIs (verificar_links.py) -> Pulado (--offline)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 7. Auditoria de Falsos Positivos (auditar_falsos_positivos.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'auditar_fp' concluída (CONCLUIDA) em 0.05s | auditar_fp ok
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 8. Deduplicação Residual do Corpus (deduplicar_corpus.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'deduplicar_corpus' concluída (CONCLUIDA) em 0.05s | deduplicar_corpus ok
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 9. Análise Quantitativa da Identificação (analisar_identificacao.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'analisar' concluída (CONCLUIDA) em 0.05s | analisar ok
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 10. Portão de Validação Pós-Enriquecimento (validar_dados.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_final' concluída (CONCLUIDA) em 0.05s | validar_final ok
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Relatório de orquestração gravado em '/tmp/pytest-of-danilo/pytest-71/test_executar_modo_offline_pul0/logs/relatorio_pipeline_01.md'.
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Manifesto de execução salvo em '/tmp/pytest-of-danilo/pytest-71/test_executar_modo_offline_pul0/logs/manifesto_execucao.json' (id='eada2cba-bdff-48af-9137-16302bafce09', status='SUCESSO').
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Pipeline Família 01: CONCLUÍDO COM SUCESSO em 0.00s (7 concluída(s), 0 com alerta, 3 pulada(s)).
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] Orquestração da Pipeline — Família 01 (RSL PRISMA)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Parâmetros de execução: inicio_etapa='validar_entrada', etapas_selecionadas=10, pular=[], offline=False, forcar_reconsulta=False
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 1. Portão de Validação Inicial (validar_dados.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_entrada' concluída (DRY_RUN) em 0.01s | OK
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 2. Normalização Estrutural CSV (normalizar_csv.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Etapa crítica 'normalizar' falhou (código 1) em 0.02s | Falha estrutural no CSV
+2026-12-18 13:10:46 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Pipeline da Família 01 abortada na etapa crítica '2. Normalização Estrutural CSV' para preservar integridade dos dados.
+2026-12-18 13:10:46 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Simulação (dry-run): REPROVADO (ERRO BLOQUEANTE) em 0.00s (1 concluída(s), 0 com alerta, 0 pulada(s)).
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] Orquestração da Pipeline — Família 01 (RSL PRISMA)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Parâmetros de execução: inicio_etapa='validar_entrada', etapas_selecionadas=10, pular=['enriquecer', 'extrair_resumos', 'verificar_links'], offline=False, forcar_reconsulta=False
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 1. Portão de Validação Inicial (validar_dados.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_entrada' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 2. Normalização Estrutural CSV (normalizar_csv.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'normalizar' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 3. Deduplicação da Identificação (deduplicar_identificacao.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'deduplicar_id' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 4. Enriquecimento de Metadados via APIs (enriquecer_metadados.py) -> Pulado (--pular)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 5. Extração de Resumos e Palavras-Chave (extrair_resumos_palavras_chave.py) -> Pulado (--pular)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 6. Auditoria Concorrente de Links e DOIs (verificar_links.py) -> Pulado (--pular)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 7. Auditoria de Falsos Positivos (auditar_falsos_positivos.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'auditar_fp' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 8. Deduplicação Residual do Corpus (deduplicar_corpus.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'deduplicar_corpus' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 9. Análise Quantitativa da Identificação (analisar_identificacao.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'analisar' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 10. Portão de Validação Pós-Enriquecimento (validar_dados.py)
+2026-12-18 13:10:46 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:10:46 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_final' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:10:46 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Simulação (dry-run): SIMULAÇÃO COM ALERTAS (DRY-RUN) em 0.00s (7 concluída(s), 7 com alerta, 3 pulada(s)).
+2026-12-18 13:12:21 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Invocando etapa 'enriquecer' via: fake_etapa_enriquecer.executar(dry_run=False, forcar_reconsulta=True)
+2026-12-18 13:12:21 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Invocando etapa 'normalizar' via: fake_etapa_invalida.executar(dry_run=False)
+2026-12-18 13:12:21 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Módulo `fake_etapa_invalida` não expõe a função padrão `executar(config, dry_run)`.
+2026-12-18 13:12:21 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Invocando etapa 'normalizar' via: fake_etapa_invalida.executar(dry_run=False)
+2026-12-18 13:12:21 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | `fake_etapa_invalida.executar()` retornou `str` em vez de `ResultadoEtapa`.
+2026-12-18 13:12:21 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Invocando etapa 'normalizar' via: fake_etapa_invalida.executar(dry_run=False)
+2026-12-18 13:12:21 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Exceção não tratada durante 'fake_etapa_invalida.py'.
+Traceback (most recent call last):
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/exec/executar_pipeline_01.py", line 256, in invocar_etapa_modulo
+    res = fn_executar(config=config, dry_run=dry_run, **kwargs_efetivos)
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_executar_pipeline_01.py", line 130, in <lambda>
+    lambda config, dry_run: (_ for _ in ()).throw(RuntimeError("falha interna")),
+                            ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/tests/test_executar_pipeline_01.py", line 130, in <genexpr>
+    lambda config, dry_run: (_ for _ in ()).throw(RuntimeError("falha interna")),
+RuntimeError: falha interna
+2026-12-18 13:12:21 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Chave de início inválida: `etapa_inexistente`. Opções válidas: validar_entrada, normalizar, deduplicar_id, enriquecer, extrair_resumos, verificar_links, auditar_fp, deduplicar_corpus, analisar, validar_final.
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Orquestração da Pipeline — Família 01 (RSL PRISMA)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Parâmetros de execução: inicio_etapa='validar_entrada', etapas_selecionadas=10, pular=[], offline=True, forcar_reconsulta=False
+2026-12-18 13:12:21 UTC | DEBUG    | rsl.01.executar_pipeline_01        | MainThread | Manifesto de execução inicializado: id='cd0be50b-746b-4f56-920b-74902e2c2f68'.
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 1. Portão de Validação Inicial (validar_dados.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_entrada' concluída (CONCLUIDA) em 0.05s | validar_entrada ok
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 2. Normalização Estrutural CSV (normalizar_csv.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'normalizar' concluída (CONCLUIDA) em 0.05s | normalizar ok
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 3. Deduplicação da Identificação (deduplicar_identificacao.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'deduplicar_id' concluída (CONCLUIDA) em 0.05s | deduplicar_id ok
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 4. Enriquecimento de Metadados via APIs (enriquecer_metadados.py) -> Pulado (--offline)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 5. Extração de Resumos e Palavras-Chave (extrair_resumos_palavras_chave.py) -> Pulado (--offline)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 6. Auditoria Concorrente de Links e DOIs (verificar_links.py) -> Pulado (--offline)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 7. Auditoria de Falsos Positivos (auditar_falsos_positivos.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'auditar_fp' concluída (CONCLUIDA) em 0.05s | auditar_fp ok
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 8. Deduplicação Residual do Corpus (deduplicar_corpus.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'deduplicar_corpus' concluída (CONCLUIDA) em 0.05s | deduplicar_corpus ok
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 9. Análise Quantitativa da Identificação (analisar_identificacao.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'analisar' concluída (CONCLUIDA) em 0.05s | analisar ok
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | 10. Portão de Validação Pós-Enriquecimento (validar_dados.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_final' concluída (CONCLUIDA) em 0.05s | validar_final ok
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Relatório de orquestração gravado em '/tmp/pytest-of-danilo/pytest-72/test_executar_modo_offline_pul0/logs/relatorio_pipeline_01.md'.
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Manifesto de execução salvo em '/tmp/pytest-of-danilo/pytest-72/test_executar_modo_offline_pul0/logs/manifesto_execucao.json' (id='cd0be50b-746b-4f56-920b-74902e2c2f68', status='SUCESSO').
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Pipeline Família 01: CONCLUÍDO COM SUCESSO em 0.00s (7 concluída(s), 0 com alerta, 3 pulada(s)).
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] Orquestração da Pipeline — Família 01 (RSL PRISMA)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Parâmetros de execução: inicio_etapa='validar_entrada', etapas_selecionadas=10, pular=[], offline=False, forcar_reconsulta=False
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 1. Portão de Validação Inicial (validar_dados.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_entrada' concluída (DRY_RUN) em 0.01s | OK
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 2. Normalização Estrutural CSV (normalizar_csv.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Etapa crítica 'normalizar' falhou (código 1) em 0.02s | Falha estrutural no CSV
+2026-12-18 13:12:21 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Pipeline da Família 01 abortada na etapa crítica '2. Normalização Estrutural CSV' para preservar integridade dos dados.
+2026-12-18 13:12:21 UTC | ERROR    | rsl.01.executar_pipeline_01        | MainThread | Simulação (dry-run): REPROVADO (ERRO BLOQUEANTE) em 0.00s (1 concluída(s), 0 com alerta, 0 pulada(s)).
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] Orquestração da Pipeline — Família 01 (RSL PRISMA)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | Parâmetros de execução: inicio_etapa='validar_entrada', etapas_selecionadas=10, pular=['enriquecer', 'extrair_resumos', 'verificar_links'], offline=False, forcar_reconsulta=False
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 1. Portão de Validação Inicial (validar_dados.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_entrada' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 2. Normalização Estrutural CSV (normalizar_csv.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'normalizar' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 3. Deduplicação da Identificação (deduplicar_identificacao.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'deduplicar_id' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 4. Enriquecimento de Metadados via APIs (enriquecer_metadados.py) -> Pulado (--pular)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 5. Extração de Resumos e Palavras-Chave (extrair_resumos_palavras_chave.py) -> Pulado (--pular)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [SKIP] 6. Auditoria Concorrente de Links e DOIs (verificar_links.py) -> Pulado (--pular)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 7. Auditoria de Falsos Positivos (auditar_falsos_positivos.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'auditar_fp' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 8. Deduplicação Residual do Corpus (deduplicar_corpus.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'deduplicar_corpus' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 9. Análise Quantitativa da Identificação (analisar_identificacao.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'analisar' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | [DRY-RUN] 10. Portão de Validação Pós-Enriquecimento (validar_dados.py)
+2026-12-18 13:12:21 UTC | INFO     | rsl.01.executar_pipeline_01        | MainThread | ====================================================================
+2026-12-18 13:12:21 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Etapa 'validar_final' concluída com alerta (código 2) em 0.01s | Aviso de teste
+2026-12-18 13:12:21 UTC | WARNING  | rsl.01.executar_pipeline_01        | MainThread | Simulação (dry-run): SIMULAÇÃO COM ALERTAS (DRY-RUN) em 0.00s (7 concluída(s), 7 com alerta, 3 pulada(s)).
+2026-12-18 13:53:18 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 13:53:19 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | [DRY-RUN] Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-18 13:53:19 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 13:53:19 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-73/test_executar_dry_run_nao_pers0/bases.csv' (2 linha(s)).
+2026-12-18 13:53:19 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-73/test_executar_dry_run_nao_pers0/strings.csv' (2 linha(s)).
+2026-12-18 13:53:19 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-73/test_executar_dry_run_nao_pers0/bruta.csv' (3 linha(s)).
+2026-12-18 13:53:19 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-73/test_executar_dry_run_nao_pers0/completa.csv' (2 linha(s)).
+2026-12-18 13:53:19 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 13:53:19 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-18 13:53:19 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 13:53:19 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/tmp/pytest-of-danilo/pytest-73/test_executar_fluxo_completo_g0/bases.csv' (2 linha(s)).
+2026-12-18 13:53:19 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/tmp/pytest-of-danilo/pytest-73/test_executar_fluxo_completo_g0/strings.csv' (2 linha(s)).
+2026-12-18 13:53:19 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/tmp/pytest-of-danilo/pytest-73/test_executar_fluxo_completo_g0/bruta.csv' (3 linha(s)).
+2026-12-18 13:53:19 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/tmp/pytest-of-danilo/pytest-73/test_executar_fluxo_completo_g0/completa.csv' (2 linha(s)).
+2026-12-18 13:53:19 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise da Família 01 concluída (2 registros únicos, 19 tabelas CSV, 0 figuras): /tmp/pytest-of-danilo/pytest-73/test_executar_fluxo_completo_g0/report/analise_familia_01.md
+2026-12-18 13:53:19 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 13:53:19 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-18 13:53:19 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 13:53:19 UTC | ERROR    | rsl.01.analisar_identificacao      | MainThread | Arquivo obrigatório ausente: /tmp/pytest-of-danilo/pytest-73/test_executar_arquivo_obrigato0/ausente_bases.csv

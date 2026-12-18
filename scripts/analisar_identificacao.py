@@ -81,8 +81,9 @@ STOPWORDS_TITULOS: frozenset[str] = STOPWORDS_TRILINGUES | frozenset(
         "how", "why", "its", "via", "per", "among", "within", "without",
         "após", "antes", "através", "estudos", "análise", "revisão",
         "sistemática", "utilizando", "baseado", "baseada", "novos", "novas",
-        "novo", "nova", "são", "foi",
-        "desde", "hasta", "mediante", "análisis", "revisión",
+        "novo", "nova", "são", "foi", "desde", "hasta", "mediante", "análisis",
+        "revisión", "sao", "tem", "têm", "temos", "partir", "a-partir", "ser",
+        "estar", "ter", "haver", "fazer"
     }
 )
 
@@ -119,8 +120,10 @@ STOPWORDS_RESUMOS: frozenset[str] = STOPWORDS_TITULOS | frozenset(
         "podem", "poderia", "deve", "devem", "objetivo", "conclusão",
         "artículo", "trabajo", "investigación", "método", "métodos",
         "metodología", "propuesto", "propuesta", "presenta", "muestra",
-        "evaluación", "también", "además", "embargo", "diferentes",
-        "diversos", "objetivo",
+        "evaluación", "también", "además", "embargo", "diferentes", "tem",
+        "sao", "são", "partir", "a-partir", "ser", "estar", "ter", "haver", "fazer",
+        "têm", "temos", "era", "eram", "foram", "puede", "pueden", "tiene", "tienen",
+        "son", "diversos", "objetivo",
     }
 )
 
@@ -2441,6 +2444,253 @@ def auditar_deduplicacao_log(df_dedup: pd.DataFrame) -> pd.DataFrame:
     return resumo
 
 
+
+GLOSSARIO_CAMPOS_TABELAS: dict[str, str] = {
+    "id_base": "Identificador da base ou fonte de busca conforme `00_base_busca.csv` / `datapackage.json`.",
+    "nome_base": "Nome legível da base de busca enriquecido a partir do catálogo da Família 00.",
+    "id_string": "Identificador da expressão booleana/string de busca conforme `00_string_busca.csv`.",
+    "descricao_string": "Descrição ou eixo temático associado à string de busca no catálogo da Família 00.",
+    "registros_brutos": "Total de linhas recuperadas na identificação bruta (`01_identificacao_bruta.csv`) antes da deduplicação.",
+    "duplicatas_removidas": "Diferença não negativa entre registros brutos e únicos primários atribuídos ao grupo.",
+    "registros_unicos_primarios": "Obras únicas atribuídas primariamente (primeiro token) ao grupo na base consolidada.",
+    "participacao_primaria_pct": "Percentual de `registros_unicos_primarios` em relação ao total do corpus único.",
+    "alcance_total_unicos": "Total de obras únicas em que o grupo aparece (considerando coocorrência multivalorada).",
+    "alcance_corpus_pct": "Percentual de `alcance_total_unicos` em relação ao total do corpus único.",
+    "taxa_duplicacao_pct": "Proporção percentual de duplicatas removidas em relação aos registros brutos do grupo.",
+    "precisao_primaria_pct": "Razão percentual entre registros únicos primários e registros brutos recuperados pela string.",
+    "criterio_deduplicacao": "Regra de correspondência registrada em `01_deduplicacao_log.csv` (ex.: `DOI_EXATO`, `TITULO_ANO_AUTOR`).",
+    "ocorrencias": "Quantidade de pares duplicados removidos sob o critério ou termo indicado.",
+    "participacao_pct": "Percentual de participação do item em relação ao total avaliado na tabela.",
+    "campo": "Nome do atributo bibliográfico auditado entre pré e pós-enriquecimento.",
+    "completude_bruta_pct": "Percentual de preenchimento não vazio na base bruta (`01_identificacao_bruta.csv`).",
+    "completude_completa_pct": "Percentual de preenchimento não vazio na base consolidada (`01_identificacao_completa.csv`).",
+    "ganho_pp": "Variação em pontos percentuais (p.p.) entre a completude completa e a bruta.",
+    "status_acesso": "Modalidade padronizada de disponibilidade (acesso aberto, paywall/restrito ou não identificado).",
+    "registros": "Quantidade de registros enquadrados na categoria ou indicador.",
+    "indicador": "Métrica específica de identificação digital (DOI/URL) ou resposta HTTP auditada.",
+    "com_doi": "Quantidade de obras únicas com identificador DOI válido no escopo do grupo.",
+    "cobertura_doi_pct": "Percentual de `com_doi` sobre `alcance_total_unicos` do grupo.",
+    "com_url": "Quantidade de obras únicas com URL HTTP/HTTPS preenchida no escopo do grupo.",
+    "cobertura_url_pct": "Percentual de `com_url` sobre `alcance_total_unicos` do grupo.",
+    "com_doi_ou_url": "Quantidade de obras únicas com ao menos um identificador digital (DOI ou URL).",
+    "cobertura_doi_ou_url_pct": "Percentual de `com_doi_ou_url` sobre `alcance_total_unicos` do grupo.",
+    "indicador_qualidade": "Regra de auditoria semântica ou estrutural aplicada à base completa.",
+    "dimensao": "Dimensão DAMA/FAIR avaliada (Completude, Unicidade, Consistência ou Rastreabilidade).",
+    "severidade": "Classificação de criticidade da pendência (Alta, Média ou Baixa).",
+    "registros_afetados": "Total de registros da base completa que acionaram o indicador de qualidade.",
+    "participacao_corpus_pct": "Percentual do item em relação ao total de registros da base completa.",
+    "ano": "Ano de publicação em quatro dígitos (YYYY) dentro da janela temporal válida.",
+    "publicacoes": "Quantidade de obras únicas válidas publicadas no ano.",
+    "participacao_validos_pct": "Percentual do item em relação ao subconjunto de registros válidos (não nulos).",
+    "acumulado_pct": "Soma acumulada de `participacao_validos_pct` ao longo da série ordenada.",
+    "variacao_anual_pct": "Variação percentual interanual (YoY) em relação ao ano anterior (`-` no primeiro ano).",
+    "idioma_estimado": "Idioma consolidado a partir do metadado oficial ou de heurística léxica sobre o título.",
+    "registros_totais": "Total de obras atribuídas ao idioma na base completa.",
+    "via_metadado_oficial": "Quantidade de registros cujo idioma veio preenchido na coluna de origem.",
+    "inferido_pelo_titulo": "Quantidade de registros sem metadado oficial classificados por stopwords/heurística do título.",
+    "tipologia_documental": "Categoria documental estimada (periódico, evento, repositório, livro ou não classificado).",
+    "obras": "Quantidade de obras vinculadas à categoria ou ao autor.",
+    "veiculos_distintos": "Quantidade de veículos de publicação distintos dentro da tipologia.",
+    "veiculo_publicacao": "Nome normalizado do periódico, conferência, repositório ou fonte informada.",
+    "acumulado_validos_pct": "Soma acumulada de `participacao_validos_pct` para medir concentração.",
+    "periodo_publicacao": "Intervalo (`YYYY–YYYY`) ou ano único de ocorrência do veículo no corpus.",
+    "autor": "Nome padronizado do autor extraído do campo `autores`.",
+    "participacao_obras_validas_pct": "Percentual em relação ao total de obras com metadado válido na dimensão.",
+    "periodo_atuacao": "Faixa temporal (`YYYY–YYYY`) ou ano único de produção do autor no corpus.",
+    "obras_identificadas": "Lista resumida das obras associadas ao autor (título truncado e ano).",
+    "configuracao_autoria": "Faixa de tamanho da equipe autoral (autoria única, pequena ou ampliada).",
+    "termo": "Descritor ou palavra-chave normalizada extraída de `palavras_chave`.",
+    "frequencia": "Número de ocorrências do descritor nos registros do corpus.",
+    "palavra_titulo": "Token lexical relevante extraído do título após remoção de stopwords.",
+    "palavra_resumo": "Token lexical relevante extraído do resumo após remoção de stopwords.",
+    "ocorrencias_totais": "Total de vezes que o termo aparece somando todas as ocorrências no corpus.",
+    "obras_presentes": "Quantidade de obras distintas que contêm o termo ao menos uma vez.",
+    "cobertura_obras_validas_pct": "Percentual de `obras_presentes` sobre o total de obras com texto válido.",
+}
+
+
+def _formatar_glossario_campos(
+    df: pd.DataFrame,
+    campos_extras: list[str] | tuple[str, ...] | None = None,
+) -> list[str]:
+    """Monta explicações concisas dos campos presentes na tabela Markdown."""
+    nomes = list(df.columns) if not df.empty else []
+    if campos_extras:
+        for campo in campos_extras:
+            if campo not in nomes:
+                nomes.append(campo)
+    itens = [
+        f"`{col}`: {GLOSSARIO_CAMPOS_TABELAS[col]}"
+        for col in nomes
+        if col in GLOSSARIO_CAMPOS_TABELAS
+    ]
+    if not itens:
+        return []
+    return ["  * **Campos da tabela:** " + "; ".join(itens)]
+
+
+def _montar_bloco_rodape_tabela(
+    df: pd.DataFrame,
+    notas_dados: list[str] | None = None,
+    campos_extras: list[str] | tuple[str, ...] | None = None,
+) -> list[str]:
+    """Formata rodapé informativo dinâmico + glossário de campos após uma tabela."""
+    linhas: list[str] = ["* **Notas informativas e dicionário de campos:**"]
+    if notas_dados:
+        for nota in notas_dados:
+            linhas.append(f"  * {nota}")
+    linhas.extend(_formatar_glossario_campos(df, campos_extras=campos_extras))
+    if len(linhas) == 1:
+        return []
+    return linhas
+
+
+def _gerar_nota_bases(
+    df_bases: pd.DataFrame, stats_bases: dict[str, float | int]
+) -> list[str]:
+    """Gera notas informativas a partir das métricas calculadas por base."""
+    if df_bases.empty:
+        return []
+    lider = df_bases.sort_values("registros_brutos", ascending=False).iloc[0]
+    total_bruto = int(df_bases["registros_brutos"].sum())
+    total_dup = int(df_bases["duplicatas_removidas"].sum())
+    return [
+        (
+            f"Base de maior volume bruto: **{lider['nome_base']}** "
+            f"({int(lider['registros_brutos'])}/{total_bruto} brutos; "
+            f"{lider['participacao_primaria_pct']}% de participação primária)."
+        ),
+        (
+            f"Total de duplicatas inferidas por diferença entre bases: {total_dup}; "
+            f"sobreposição inter-bases: {stats_bases.get('obras_multi_base', 0)} obra(s) "
+            f"({stats_bases.get('taxa_sobreposicao_pct', 0.0)}%)."
+        ),
+    ]
+
+
+def _gerar_nota_strings(
+    df_strings: pd.DataFrame, stats_strings: dict[str, float | int]
+) -> list[str]:
+    """Gera notas informativas a partir do rendimento por string de busca."""
+    if df_strings.empty:
+        return []
+    top_str = df_strings.sort_values(
+        "registros_unicos_primarios", ascending=False
+    ).iloc[0]
+    return [
+        (
+            f"String de maior rendimento primário: **{top_str['id_string']}** "
+            f"({int(top_str['registros_unicos_primarios'])} obras únicas; "
+            f"precisão primária de {top_str['precisao_primaria_pct']}%)."
+        ),
+        (
+            f"Sobreposição entre strings: {stats_strings.get('obras_multi_string', 0)} obra(s) "
+            f"({stats_strings.get('taxa_sobreposicao_pct', 0.0)}%)."
+        ),
+    ]
+
+
+def _gerar_nota_completude(df_completude: pd.DataFrame) -> list[str]:
+    """Gera notas informativas sobre ganhos e perdas pós-enriquecimento."""
+    if df_completude.empty:
+        return []
+    maior_ganho = df_completude.sort_values("ganho_pp", ascending=False).iloc[0]
+    perdas = df_completude[df_completude["ganho_pp"] < 0]
+    notas = [
+        (
+            f"Maior ganho de completude: **{maior_ganho['campo']}** "
+            f"({maior_ganho['ganho_pp']:+.2f} p.p., de {maior_ganho['completude_bruta_pct']}% "
+            f"para {maior_ganho['completude_completa_pct']}%)."
+        )
+    ]
+    if not perdas.empty:
+        desc_perdas = ", ".join(
+            f"`{r['campo']}` ({r['ganho_pp']:+.2f} p.p.)"
+            for _, r in perdas.iterrows()
+        )
+        notas.append(
+            f"Campos com redução percentual após deduplicação/consolidação: {desc_perdas}."
+        )
+    return notas
+
+
+def _gerar_nota_doi_grupo(df_doi: pd.DataFrame, rotulo_grupo: str) -> list[str]:
+    """Gera notas informativas para tabelas de cobertura DOI/URL."""
+    if df_doi.empty:
+        return []
+    media_doi = round(float(df_doi["cobertura_doi_pct"].mean()), 2)
+    media_url = round(float(df_doi["cobertura_url_pct"].mean()), 2)
+    sem_id = df_doi[df_doi["com_doi_ou_url"] == 0]
+    notas = [
+        (
+            f"Cobertura média por {rotulo_grupo}: DOI {media_doi}% e URL {media_url}% "
+            f"({len(df_doi)} grupo(s) avaliado(s))."
+        )
+    ]
+    if not sem_id.empty:
+        col_nome = "nome_base" if "nome_base" in df_doi.columns else "id_string"
+        lista_sem = ", ".join(str(v) for v in sem_id[col_nome].tolist())
+        notas.append(f"Grupos sem DOI nem URL registrados: {lista_sem}.")
+    return notas
+
+
+def _gerar_nota_diagnostico(
+    df_diag: pd.DataFrame, stats_diag: dict[str, float | int]
+) -> list[str]:
+    """Gera notas informativas para o diagnóstico de qualidade."""
+    if df_diag.empty:
+        return []
+    top_pend = df_diag.sort_values("registros_afetados", ascending=False).iloc[0]
+    return [
+        (
+            f"Pendência mais frequente: **{top_pend['indicador_qualidade']}** "
+            f"({int(top_pend['registros_afetados'])} registro(s), "
+            f"{top_pend['participacao_corpus_pct']}% do corpus; severidade {top_pend['severidade']})."
+        ),
+        (
+            f"Integridade plena: {stats_diag.get('obras_metadados_integros', 0)} obra(s) "
+            f"({stats_diag.get('taxa_integridade_plena_pct', 0.0)}%) sem pendências essenciais."
+        ),
+    ]
+
+
+def _gerar_nota_lexico(df_lex: pd.DataFrame, rotulo_alvo: str) -> list[str]:
+    """Gera notas informativas para tabelas de frequência lexical."""
+    if df_lex.empty:
+        return []
+    col_termo = df_lex.columns[0]
+    lider = df_lex.iloc[0]
+    return [
+        (
+            f"Termo líder em {rotulo_alvo}: **{lider[col_termo]}** "
+            f"({int(lider['ocorrencias_totais'])} ocorrência(s) totais; "
+            f"presente em {int(lider['obras_presentes'])} obra(s) / "
+            f"{lider['cobertura_corpus_pct']}% do corpus)."
+        )
+    ]
+
+
+def _adicionar_nota_rodape_figura(
+    fig: plt.Figure,
+    texto_nota: str,
+    y_pos: float = 0.012,
+    fontsize: float = 7.4,
+) -> None:
+    """Adiciona nota informativa discreta no rodapé de uma figura Matplotlib."""
+    fig.subplots_adjust(bottom=max(fig.subplotpars.bottom, 0.16))
+    fig.text(
+        0.01,
+        y_pos,
+        texto_nota,
+        ha="left",
+        va="bottom",
+        fontsize=fontsize,
+        color="#4A5568",
+        style="italic",
+        wrap=True,
+    )
+
+
 def _plotar_barra_horizontal(
     df: pd.DataFrame,
     col_y: str,
@@ -3381,6 +3631,8 @@ def _secao_tabela_opcional(
     df: pd.DataFrame,
     linhas_intro: list[str] | None = None,
     msg_vazio: str | None = None,
+    notas_rodape: list[str] | None = None,
+    campos_extras: list[str] | tuple[str, ...] | None = None,
 ) -> list[str]:
     """Monta seção Markdown para uma tabela opcional ou fallback vazio.
 
@@ -3389,6 +3641,8 @@ def _secao_tabela_opcional(
         df: ``DataFrame`` da seção.
         linhas_intro: Linhas introdutórias opcionais exibidas antes da tabela.
         msg_vazio: Mensagem exibida quando o ``DataFrame`` está vazio.
+        notas_rodape: Notas dinâmicas anexadas abaixo da tabela.
+        campos_extras: Campos adicionais para constar no glossário da tabela.
 
     Returns:
         Lista de linhas Markdown da seção.
@@ -3398,7 +3652,16 @@ def _secao_tabela_opcional(
     bloco = [f"### {titulo}"]
     if linhas_intro:
         bloco.extend(linhas_intro)
-    bloco.extend(["", df.to_markdown(index=False), ""])
+    bloco.extend(["", df.to_markdown(index=False)])
+    rodape = _montar_bloco_rodape_tabela(
+        df,
+        notas_dados=notas_rodape,
+        campos_extras=campos_extras,
+    )
+    if rodape:
+        bloco.append("")
+        bloco.extend(rodape)
+    bloco.append("")
     return bloco
 
 
@@ -3503,6 +3766,8 @@ def gerar_relatorio_markdown(
         f"- **Obras indexadas simultaneamente em múltiplas bases:** {stats_bases['obras_multi_base']} ({stats_bases['taxa_sobreposicao_pct']}% do corpus único)",
         "",
         df_bases.to_markdown(index=False),
+        "",
+        *_montar_bloco_rodape_tabela(df_bases, notas_dados=_gerar_nota_bases(df_bases, stats_bases)),
         "",
     ]
 

@@ -73,6 +73,7 @@ from base import (
     registrar_separador_etapa,
     resolver_recurso_datapackage,
     salvar_texto_atomico,
+    _salvar_versao_historico_relatorio,
 )
 
 RELATORIO_ORQUESTRADOR: Path = PASTA_LOGS / "relatorio_pipeline_01.md"
@@ -341,7 +342,13 @@ def gerar_relatorio_orquestracao(
         for alerta in detalhes_alertas:
             linhas.append(f"- {alerta}")
 
-    salvar_texto_atomico("\n".join(linhas) + "\n", caminho_relatorio)
+    conteudo = "\n".join(linhas) + "\n"
+    salvar_texto_atomico(conteudo, caminho_relatorio)
+    _salvar_versao_historico_relatorio(
+        conteudo=conteudo,
+        caminho_relatorio=caminho_relatorio,
+        execucao_id=execucao_id,
+    )
 
 
 def executar(

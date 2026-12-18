@@ -75,6 +75,7 @@ from .constantes import (
     STOPWORDS_TRILINGUES,
     STOPWORDS_EN,
     STOPWORDS_PT_ES,
+    BACKUP_PRE_ESCRITA_MAX_VERSOES,
 )
 from .io_datapackage import (
     obter_esquema_datapackage,
@@ -84,6 +85,7 @@ from .io_datapackage import (
     obter_restricoes_recurso,
     normalizar_valor_por_enum,
     carregar_datapackage,
+    _salvar_versao_historico_relatorio
 )
 from .matching_bibliografico import (
     calcular_similaridade_titulos,
@@ -162,6 +164,7 @@ __all__: list[str] = [
     "PASTA_PROTOCOLO",
     "PASTA_FIGURAS",
     "PASTA_REPORT",
+    "BACKUP_PRE_ESCRITA_MAX_VERSOES",
     "TIMEOUT_REQUISICAO_HTTP_SEGUNDOS",
     "calcular_similaridade_titulos",
     "extrair_doi_puro",
@@ -215,5 +218,4 @@ __all__: list[str] = [
     "STOPWORDS_EN",
     "STOPWORDS_PT_ES",
     "carregar_datapackage",
-    
 ]
