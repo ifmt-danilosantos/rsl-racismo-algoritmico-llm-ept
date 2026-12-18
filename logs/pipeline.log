@@ -1733,3 +1733,13 @@ RuntimeError: falha interna
 2026-12-18 15:37:19 UTC | WARNING  | rsl.01.analisar_identificacao      | MainThread | 144 registro(s) apresentam alguma pendência de metadados na auditoria de qualidade.
 2026-12-18 15:37:19 UTC | WARNING  | rsl.01.analisar_identificacao      | MainThread | 6 registro(s) estão sem ano válido no intervalo 2000–2026.
 2026-12-18 15:37:29 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise da Família 01 concluída (232 registros únicos, 20 tabelas CSV, 21 figuras): report/analise_familia_01.md
+2026-12-18 19:02:53 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 19:02:53 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise PRISMA e Perfil Bibliométrico — Família 01
+2026-12-18 19:02:53 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | ====================================================================
+2026-12-18 19:02:53 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bases' carregado de '/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/dados/00_base_busca.csv' (3 linha(s)).
+2026-12-18 19:02:53 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'strings' carregado de '/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/dados/00_string_busca.csv' (7 linha(s)).
+2026-12-18 19:02:53 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'bruta' carregado de '/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/dados/01_identificacao_bruta.csv' (234 linha(s)).
+2026-12-18 19:02:53 UTC | DEBUG    | rsl.01.analisar_identificacao      | MainThread | Artefato 'completa' carregado de '/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/dados/01_identificacao_completa.csv' (232 linha(s)).
+2026-12-18 19:02:53 UTC | WARNING  | rsl.01.analisar_identificacao      | MainThread | 144 registro(s) apresentam alguma pendência de metadados na auditoria de qualidade.
+2026-12-18 19:02:53 UTC | WARNING  | rsl.01.analisar_identificacao      | MainThread | 6 registro(s) estão sem ano válido no intervalo 2000–2026.
+2026-12-18 19:03:03 UTC | INFO     | rsl.01.analisar_identificacao      | MainThread | Análise da Família 01 concluída (232 registros únicos, 20 tabelas CSV, 21 figuras): report/analise_familia_01.md

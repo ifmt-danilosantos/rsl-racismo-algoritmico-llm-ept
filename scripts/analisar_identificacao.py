@@ -2654,20 +2654,28 @@ def _gerar_nota_diagnostico(
     ]
 
 
-def _gerar_nota_lexico(df_lex: pd.DataFrame, rotulo_alvo: str) -> list[str]:
-    """Gera notas informativas para tabelas de frequência lexical."""
+def _gerar_nota_kw(df_kw: pd.DataFrame) -> list[str]:
+    if df_kw.empty:
+        return []
+    topo = df_kw.iloc[0]
+    termo = topo.get("termo", "N/A")
+    freq = topo.get("frequencia", "N/A")
+    return [f"Termo líder: {termo} ({freq} ocorrências)."]
+
+
+def _gerar_nota_lexico(df_lex: pd.DataFrame, rotulo: str) -> list[str]:
     if df_lex.empty:
         return []
-    col_termo = df_lex.columns[0]
-    lider = df_lex.iloc[0]
-    return [
-        (
-            f"Termo líder em {rotulo_alvo}: **{lider[col_termo]}** "
-            f"({int(lider['ocorrencias_totais'])} ocorrência(s) totais; "
-            f"presente em {int(lider['obras_presentes'])} obra(s) / "
-            f"{lider['cobertura_corpus_pct']}% do corpus)."
-        )
-    ]
+    if {"ocorrencias_totais", "obras_presentes", "cobertura_corpus_pct"}.issubset(df_lex.columns):
+        topo = df_lex.iloc[0]
+        return [
+            (
+                f"Resumo de {rotulo}: {topo['ocorrencias_totais']} ocorrências totais, "
+                f"presentes em {topo['obras_presentes']} obras "
+                f"({topo['cobertura_corpus_pct']}% do corpus)."
+            )
+        ]
+    return _gerar_nota_kw(df_lex)
 
 
 def _adicionar_nota_rodape_figura(
@@ -3964,6 +3972,21 @@ def gerar_relatorio_markdown(
                 else "_Sem palavras-chave disponíveis._"
             ),
             "",
+        ]
+    )
+    if not df_kw.empty:
+        linhas.extend(
+            [
+                *_montar_bloco_rodape_tabela(
+                    df_kw,
+                    notas_dados=_gerar_nota_lexico(df_kw, "palavras-chave/descritores"),
+                ),
+                "",
+            ]
+        )
+
+    linhas.extend(
+        [
             "### 3.7 Frequência de Palavras nos Títulos (Base Completa)",
             (
                 df_titulos_kw.to_markdown(index=False)
@@ -3971,6 +3994,21 @@ def gerar_relatorio_markdown(
                 else "_Sem títulos disponíveis._"
             ),
             "",
+        ]
+    )
+    if not df_titulos_kw.empty:
+        linhas.extend(
+            [
+                *_montar_bloco_rodape_tabela(
+                    df_titulos_kw,
+                    notas_dados=_gerar_nota_lexico(df_titulos_kw, "títulos"),
+                ),
+                "",
+            ]
+        )
+
+    linhas.extend(
+        [
             "### 3.8 Frequência de Palavras nos Resumos (Base Completa)",
             (
                 df_resumos_kw.to_markdown(index=False)
@@ -3978,9 +4016,20 @@ def gerar_relatorio_markdown(
                 else "_Sem resumos disponíveis._"
             ),
             "",
-            "## 4. Artefatos Gerados",
         ]
     )
+    if not df_resumos_kw.empty:
+        linhas.extend(
+            [
+                *_montar_bloco_rodape_tabela(
+                    df_resumos_kw,
+                    notas_dados=_gerar_nota_lexico(df_resumos_kw, "resumos"),
+                ),
+                "",
+            ]
+        )
+
+    linhas.append("## 4. Artefatos Gerados")
     for caminho in artefatos_gerados:
         linhas.append(f"- `{_formatar_caminho_relativo(caminho)}`")
 

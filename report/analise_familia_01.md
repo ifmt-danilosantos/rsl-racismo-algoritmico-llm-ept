@@ -413,6 +413,10 @@
 | virtual learning environments        |            3 |
 | educational equity                   |            3 |
 
+* **Notas informativas e dicionário de campos:**
+  * Termo líder: teacher professional development (12 ocorrências).
+  * **Campos da tabela:** `termo`: Descritor ou palavra-chave normalizada extraída de `palavras_chave`.; `frequencia`: Número de ocorrências do descritor nos registros do corpus.
+
 ### 3.7 Frequência de Palavras nos Títulos (Base Completa)
 | palavra_titulo   |   ocorrencias_totais |   obras_presentes |   cobertura_obras_validas_pct |   cobertura_corpus_pct |
 |:-----------------|---------------------:|------------------:|------------------------------:|-----------------------:|
@@ -437,6 +441,10 @@
 | estudantes       |                    7 |                 7 |                          3.02 |                   3.02 |
 | racial           |                    7 |                 7 |                          3.02 |                   3.02 |
 
+* **Notas informativas e dicionário de campos:**
+  * Resumo de títulos: 62 ocorrências totais, presentes em 57 obras (24.57% do corpus).
+  * **Campos da tabela:** `palavra_titulo`: Token lexical relevante extraído do título após remoção de stopwords.; `ocorrencias_totais`: Total de vezes que o termo aparece somando todas as ocorrências no corpus.; `obras_presentes`: Quantidade de obras distintas que contêm o termo ao menos uma vez.; `cobertura_obras_validas_pct`: Percentual de `obras_presentes` sobre o total de obras com texto válido.
+
 ### 3.8 Frequência de Palavras nos Resumos (Base Completa)
 | palavra_resumo   |   ocorrencias_totais |   obras_presentes |   cobertura_obras_validas_pct |   cobertura_corpus_pct |
 |:-----------------|---------------------:|------------------:|------------------------------:|-----------------------:|
@@ -460,6 +468,10 @@
 | meio             |                   19 |                16 |                         16.49 |                   6.9  |
 | necessidade      |                   18 |                16 |                         16.49 |                   6.9  |
 | sociais          |                   18 |                15 |                         15.46 |                   6.47 |
+
+* **Notas informativas e dicionário de campos:**
+  * Resumo de resumos: 97 ocorrências totais, presentes em 39 obras (16.81% do corpus).
+  * **Campos da tabela:** `palavra_resumo`: Token lexical relevante extraído do resumo após remoção de stopwords.; `ocorrencias_totais`: Total de vezes que o termo aparece somando todas as ocorrências no corpus.; `obras_presentes`: Quantidade de obras distintas que contêm o termo ao menos uma vez.; `cobertura_obras_validas_pct`: Percentual de `obras_presentes` sobre o total de obras com texto válido.
 
 ## 4. Artefatos Gerados
 - `dados/resumo_01_prisma_bases.csv`
