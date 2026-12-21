@@ -1,0 +1,2 @@
+id_revisao,titulo_revisao,ano_inicio,ano_fim,idiomas_permitidos,permitir_auto_exclusao,status_protocolo,observacoes,data_criacao
+REV001,"Revisão Sistemática da Literatura (PRISMA): Racismo Algorítmico, LLMs e Educação Antirracista na EPT",2026,2026,pt|en|es,sim,ativo,Primeira versão da revisão,2026-12-04

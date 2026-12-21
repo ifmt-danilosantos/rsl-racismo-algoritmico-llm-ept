@@ -58,9 +58,11 @@ ANO_MAXIMO_PADRAO: int = 2026
 
 ARQUIVOS_CSV: tuple[str, ...] = (
     "00_config_global.csv",
+    "00_protocolo_revisao.csv",
     "00_criterios_inclusao_exclusao.csv",
     "00_base_busca.csv",
     "00_string_busca.csv",
+    "00_protocolo_strings.csv",
     "01_identificacao_bruta.csv",
     "01_identificacao_unica.csv",
     "01_identificacao_bruta_enriquecido.csv",
@@ -80,7 +82,6 @@ _MARCADORES_AUSENTES_RSL: frozenset[str] = frozenset(
     }
 )
 
-# Reaproveita SENTINELAS_NULAS da camada base e adiciona marcadores específicos da RSL.
 MARCADORES_AUSENTES: frozenset[str] = frozenset(
     item.strip().lower() for item in SENTINELAS_NULAS
 ) | _MARCADORES_AUSENTES_RSL
@@ -141,8 +142,16 @@ ALIASES_LEGADOS: dict[str, dict[str, str]] = {
         "aguardando": "Pendente",
         "em analise": "Pendente",
     },
+    "status_protocolo": {
+        "ativa": "ativo",
+        "ativo": "ativo",
+        "rascunho": "rascunho",
+        "encerrado": "encerrado",
+        "arquivado": "arquivado",
+    },
     "ativa": _ALIASES_BINARIOS,
     "acesso_restrito": _ALIASES_BINARIOS,
+    "permitir_auto_exclusao": _ALIASES_BINARIOS,
     "aprovado_interseccional": _ALIASES_BINARIOS,
     "aprovado_resolutividade": _ALIASES_BINARIOS,
 }
@@ -155,14 +164,7 @@ _ANOS_SEM_DATA: frozenset[str] = frozenset(
 def carregar_schemas_datapackage(
     arquivos: tuple[str, ...] = ARQUIVOS_CSV,
 ) -> dict[str, list[str]]:
-    """Obtém a ordem esperada das colunas para cada CSV via ``datapackage.json``.
-
-    Args:
-        arquivos: Tupla com nomes de arquivos CSV a consultar.
-
-    Returns:
-        Mapeamento de nome de arquivo para lista ordenada de colunas.
-    """
+    """Obtém a ordem esperada das colunas para cada CSV via ``datapackage.json``."""
     schemas: dict[str, list[str]] = {}
     for nome_arq in arquivos:
         nome_recurso = Path(nome_arq).stem
@@ -177,16 +179,7 @@ def aplicar_regras_schema_df(
     nome_recurso: str,
     logger: logging.Logger,
 ) -> pd.DataFrame:
-    """Normaliza colunas automaticamente conforme ``constraints.enum`` e ``pattern``.
-
-    Args:
-        df: DataFrame com dados higienizados.
-        nome_recurso: Nome lógico do recurso no ``datapackage.json``.
-        logger: Instância de logger para registro de ajustes.
-
-    Returns:
-        DataFrame com valores ajustados às restrições declaradas.
-    """
+    """Normaliza colunas automaticamente conforme ``constraints.enum`` e ``pattern``."""
     restricoes = obter_restricoes_recurso(nome_recurso)
     if not restricoes:
         return df
@@ -227,14 +220,7 @@ def aplicar_regras_schema_df(
 
 
 def normalizar_ausente(valor: object) -> str:
-    """Converte marcadores textuais de ausência em string vazia (``""``).
-
-    Args:
-        valor: Valor bruto lido da célula.
-
-    Returns:
-        String vazia se for marcador sentinela ou texto aparado caso contrário.
-    """
+    """Converte marcadores textuais de ausência em string vazia (``""``)."""
     if _e_nulo(valor):
         return ""
     texto = str(valor).strip()
@@ -244,19 +230,7 @@ def normalizar_ausente(valor: object) -> str:
 
 
 def ler_csv_robusto(caminho: Path) -> tuple[pd.DataFrame, str]:
-    """Lê arquivo CSV testando múltiplas codificações e detectando separador.
-
-    Args:
-        caminho: Caminho do arquivo CSV de entrada.
-
-    Returns:
-        Tupla ``(dataframe, encoding_utilizado)``.
-
-    Raises:
-        ValueError: Se nenhuma codificação suportada conseguir decodificar ou
-            interpretar o arquivo como CSV válido.
-        OSError: Se houver falha de acesso ao sistema de arquivos.
-    """
+    """Lê arquivo CSV testando múltiplas codificações e detectando separador."""
     encodings = ("utf-8", "utf-8-sig", "latin-1", "cp1252")
     for enc in encodings:
         try:
@@ -280,14 +254,7 @@ def ler_csv_robusto(caminho: Path) -> tuple[pd.DataFrame, str]:
 
 
 def padronizar_id_ref(id_val: str) -> str:
-    """Padroniza identificadores de referência para o formato ``REFXXX``.
-
-    Args:
-        id_val: Identificador bruto de referência.
-
-    Returns:
-        Identificador padronizado ou string vazia se ausente.
-    """
+    """Padroniza identificadores de referência para o formato ``REFXXX``."""
     if not id_val:
         return ""
     numeros = re.findall(r"\d+", id_val)
@@ -297,14 +264,7 @@ def padronizar_id_ref(id_val: str) -> str:
 
 
 def padronizar_id_cfg(id_val: str) -> str:
-    """Padroniza identificadores de configuração para o formato ``CFGXXX``.
-
-    Args:
-        id_val: Identificador bruto de configuração.
-
-    Returns:
-        Identificador padronizado ou string vazia se ausente.
-    """
+    """Padroniza identificadores de configuração para o formato ``CFGXXX``."""
     if not id_val:
         return ""
     numeros = re.findall(r"\d+", id_val)
@@ -314,14 +274,7 @@ def padronizar_id_cfg(id_val: str) -> str:
 
 
 def padronizar_codigo_criterio(cod: str) -> str:
-    """Padroniza códigos de critério para ``CIXX``, ``CEXX`` ou ``N/A``.
-
-    Args:
-        cod: Código bruto do critério de inclusão/exclusão.
-
-    Returns:
-        Código padronizado.
-    """
+    """Padroniza códigos de critério para ``CIXX``, ``CEXX`` ou ``N/A``."""
     if not cod or cod.upper() == "N/A":
         return "N/A" if cod and cod.upper() == "N/A" else ""
     match = re.match(
@@ -333,14 +286,7 @@ def padronizar_codigo_criterio(cod: str) -> str:
 
 
 def padronizar_ano_coluna(valor: str) -> str:
-    """Garante conformidade estrita do campo ``ano`` com ``^([0-9]{4}|XXXX)$``.
-
-    Args:
-        valor: Valor bruto do campo ``ano``.
-
-    Returns:
-        Ano em 4 dígitos, ``XXXX`` ou string vazia.
-    """
+    """Garante conformidade estrita do campo ``ano`` com ``^([0-9]{4}|XXXX)$``."""
     if not valor:
         return ""
     v = valor.strip().upper()
@@ -350,33 +296,55 @@ def padronizar_ano_coluna(valor: str) -> str:
     return normalizar_ano(v_sem_float)
 
 
-def _ordenar_estavel(df: pd.DataFrame, coluna: str) -> pd.DataFrame:
-    """Ordena o DataFrame de forma estável pela coluna informada, se existir.
-
-    Args:
-        df: ``DataFrame`` a ser ordenado.
-        coluna: Nome da coluna de ordenação.
-
-    Returns:
-        ``DataFrame`` ordenado estavelmente ou inalterado caso a coluna não exista.
-    """
-    if coluna not in df.columns:
+def _ordenar_estavel(
+    df: pd.DataFrame, colunas: str | list[str]
+) -> pd.DataFrame:
+    """Ordena o DataFrame de forma estável pelas colunas existentes."""
+    lista_cols = [colunas] if isinstance(colunas, str) else colunas
+    cols_presentes = [c for c in lista_cols if c in df.columns]
+    if not cols_presentes:
         return df
-    return df.sort_values(by=coluna, kind="mergesort").reset_index(drop=True)
+    return df.sort_values(by=cols_presentes, kind="mergesort").reset_index(
+        drop=True
+    )
 
 
 def _aplicar_regras_familia_00(
     nome_arquivo: str, df: pd.DataFrame
 ) -> pd.DataFrame:
-    """Aplica padronizações específicas aos arquivos da Família 00.
-
-    Args:
-        nome_arquivo: Nome do arquivo CSV pertencente à Família 00.
-        df: ``DataFrame`` higienizado do arquivo.
-
-    Returns:
-        ``DataFrame`` após padronização e ordenação específicas da Família 00.
-    """
+    """Aplica padronizações específicas aos arquivos da Família 00."""
+    if nome_arquivo == "00_base_busca.csv":
+        if "id_base" in df.columns:
+            df["id_base"] = df["id_base"].str.strip().str.upper()
+        chave = "id_base" if "id_base" in df.columns else "base_busca"
+        return _ordenar_estavel(df, chave)
+    if nome_arquivo == "00_string_busca.csv":
+        if "id_string" in df.columns:
+            df["id_string"] = df["id_string"].str.strip().str.upper()
+        if "id_base" in df.columns:
+            df["id_base"] = df["id_base"].str.strip().str.upper()
+        chave = "id_string" if "id_string" in df.columns else "string_busca"
+        return _ordenar_estavel(df, chave)
+    if nome_arquivo == "00_protocolo_revisao.csv":
+        if "id_revisao" in df.columns:
+            df["id_revisao"] = df["id_revisao"].str.strip().str.upper()
+        return _ordenar_estavel(df, "id_revisao")
+    if nome_arquivo == "00_protocolo_strings.csv":
+        if "id_revisao" in df.columns:
+            df["id_revisao"] = df["id_revisao"].str.strip().str.upper()
+        if "id_string" in df.columns:
+            df["id_string"] = df["id_string"].str.strip().str.upper()
+        # Preserva ordem de execução numérica quando disponível.
+        if "ordem_execucao" in df.columns:
+            df["_ordem_num"] = pd.to_numeric(
+                df["ordem_execucao"], errors="coerce"
+            )
+            ordenado = df.sort_values(
+                by=[c for c in ("id_revisao", "_ordem_num", "id_string") if c in df.columns],
+                kind="mergesort",
+            ).drop(columns=["_ordem_num"])
+            return ordenado.reset_index(drop=True)
+        return _ordenar_estavel(df, ["id_revisao", "id_string"])
     if nome_arquivo == "00_criterios_inclusao_exclusao.csv":
         return _ordenar_estavel(df, "codigo_criterio")
     if nome_arquivo == "00_config_global.csv":
@@ -385,25 +353,13 @@ def _aplicar_regras_familia_00(
         if "cfg_key" in df.columns:
             df["cfg_key"] = df["cfg_key"].str.strip().str.upper()
         return _ordenar_estavel(df, "id_cfg")
-    if nome_arquivo == "00_base_busca.csv":
-        return _ordenar_estavel(df, "base_busca")
-    if nome_arquivo == "00_string_busca.csv":
-        return _ordenar_estavel(df, "string_busca")
     return df
 
 
 def _aplicar_regras_familia(
     nome_arquivo: str, df: pd.DataFrame
 ) -> tuple[pd.DataFrame, int]:
-    """Aplica transformações estruturais e ordenação específicas de cada família.
-
-    Args:
-        nome_arquivo: Nome do arquivo CSV processado.
-        df: ``DataFrame`` já alinhado ao esquema.
-
-    Returns:
-        Tupla ``(dataframe_atualizado, quantidade_dois_padronizados)``.
-    """
+    """Aplica transformações estruturais e ordenação específicas de cada família."""
     dois_corrigidos = 0
     df = _aplicar_regras_familia_00(nome_arquivo, df)
 
@@ -433,16 +389,7 @@ def _aplicar_regras_familia(
 def _detectar_anos_fora_janela(
     df: pd.DataFrame, ano_minimo: int, ano_maximo: int
 ) -> list[str]:
-    """Identifica registros cujo ``ano`` está fora do intervalo permitido.
-
-    Args:
-        df: ``DataFrame`` contendo a coluna ``ano`` a ser inspecionada.
-        ano_minimo: Limite inferior inclusivo da janela temporal.
-        ano_maximo: Limite superior inclusivo da janela temporal.
-
-    Returns:
-        Lista de rótulos ``id_ref(ano)`` fora do intervalo configurado.
-    """
+    """Identifica registros cujo ``ano`` está fora do intervalo permitido."""
     if "ano" not in df.columns:
         return []
     fora: list[str] = []
@@ -458,18 +405,9 @@ def _detectar_anos_fora_janela(
 
 
 def _resolver_caminho_arquivo(nome_arquivo: str, pasta_dados: Path) -> Path:
-    """Resolve o caminho do CSV respeitando ``datapackage.json`` na pasta padrão.
-
-    Args:
-        nome_arquivo: Nome do arquivo CSV alvo.
-        pasta_dados: Diretório base onde o arquivo é procurado.
-
-    Returns:
-        Objeto ``Path`` resolvido para o arquivo CSV.
-    """
+    """Resolve o caminho do CSV respeitando ``datapackage.json`` na pasta padrão."""
     nome_recurso = Path(nome_arquivo).stem
     fallback = pasta_dados / nome_arquivo
-    # Resolve em tempo de execução para respeitar monkeypatches de PASTA_DADOS.
     if pasta_dados.resolve() == PASTA_DADOS.resolve():
         return resolver_recurso_datapackage(nome_recurso, fallback)
     return fallback
@@ -480,16 +418,7 @@ def _higienizar_e_alinhar_df(
     nome_arquivo: str,
     schemas_dp: dict[str, list[str]],
 ) -> tuple[pd.DataFrame, int, list[str]]:
-    """Limpa células, remove linhas vazias, alinha colunas e padroniza chaves/ano.
-
-    Args:
-        df: ``DataFrame`` bruto recém-lido do CSV.
-        nome_arquivo: Nome do arquivo CSV correspondente.
-        schemas_dp: Esquemas de colunas esperados por arquivo.
-
-    Returns:
-        Tupla ``(df_higienizado, linhas_vazias_removidas, colunas_adicionadas)``.
-    """
+    """Limpa células, remove linhas vazias, alinha colunas e padroniza chaves/ano."""
     df.columns = [limpar_texto_bibliografico(col) for col in df.columns]
     for col in df.columns:
         df[col] = df[col].fillna("").apply(limpar_texto_bibliografico)
@@ -527,16 +456,7 @@ def _higienizar_e_alinhar_df(
 def _resultado_ausente(
     nome_arquivo: str, pasta_dados: Path, caminho: Path
 ) -> dict[str, Any]:
-    """Monta o dicionário de retorno padrão para arquivos ausentes.
-
-    Args:
-        nome_arquivo: Nome do arquivo CSV ausente.
-        pasta_dados: Diretório base do arquivo.
-        caminho: Caminho completo esperado do arquivo.
-
-    Returns:
-        Dicionário estruturado indicando ausência do arquivo.
-    """
+    """Monta o dicionário de retorno padrão para arquivos ausentes."""
     return {
         "arquivo": f"{pasta_dados.name}/{nome_arquivo}",
         "caminho": caminho,
@@ -562,21 +482,7 @@ def normalizar_arquivo(
     criar_backup: bool = True,
     logger: logging.Logger | None = None,
 ) -> dict[str, Any]:
-    """Executa o pipeline completo de normalização sobre um arquivo CSV.
-
-    Args:
-        nome_arquivo: Nome do arquivo CSV alvo.
-        schemas_dp: Esquemas de colunas carregados do ``datapackage.json``.
-        pasta_dados: Diretório base dos CSVs (padrão: ``PASTA_DADOS``).
-        ano_minimo: Limite inferior da janela temporal válida.
-        ano_maximo: Limite superior da janela temporal válida.
-        dry_run: Se ``True``, não grava alterações em disco.
-        criar_backup: Se ``True``, cria snapshot pré-escrita ao salvar CSV.
-        logger: Logger opcional da etapa.
-
-    Returns:
-        Dicionário com métricas e status de processamento do arquivo.
-    """
+    """Executa o pipeline completo de normalização sobre um arquivo CSV."""
     log = logger or obter_logger("normalizar_csv")
     base_dados = pasta_dados if pasta_dados is not None else PASTA_DADOS
     caminho = _resolver_caminho_arquivo(nome_arquivo, base_dados)
@@ -604,22 +510,18 @@ def normalizar_arquivo(
     df, linhas_vazias_removidas, colunas_adicionadas = _higienizar_e_alinhar_df(
         df, nome_arquivo, schemas_dp
     )
+    if colunas_adicionadas:
+        log.debug(
+            "[%s] Colunas ausentes adicionadas com vazio: %s",
+            nome_arquivo,
+            colunas_adicionadas,
+        )
     df = aplicar_regras_schema_df(df, Path(nome_arquivo).stem, log)
     df, dois_corrigidos = _aplicar_regras_familia(nome_arquivo, df)
-    df = _ordenar_estavel(df, "id_ref")
+    if not nome_arquivo.startswith("00_"):
+        df = _ordenar_estavel(df, "id_ref")
 
     anos_fora = _detectar_anos_fora_janela(df, ano_minimo, ano_maximo)
-    log.debug(
-        "Processado '%s': encoding=%s, registros=%d, vazias_removidas=%d, "
-        "dois_corrigidos=%d, colunas_adicionadas=%s",
-        nome_arquivo,
-        enc_origem,
-        len(df),
-        linhas_vazias_removidas,
-        dois_corrigidos,
-        colunas_adicionadas or "nenhuma",
-    )
-
     if not dry_run:
         salvar_csv_atomico(df, caminho, criar_backup=criar_backup)
 
@@ -641,12 +543,7 @@ def gerar_log_normalizacao(
     resultados: list[dict[str, Any]],
     caminho_log: Path | None = None,
 ) -> None:
-    """Gera o relatório técnico de normalização em Markdown.
-
-    Args:
-        resultados: Lista de dicionários gerados por ``normalizar_arquivo``.
-        caminho_log: Caminho do relatório de saída (padrão: ``ARQUIVO_LOG``).
-    """
+    """Gera o relatório técnico de normalização em Markdown."""
     destino = caminho_log if caminho_log is not None else ARQUIVO_LOG
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
@@ -671,14 +568,7 @@ def gerar_log_normalizacao(
 
 
 def _selecionar_arquivos_por_familia(familia: str) -> tuple[str, ...]:
-    """Filtra o catálogo de CSVs pelo prefixo numérico da família (ou ``all``).
-
-    Args:
-        familia: Identificador de família (``"00"``..``"04"``) ou ``"all"``.
-
-    Returns:
-        Tupla com os nomes de arquivos CSV selecionados.
-    """
+    """Filtra o catálogo de CSVs pelo prefixo numérico da família (ou ``all``)."""
     if familia == "all":
         return ARQUIVOS_CSV
     return tuple(arq for arq in ARQUIVOS_CSV if arq.startswith(f"{familia}_"))
@@ -691,18 +581,7 @@ def _registrar_alertas_arquivo(
     resultado: ResultadoEtapa,
     logger: logging.Logger,
 ) -> bool:
-    """Registra alertas de encoding ou janela temporal e retorna se houve encoding legado.
-
-    Args:
-        res_arq: Resultado de normalização retornado para o arquivo.
-        ano_minimo: Limite inferior da janela temporal válida.
-        ano_maximo: Limite superior da janela temporal válida.
-        resultado: Objeto ``ResultadoEtapa`` onde os alertas são registrados.
-        logger: Logger da etapa para emissão de avisos.
-
-    Returns:
-        ``True`` se o arquivo de origem usava codificação legada; caso contrário, ``False``.
-    """
+    """Registra alertas de encoding ou janela temporal e retorna se houve encoding legado."""
     enc_origem = str(res_arq["encoding_origem"])
     encoding_legado = False
     if enc_origem.lower() not in {"utf-8", "—"}:
@@ -735,19 +614,7 @@ def executar(
     pasta_dados: Path | None = None,
     caminho_log: Path | None = None,
 ) -> ResultadoEtapa:
-    """Executa a normalização estrutural dos CSVs seguindo ``EtapaPipeline``.
-
-    Args:
-        config: Instância de ``ConfigGlobal`` (padrão: ``CONFIG``).
-        dry_run: Se ``True``, simula a execução sem gravar arquivos.
-        familia: Escopo de família (``"00"``..``"04"`` ou ``"all"``).
-        criar_backup: Se ``True``, cria snapshot pré-escrita nos CSVs.
-        pasta_dados: Diretório base dos CSVs (padrão: ``PASTA_DADOS``).
-        caminho_log: Caminho do relatório Markdown (padrão: ``ARQUIVO_LOG``).
-
-    Returns:
-        Instância de ``ResultadoEtapa`` com métricas, alertas, erros e artefatos.
-    """
+    """Executa a normalização estrutural dos CSVs seguindo ``EtapaPipeline``."""
     cfg = config if config is not None else CONFIG
     base_dados = pasta_dados if pasta_dados is not None else PASTA_DADOS
     log_path = caminho_log if caminho_log is not None else ARQUIVO_LOG
@@ -834,6 +701,7 @@ def executar(
 
     modo = "Simulação (dry-run)" if dry_run else "Normalização"
     if resultado.erros:
+        resultado.codigo_retorno = CodigoRetorno.ERRO_BLOQUEANTE
         resultado.mensagem = (
             f"Normalização concluída com {len(resultado.erros)} erro(s) de leitura "
             f"({arquivos_processados}/{len(arquivos_alvo)} arquivos processados)."

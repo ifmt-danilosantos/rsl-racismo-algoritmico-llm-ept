@@ -159,7 +159,7 @@ def test_testar_url_redirecionamento_home_ojs_retorna_alerta_soft_404(
 def test_testar_url_fallback_get_fecha_resposta_fake_sem_erro(
     registro_base: dict[str, Any],
 ) -> None:
-    """Garante fallback GET com stream e fechamento seguro de mock sem raw."""
+    """Garante fallback GET e fechamento seguro de mock sem raw."""
     url = "https://editora.exemplo.org/10.1000/xyz"
     registro = {**registro_base, "doi_ou_url": url}
     resp_get = _RespostaFake(status_code=200, url=url)
@@ -173,7 +173,8 @@ def test_testar_url_fallback_get_fecha_resposta_fake_sem_erro(
     assert resultado["situacao"] == "OK"
     assert resultado["codigo_http"] == "200"
     assert len(cliente.chamadas_get) == 1
-    assert cliente.chamadas_get[0][1].get("stream") is True
+    assert cliente.chamadas_get[0][0] == url
+    assert cliente.chamadas_get[0][1]["allow_redirects"] is True
     assert resp_get.closed is True
 
 

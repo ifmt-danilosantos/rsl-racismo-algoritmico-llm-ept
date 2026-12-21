@@ -73,6 +73,18 @@ def _instalar_stub_base(tmp_path: Path) -> types.ModuleType:
         r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)?(10\.\d{4,9}/\S+)$",
         re.IGNORECASE,
     )
+    stub.PASTA_DADOS = tmp_path / "dados"
+    stub.PASTA_DADOS.mkdir(parents=True, exist_ok=True)
+
+    class _ProtocoloError(ValueError):
+        """Erro de governança de protocolo no stub."""
+
+        def __init__(self, message: str, *, codigo: str = "PROTOCOLO_INVALIDO") -> None:
+            super().__init__(message)
+            self.codigo = codigo
+
+    stub.ProtocoloError = _ProtocoloError
+    stub.resolver_protocolo_ativo = lambda *_args, **_kwargs: None
 
     class _CodigoRetorno:
         """Códigos de retorno padrão das etapas do pipeline."""
@@ -232,6 +244,11 @@ def _popular_familia_00(pasta_dados: Path) -> None:
         "id_cfg,cfg_key,cfg_value\nCFG001,ANO_MINIMO_VALIDO,2015\n",
         encoding="utf-8",
     )
+    (pasta_dados / "00_protocolo_revisao.csv").write_text(
+        "id_revisao,titulo_revisao,ano_inicio,ano_fim,idiomas_permitidos,permitir_auto_exclusao,status_protocolo\n"
+        "REV001,Revisao teste,2015,2026,pt|en|es,false,ativo\n",
+        encoding="utf-8",
+    )
     (pasta_dados / "00_criterios_inclusao_exclusao.csv").write_text(
         "codigo_criterio,tipo,descricao\nINC01,Inclusao,Estudo empirico\n",
         encoding="utf-8",
@@ -242,6 +259,11 @@ def _popular_familia_00(pasta_dados: Path) -> None:
     )
     (pasta_dados / "00_string_busca.csv").write_text(
         "string_busca,expressao_booleana\nSTR01,(LLM OR agent)\n",
+        encoding="utf-8",
+    )
+    (pasta_dados / "00_protocolo_strings.csv").write_text(
+        "id_revisao,id_string,status_uso\n"
+        "REV001,STR01,ativa\n",
         encoding="utf-8",
     )
 
@@ -368,6 +390,7 @@ def test_validar_regras_identificacao_bruta_base_orfa_e_mojibake_classifica_corr
         [
             {
                 "id_ref": "REF001",
+                "id_base": "BASE_INEXISTENTE",
                 "base_busca": "BASE_INEXISTENTE",
                 "string_busca": "STR01",
                 "titulo": "AÃ§Ã£o em saÃºde",

@@ -1,0 +1,8 @@
+id_revisao,id_string,status_uso,papel_busca,ordem_execucao,data_vinculo,justificativa
+REV001,STR001,ativa,principal,1,2026-12-04,Expressão nuclear em português
+REV001,STR002,ativa,complementar,2,2026-12-04,Expressão nuclear em português
+REV001,STR003,ativa,complementar,3,2026-12-04,Busca por obras internacionais
+REV001,STR004,ativa,complementar,4,2026-12-04,Refinada geral — substituída pelo desmembramento 4a/4b/4c
+REV001,STR005,ativa,complementar,5,2026-12-04,Refinada a partir da String 4
+REV001,STR006,ativa,complementar,6,2026-12-04,Refinada a partir da String 4
+REV001,STR007,ativa,complementar,7,2026-12-04,Refinada a partir da String 4
