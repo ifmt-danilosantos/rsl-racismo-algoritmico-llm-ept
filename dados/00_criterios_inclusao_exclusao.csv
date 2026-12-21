@@ -364,3 +364,16 @@ CE217,Exclusão,"Sem gap, histerese, Mössbauer ou permissividade","Não aborda 
 CI144,Inclusão,"Supercondutividade, magnetismo e espectroscopia local","Integra medidas de coerência, ordenamento magnético, PAC/Mössbauer e resposta dielétrica.",Elegibilidade
 CE218,Exclusão,"Sem absorção ótica, emissão secundária ou sputtering","Não contempla propriedades óticas de sólidos, interação com partículas ou emissão eletrônica/iônica.",Elegibilidade
 CI145,Inclusão,Ótica de matéria condensada e fenômenos de impacto,"Reporta funções dielétricas, emissão por impacto e danos/modificações induzidas por radiação.",Elegibilidade
+CE244,Exclusão,"Sem identificação causal, série temporal ou hipótese econômica","Estudo econômico ou financeiro sem estratégia de identificação, tratamento de endogeneidade, série/amostra delimitada ou hipótese testável.",Elegibilidade
+CI146,Inclusão,"Modelagem macro/microeconômica, econometria ou risco validado","Apresenta especificação formal, testes de robustez, análise de sensibilidade ou avaliação de risco verificável.",Elegibilidade
+CE245,Exclusão,"Sem esforço amostral, taxonomia, réplica ou controle","Pesquisa biológica ou ecológica sem amostragem definida, identificação taxonômica, réplicas ou controle experimental.",Elegibilidade
+CI147,Inclusão,"Levantamento taxonômico, ecológico ou evolutivo auditável","Documenta protocolos de campo, vouchers/curadoria, métricas de biodiversidade ou filogenia reprodutível.",Elegibilidade
+CE246,Exclusão,"Sem delineamento experimental, solo, clima ou bem-estar","Ensaio agronômico, florestal ou veterinário sem delineamento estatístico, condições edafoclimáticas ou critérios de bem-estar.",Elegibilidade
+CI148,Inclusão,"Ensaio agronômico, florestal ou clínico-veterinário","Reporta tratamentos, produtividade, manejo sustentável ou desfechos clínicos com validação estatística.",Elegibilidade
+CE247,Exclusão,"Sem escala territorial, norma, desempenho ou impacto","Estudo urbano ou arquitetônico sem recorte espacial, legislação aplicável, métricas de conforto/desempenho ou avaliação de impacto.",Elegibilidade
+CI149,Inclusão,"Projeto urbano, conforto ambiental ou patrimônio documentado","Integra análise morfológica, simulação ambiental, acessibilidade ou preservação patrimonial verificável.",Elegibilidade
+CE248,Exclusão,"Sem corpus, critério de curadoria, viés ou reprodutibilidade","Análise de comunicação ou ciência da informação sem delimitação de fontes, protocolo de coleta, auditoria de vieses ou reprodutibilidade.",Elegibilidade
+CI150,Inclusão,"Análise midiática, bibliométrica ou de recuperação informacional","Documenta métricas de indexação, redes, enquadramento ou avaliação de relevância com rastreabilidade.",Elegibilidade
+CE249,Exclusão,"Sem recorte histórico/normativo, instrumento ou ética","Pesquisa em políticas públicas, educação ou ciências sociais sem delimitação contextual, instrumento validado ou conformidade ética.",Elegibilidade
+CI151,Inclusão,"Avaliação de política, prática pedagógica ou análise social","Apresenta evidência empírica ou documental, critérios de equidade/efetividade e transparência metodológica.",Elegibilidade
+CE250,Em análise,Aguardando confirmação de tabela de áreas ou recorte temático,"Triagem suspensa para conferência de enquadramento interdisciplinar, tabela oficial de áreas ou anexos complementares.",Triagem
