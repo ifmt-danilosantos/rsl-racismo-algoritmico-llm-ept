@@ -3,7 +3,7 @@
   "name": "rsl-prisma-racismo-algoritmico-ia-ept",
   "title": "Revisão Sistemática da Literatura (PRISMA 2020): Racismo Algorítmico, Inteligência Artificial e Educação Profissional e Tecnológica",
   "description": "Conjunto de dados estruturado segundo os princípios FAIR e o protocolo PRISMA 2020, organizado no ciclo de vida 00–04 (Protocolo, Critérios, Bases, Strings, Ponte Protocolo-Strings, Identificação Bruta/Única/Enriquecida/Completa, Log de Deduplicação, Decisões de Triagem, Elegibilidade Temática e Extração do Corpus Final).",
-  "version": "2.1.1",
+  "version": "2.1.3",
   "profile": "tabular-data-package",
   "homepage": "https://github.com/ifmt-danilosantos/rsl-racismo-algoritmico-llm-ept",
   "licenses": [
@@ -230,6 +230,24 @@
                 "Elegibilidade"
               ]
             }
+          },
+          {
+            "name": "presets",
+            "type": "string",
+            "title": "Código de Preset",
+            "description": "Código interno para uso nos scripts e agrupamento de critérios (ex.: CORE_PRISMA, CAPES_MAT, REV001)."
+          },
+          {
+            "name": "area_capes",
+            "type": "string",
+            "title": "Área (CAPES)",
+            "description": "Grande área ou área do conhecimento conforme a Tabela de Áreas do Conhecimento da CAPES."
+          },
+          {
+            "name": "subarea_capes",
+            "type": "string",
+            "title": "Subárea (CAPES)",
+            "description": "Subárea ou especialidade correspondente na Tabela de Áreas do Conhecimento da CAPES."
           }
         ],
         "primaryKey": "codigo_criterio"
