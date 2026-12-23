@@ -2141,3 +2141,229 @@ Traceback (most recent call last):
   File "/home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/scripts/base/etapa_protocolo.py", line 287, in invocar_etapa_segura
     resultado = fn_executar(cfg, dry_run=dry_run)
 TypeError: main.<locals>.<lambda>() got an unexpected keyword argument 'dry_run'
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (pre-triagem)
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | [DRY-RUN] Pipeline Família 02 (pre-triagem)
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (pre-triagem)
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (exportar-fila)
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (consolidar)
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 ()
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (desconhecido)
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (PRE-TRIAGEM)
+2026-12-22 22:54:55 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (pre-triagem)
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | [DRY-RUN] Pipeline Família 02 (pre-triagem)
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (pre-triagem)
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (exportar-fila)
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (consolidar)
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 ()
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (desconhecido)
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (PRE-TRIAGEM)
+2026-12-23 00:46:10 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (pre-triagem)
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | [DRY-RUN] Pipeline Família 02 (pre-triagem)
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (pre-triagem)
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (exportar-fila)
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (consolidar)
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 ()
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (desconhecido)
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (PRE-TRIAGEM)
+2026-12-23 00:47:23 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (pre-triagem)
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | [DRY-RUN] Pipeline Família 02 (pre-triagem)
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (pre-triagem)
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (exportar-fila)
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (consolidar)
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 ()
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (desconhecido)
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (PRE-TRIAGEM)
+2026-12-23 00:48:24 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (pre-triagem)
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | [DRY-RUN] Pipeline Família 02 (pre-triagem)
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (pre-triagem)
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (exportar-fila)
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (consolidar)
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 ()
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (desconhecido)
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (PRE-TRIAGEM)
+2026-12-23 00:49:05 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (pre-triagem)
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | [DRY-RUN] Pipeline Família 02 (pre-triagem)
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (pre-triagem)
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (exportar-fila)
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (consolidar)
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 ()
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (desconhecido)
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (PRE-TRIAGEM)
+2026-12-23 00:49:22 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (pre-triagem)
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | [DRY-RUN] Pipeline Família 02 (pre-triagem)
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (pre-triagem)
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (exportar-fila)
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (consolidar)
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 ()
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (desconhecido)
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | Pipeline Família 02 (PRE-TRIAGEM)
+2026-12-23 00:50:46 UTC | INFO     | rsl.02.executar_pipeline_02        | MainThread | ====================================================================
+2026-12-23 00:56:52 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 00:56:52 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | [DRY-RUN] Família 02 — Triagem por Critérios
+2026-12-23 00:56:52 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 00:56:52 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 00:56:52 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | Família 02 — Triagem por Critérios
+2026-12-23 00:56:52 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 00:56:52 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | Triagem concluída: total=1 auto_excluidos=0 auto_aprovados=1 fila=0
+2026-12-23 00:56:52 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 00:56:52 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | Família 02 — Triagem por Critérios
+2026-12-23 00:56:52 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 00:59:10 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 00:59:10 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | [DRY-RUN] Família 02 — Triagem por Critérios
+2026-12-23 00:59:10 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 00:59:10 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 00:59:10 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | Família 02 — Triagem por Critérios
+2026-12-23 00:59:10 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 00:59:10 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | Triagem concluída: total=1 auto_excluidos=0 auto_aprovados=1 fila=0
+2026-12-23 00:59:10 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 00:59:10 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | Família 02 — Triagem por Critérios
+2026-12-23 00:59:10 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 01:00:25 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 01:00:25 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | [DRY-RUN] Família 02 — Triagem por Critérios
+2026-12-23 01:00:25 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 01:00:25 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 01:00:25 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | Família 02 — Triagem por Critérios
+2026-12-23 01:00:25 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 01:00:25 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | Triagem concluída: total=1 auto_excluidos=0 auto_aprovados=1 fila=0
+2026-12-23 01:00:25 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 01:00:25 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | Família 02 — Triagem por Critérios
+2026-12-23 01:00:25 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 01:03:37 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | ====================================================================
+2026-12-23 01:03:37 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | [DRY-RUN] Família 02 — Fila e Consolidação
+2026-12-23 01:03:37 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | ====================================================================
+2026-12-23 01:03:37 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | ====================================================================
+2026-12-23 01:03:37 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | Família 02 — Fila e Consolidação
+2026-12-23 01:03:37 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | ====================================================================
+2026-12-23 01:05:41 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | ====================================================================
+2026-12-23 01:05:41 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | [DRY-RUN] Família 02 — Fila e Consolidação
+2026-12-23 01:05:41 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | ====================================================================
+2026-12-23 01:05:41 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | ====================================================================
+2026-12-23 01:05:41 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | Família 02 — Fila e Consolidação
+2026-12-23 01:05:41 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | ====================================================================
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | [DRY-RUN] Família 02 — Triagem por Critérios
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | Família 02 — Triagem por Critérios
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | Triagem concluída: total=1 auto_excluidos=0 auto_aprovados=1 fila=0
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | Família 02 — Triagem por Critérios
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.triar_obras_criterios       | MainThread | ====================================================================
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | ====================================================================
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | [DRY-RUN] Família 02 — Fila e Consolidação
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | ====================================================================
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | ====================================================================
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | Família 02 — Fila e Consolidação
+2026-12-23 01:06:23 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | ====================================================================
