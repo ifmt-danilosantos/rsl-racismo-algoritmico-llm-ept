@@ -38,7 +38,7 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 ignore = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["base"]
+known-first-party = ["base", "familia_02"]
 force-sort-within-sections = true
 
 [tool.ruff.format]

@@ -2381,3 +2381,5 @@ TypeError: main.<locals>.<lambda>() got an unexpected keyword argument 'dry_run'
 2026-12-24 03:30:28 UTC | WARNING  | rsl.01.auditar_falsos_positivos    | MainThread | 4 novo(s) candidato(s) crítico(s) para blacklist e 0 obra(s) aprovada(s) com resumo suspeito (veja `logs/relatorio_falsos_positivos.md`).
 2026-12-24 03:30:28 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de falsos positivos concluída (01_identificacao_completa.csv): 7 sinalizado(s) em 97 obra(s) com resumo (4 recomendado(s) para blacklist).
 2026-12-24 03:33:48 UTC | INFO     | rsl.02.auditar_criterios_02        | MainThread | Diagnóstico JSON salvo em /home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/logs/auditoria_criterios_02.json
+2026-12-24 04:05:16 UTC | INFO     | rsl.02.auditar_criterios_02        | MainThread | Com avaliador no CSV: ['CE01', 'CE02', 'CE03', 'CE04', 'CI01'] | Inconsistências: []
+2026-12-24 04:07:56 UTC | INFO     | rsl.02.auditar_criterios_02        | MainThread | Com avaliador no CSV: ['CE01', 'CE02', 'CE03', 'CE04', 'CI01'] | Inconsistências: []
