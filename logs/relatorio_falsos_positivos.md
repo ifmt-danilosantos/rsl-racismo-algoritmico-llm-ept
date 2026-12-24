@@ -1,6 +1,6 @@
 # Relatório de Auditoria de Falsos Positivos (Título × Resumo)
 
-- **Data/Hora da Execução:** `2026-12-16 14:56:18 UTC`
+- **Data/Hora da Execução:** `2026-12-24 03:30:28 UTC`
 - **Bases Auditadas:** `dados/01_identificacao_completa.csv` × `dados/02_triagem_decisao.csv`
 - **Total de obras na base:** `232`
 - **Obras com resumo avaliado:** `97`

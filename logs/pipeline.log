@@ -2367,3 +2367,17 @@ TypeError: main.<locals>.<lambda>() got an unexpected keyword argument 'dry_run'
 2026-12-23 01:06:23 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | ====================================================================
 2026-12-23 01:06:23 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | Família 02 — Fila e Consolidação
 2026-12-23 01:06:23 UTC | INFO     | rsl.02.consolidar_triagem_02       | MainThread | ====================================================================
+2026-12-24 03:30:28 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-24 03:30:28 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de Falsos Positivos (Título × Resumo)
+2026-12-24 03:30:28 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | ====================================================================
+2026-12-24 03:30:28 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF026] Sinalizado (status=Excluído, blacklist=não, compat=14%): Possível obra bilíngue (título e resumo em idiomas distintos — conferir antes de bloquear)
+2026-12-24 03:30:28 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF027] Sinalizado (status=Excluído, blacklist=não, compat=0%): Resumo genérico de coletânea/dossiê/e-book/expediente
+2026-12-24 03:30:28 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF126] Sinalizado (status=Excluído, blacklist=não, compat=20%): Possível obra bilíngue (título e resumo em idiomas distintos — conferir antes de bloquear)
+2026-12-24 03:30:28 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF152] Sinalizado (status=Excluído, blacklist=não, compat=20%): Possível obra bilíngue (título e resumo em idiomas distintos — conferir antes de bloquear)
+2026-12-24 03:30:28 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF196] Sinalizado (status=Excluído, blacklist=não, compat=21%): Baixa correspondência temática entre título e resumo
+2026-12-24 03:30:28 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF214] Sinalizado (status=Excluído, blacklist=não, compat=20%): Baixa correspondência temática entre título e resumo
+2026-12-24 03:30:28 UTC | DEBUG    | rsl.01.auditar_falsos_positivos    | MainThread | [REF230] Sinalizado (status=Excluído, blacklist=não, compat=23%): Baixa correspondência temática entre título e resumo
+2026-12-24 03:30:28 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Relatório de falsos positivos salvo em: /home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/logs/relatorio_falsos_positivos.md
+2026-12-24 03:30:28 UTC | WARNING  | rsl.01.auditar_falsos_positivos    | MainThread | 4 novo(s) candidato(s) crítico(s) para blacklist e 0 obra(s) aprovada(s) com resumo suspeito (veja `logs/relatorio_falsos_positivos.md`).
+2026-12-24 03:30:28 UTC | INFO     | rsl.01.auditar_falsos_positivos    | MainThread | Auditoria de falsos positivos concluída (01_identificacao_completa.csv): 7 sinalizado(s) em 97 obra(s) com resumo (4 recomendado(s) para blacklist).
+2026-12-24 03:33:48 UTC | INFO     | rsl.02.auditar_criterios_02        | MainThread | Diagnóstico JSON salvo em /home/danilo/Documentos/pesquisa/rsl-racismo-algoritmico-llm-ept/logs/auditoria_criterios_02.json
