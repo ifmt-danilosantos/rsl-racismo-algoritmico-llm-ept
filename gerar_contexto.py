@@ -3,18 +3,10 @@
 
 Varre recursivamente o diretório de scripts da RSL (excluindo caches, ambientes
 virtuais e pastas de testes por padrão), extrai metadados estruturais de cada
-arquivo `.py` usando `ast` (sem executar o código-alvo) e consolida um arquivo
-`CONTEXTO.md` otimizado para ser injetado como contexto em conversas técnicas:
-
-    - Identificação do arquivo (caminho relativo, hash SHA-256 curto, linhas,
-      docstring do módulo e papel arquitetônico).
-    - Relação de imports (biblioteca padrão, terceiros e internos `base.*` /
-      módulos locais).
-    - Constantes globais e dataclasses/classes (campos, métodos e assinaturas).
-    - Funções e métodos (assinatura com tipos, anotação de retorno, inferência
-      de retorno a partir de `return` e resumo do que a função faz a partir de
-      docstring ou comportamento estrutural).
-    - Índice rápido de símbolos para consulta direta em conversas.
+arquivo `.py` usando `ast` (sem executar o código-alvo), coleta opcionalmente um
+resumo da pasta `dados/` (metadados, schemas e amostras seguras) e consolida um
+arquivo `CONTEXTO.md` otimizado para ser injetado como contexto em conversas
+técnicas.
 """
 
 from __future__ import annotations
@@ -22,11 +14,15 @@ from __future__ import annotations
 import argparse
 import ast
 from collections import defaultdict
+import csv
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import hashlib
+import json
+import os
 from pathlib import Path
 import sys
+import tempfile
 
 
 PASTAS_IGNORADAS_PADRAO: frozenset[str] = frozenset(
@@ -41,6 +37,32 @@ PASTAS_IGNORADAS_PADRAO: frozenset[str] = frozenset(
         "build",
         "dist",
         "node_modules",
+    }
+)
+
+PREFIXOS_INTERNOS_PADRAO: frozenset[str] = frozenset(
+    {
+        "base",
+        "familia_02",
+        "exec",
+        "utilitarios",
+        "scripts",
+    }
+)
+
+EXTENSOES_DADOS_PADRAO: frozenset[str] = frozenset(
+    {
+        ".csv",
+        ".tsv",
+        ".json",
+        ".jsonl",
+        ".md",
+        ".txt",
+        ".parquet",
+        ".xlsx",
+        ".xls",
+        ".yaml",
+        ".yml",
     }
 )
 
@@ -100,11 +122,26 @@ class InfoArquivo:
     erro_parse: str | None = None
 
 
+@dataclass
+class InfoDado:
+    caminho_relativo: str
+    extensao: str
+    tamanho_bytes: int
+    sha256_curto: str
+    linhas_ou_registros: str
+    colunas_ou_chaves: list[str] = field(default_factory=list)
+    observacao: str = ""
+
+
 _STDLIB_MODULOS: frozenset[str] = frozenset(getattr(sys, "stdlib_module_names", ()))
 
 
 def _classificar_import(modulo_raiz: str, nivel: int, nomes_locais: set[str]) -> str:
-    if nivel > 0 or modulo_raiz == "base" or modulo_raiz in nomes_locais:
+    if (
+        nivel > 0
+        or modulo_raiz in PREFIXOS_INTERNOS_PADRAO
+        or modulo_raiz in nomes_locais
+    ):
         return "interno"
     if modulo_raiz in _STDLIB_MODULOS:
         return "stdlib"
@@ -137,6 +174,22 @@ def _resumir_valor_constante(node: ast.AST | None) -> str:
     if len(texto) > 70:
         return texto[:67] + "..."
     return texto
+
+
+def _formatar_tamanho(tamanho_bytes: int) -> str:
+    if tamanho_bytes < 1024:
+        return f"{tamanho_bytes} B"
+    if tamanho_bytes < 1024 * 1024:
+        return f"{tamanho_bytes / 1024:.1f} KB"
+    return f"{tamanho_bytes / (1024 * 1024):.1f} MB"
+
+
+def _sha256_arquivo(caminho: Path) -> str:
+    hasher = hashlib.sha256()
+    with caminho.open("rb") as fh:
+        for bloco in iter(lambda: fh.read(65536), b""):
+            hasher.update(bloco)
+    return hasher.hexdigest()[:12]
 
 
 def _formatar_assinatura(
@@ -378,21 +431,31 @@ def _extrair_funcoes_e_classes(
     return constantes, classes, funcoes
 
 
+def _eh_arquivo_de_teste(caminho: Path, partes_rel: set[str]) -> bool:
+    return (
+        "tests" in partes_rel
+        or caminho.name.startswith("test_")
+        or caminho.name.endswith("_test.py")
+    )
+
+
 def _inferir_papel_arquitetonico(
     caminho_relativo: str,
     funcoes: list[InfoFuncao],
     classes: list[InfoClasse],
     imports: list[InfoImport],
 ) -> str:
+    caminho_obj = Path(caminho_relativo)
+    partes = set(caminho_obj.parts[:-1])
+    nome_arq = caminho_obj.name.lower()
     nomes_funcoes = {f.nome for f in funcoes}
     nomes_imports = {i.modulo for i in imports}
-    baixo = caminho_relativo.lower()
 
-    if "executar_pipeline" in baixo or "orquestr" in baixo:
+    if "executar_pipeline" in nome_arq or "orquestr" in nome_arq:
         return "Orquestrador de pipeline"
-    if "test_" in baixo or "/tests/" in baixo or baixo.startswith("tests/"):
+    if _eh_arquivo_de_teste(caminho_obj, partes):
         return "Suíte de testes automatizados"
-    if "/base/" in baixo or baixo.startswith("base/"):
+    if "base" in partes or nome_arq == "base.py":
         return "Infraestrutura compartilhada (`base/`)"
     if "executar" in nomes_funcoes and "main" in nomes_funcoes:
         return "Etapa executável do pipeline (`executar` + `main`)"
@@ -481,10 +544,105 @@ def analisar_arquivo_python(
     )
 
 
+def _inspecionar_csv_tsv(caminho: Path, delimitador: str) -> tuple[str, list[str], str]:
+    total_linhas = 0
+    cabecalho: list[str] = []
+    try:
+        with caminho.open("r", encoding="utf-8", errors="replace", newline="") as fh:
+            leitor = csv.reader(fh, delimiter=delimitador)
+            for idx, linha in enumerate(leitor):
+                total_linhas += 1
+                if idx == 0:
+                    cabecalho = [c.strip() for c in linha[:12]]
+        registros = max(total_linhas - 1, 0)
+        return (f"{registros} linhas", cabecalho, "schema extraído sem valores")
+    except Exception as exc:
+        return ("—", [], f"falha ao ler CSV/TSV: {exc}")
+
+
+def _inspecionar_json(caminho: Path) -> tuple[str, list[str], str]:
+    try:
+        dados = json.loads(caminho.read_text(encoding="utf-8", errors="replace"))
+        if isinstance(dados, dict):
+            chaves = sorted(str(k) for k in dados.keys())[:12]
+            return ("objeto JSON", chaves, "chaves de topo")
+        if isinstance(dados, list):
+            chaves: list[str] = []
+            if dados and isinstance(dados[0], dict):
+                chaves = sorted(str(k) for k in dados[0].keys())[:12]
+            return (f"{len(dados)} itens", chaves, "lista JSON")
+        return ("escalar JSON", [], type(dados).__name__)
+    except Exception as exc:
+        return ("—", [], f"falha ao ler JSON: {exc}")
+
+
+def resumir_arquivo_dado(caminho: Path, pasta_dados: Path) -> InfoDado:
+    """Extrai metadados e schema leve de um arquivo de dados (sem vazar conteúdo)."""
+    rel = caminho.relative_to(pasta_dados).as_posix()
+    ext = caminho.suffix.lower()
+    tamanho = caminho.stat().st_size
+    sha = _sha256_arquivo(caminho)
+
+    if ext in {".csv", ".tsv"}:
+        delimitador = "\t" if ext == ".tsv" else ","
+        linhas_str, colunas, obs = _inspecionar_csv_tsv(caminho, delimitador)
+    elif ext == ".json":
+        linhas_str, colunas, obs = _inspecionar_json(caminho)
+    elif ext in {".jsonl", ".md", ".txt"}:
+        try:
+            with caminho.open("r", encoding="utf-8", errors="replace") as fh:
+                total = sum(1 for _ in fh)
+            linhas_str = f"{total} linhas"
+            colunas = []
+            obs = "contagem de linhas"
+        except Exception as exc:
+            linhas_str, colunas, obs = ("—", [], f"falha de leitura: {exc}")
+    else:
+        linhas_str = "binário/tabular"
+        colunas = []
+        obs = "inspeção de schema não habilitada"
+
+    return InfoDado(
+        caminho_relativo=rel,
+        extensao=ext or "(sem ext)",
+        tamanho_bytes=tamanho,
+        sha256_curto=sha,
+        linhas_ou_registros=linhas_str,
+        colunas_ou_chaves=colunas,
+        observacao=obs,
+    )
+
+
+def descobrir_arquivos_dados(
+    pasta_dados: Path,
+    pastas_ignoradas: set[str] | frozenset[str] = PASTAS_IGNORADAS_PADRAO,
+    max_arquivos: int = 100,
+) -> tuple[list[InfoDado], int]:
+    """Varre `dados/` e retorna resumo leve dos arquivos encontrados."""
+    if not pasta_dados.exists() or not pasta_dados.is_dir():
+        return [], 0
+
+    candidatos: list[Path] = []
+    for caminho in sorted(pasta_dados.rglob("*")):
+        if not caminho.is_file():
+            continue
+        partes_rel = set(caminho.relative_to(pasta_dados).parts[:-1])
+        if partes_rel & set(pastas_ignoradas):
+            continue
+        if caminho.suffix.lower() in EXTENSOES_DADOS_PADRAO:
+            candidatos.append(caminho)
+
+    total_encontrados = len(candidatos)
+    selecionados = candidatos[:max_arquivos]
+    resumos = [resumir_arquivo_dado(p, pasta_dados) for p in selecionados]
+    return resumos, total_encontrados
+
+
 def descobrir_arquivos_python(
     pasta_scripts: Path,
     pastas_ignoradas: set[str] | frozenset[str] = PASTAS_IGNORADAS_PADRAO,
     incluir_testes: bool = False,
+    apenas_familia: str | None = None,
 ) -> list[Path]:
     """Lista arquivos `.py` ordenados deterministicamente respeitando filtros."""
     encontrados: list[Path] = []
@@ -492,23 +650,89 @@ def descobrir_arquivos_python(
         partes_rel = set(caminho.relative_to(pasta_scripts).parts[:-1])
         if partes_rel & set(pastas_ignoradas):
             continue
-        if not incluir_testes and (
-            "tests" in partes_rel
-            or caminho.name.startswith("test_")
-            or caminho.name.endswith("_test.py")
-        ):
+        if not incluir_testes and _eh_arquivo_de_teste(caminho, partes_rel):
             continue
+        if apenas_familia:
+            alvo = apenas_familia.strip().lower()
+            if alvo not in partes_rel and alvo not in caminho.name.lower():
+                continue
         encontrados.append(caminho)
     return encontrados
+
+
+def _salvar_texto_atomico(conteudo: str, destino: Path) -> None:
+    """Grava arquivo de forma atômica evitando truncamento em falhas de I/O."""
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_nome = tempfile.mkstemp(
+        prefix=f".{destino.name}.",
+        suffix=".tmp",
+        dir=str(destino.parent),
+    )
+    tmp_path = Path(tmp_nome)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(conteudo)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, destino)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _renderizar_secao_dados(
+    pasta_dados: Path | None,
+    dados_info: list[InfoDado],
+    total_dados: int,
+) -> list[str]:
+    if pasta_dados is None:
+        return []
+
+    linhas = [
+        "",
+        "## 5. Resumo da Pasta `dados/` (Metadados e Schemas)",
+        "",
+        f"- **Diretório de dados:** `{pasta_dados}`",
+        f"- **Arquivos resumidos:** `{len(dados_info)}` de `{total_dados}`",
+        "",
+    ]
+
+    if not dados_info:
+        linhas.append("_Nenhum arquivo de dados encontrado ou diretório inexistente._")
+        return linhas
+
+    linhas.extend(
+        [
+            "| Arquivo | Tipo | Tamanho | Registros/Linhas | Colunas/Chaves (até 12) | SHA-256 |",
+            "| :--- | :---: | :---: | :---: | :--- | :---: |",
+        ]
+    )
+    for item in dados_info:
+        cols = ", ".join(f"`{c}`" for c in item.colunas_ou_chaves) or "—"
+        linhas.append(
+            f"| `{item.caminho_relativo}` | `{item.extensao}` | "
+            f"{_formatar_tamanho(item.tamanho_bytes)} | {item.linhas_ou_registros} | "
+            f"{cols} | `{item.sha256_curto}` |"
+        )
+    return linhas
 
 
 def gerar_markdown_contexto(
     pasta_scripts: Path,
     arquivos_info: list[InfoArquivo],
     incluir_imports_stdlib: bool = True,
+    deterministico: bool = False,
+    pasta_dados: Path | None = None,
+    dados_info: list[InfoDado] | None = None,
+    total_dados: int = 0,
 ) -> str:
     """Constrói o conteúdo completo de `CONTEXTO.md` otimizado para LLM."""
-    agora_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    timestamp_str = (
+        "determinístico (sem timestamp)"
+        if deterministico
+        else datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    )
 
     total_linhas = sum(a.total_linhas for a in arquivos_info)
     total_classes = sum(len(a.classes) for a in arquivos_info)
@@ -526,7 +750,7 @@ def gerar_markdown_contexto(
         "",
         "## 1. Resumo Executivo",
         "",
-        f"- **Gerado em:** `{agora_utc}`",
+        f"- **Gerado em:** `{timestamp_str}`",
         f"- **Diretório analisado:** `{pasta_scripts}`",
         f"- **Arquivos Python mapeados:** `{len(arquivos_info)}`",
         f"- **Total de linhas de código:** `{total_linhas}`",
@@ -675,6 +899,7 @@ def gerar_markdown_contexto(
         linhas.append("---")
         linhas.append("")
 
+    linhas.extend(_renderizar_secao_dados(pasta_dados, dados_info or [], total_dados))
     return "\n".join(linhas).rstrip() + "\n"
 
 
@@ -685,8 +910,12 @@ def gerar_contexto_md(
     incluir_testes: bool = False,
     incluir_imports_stdlib: bool = True,
     pastas_ignoradas: set[str] | frozenset[str] | None = None,
+    apenas_familia: str | None = None,
+    deterministico: bool = False,
+    pasta_dados: Path | None = None,
+    max_arquivos_dados: int = 100,
 ) -> Path:
-    """Executa a varredura e grava o arquivo `CONTEXTO.md`."""
+    """Executa a varredura e grava o arquivo `CONTEXTO.md` atomicamente."""
     if not pasta_scripts.exists() or not pasta_scripts.is_dir():
         raise FileNotFoundError(f"Diretório de scripts não encontrado: {pasta_scripts}")
 
@@ -699,6 +928,7 @@ def gerar_contexto_md(
         pasta_scripts,
         pastas_ignoradas=ignoradas,
         incluir_testes=incluir_testes,
+        apenas_familia=apenas_familia,
     )
 
     nomes_locais: set[str] = {p.stem for p in caminhos_py}
@@ -709,18 +939,31 @@ def gerar_contexto_md(
     arquivos_info = [
         analisar_arquivo_python(p, pasta_scripts, nomes_locais) for p in caminhos_py
     ]
+
+    dados_info: list[InfoDado] = []
+    total_dados = 0
+    if pasta_dados is not None:
+        dados_info, total_dados = descobrir_arquivos_dados(
+            pasta_dados,
+            pastas_ignoradas=ignoradas,
+            max_arquivos=max_arquivos_dados,
+        )
+
     conteudo_md = gerar_markdown_contexto(
         pasta_scripts=pasta_scripts,
         arquivos_info=arquivos_info,
         incluir_imports_stdlib=incluir_imports_stdlib,
+        deterministico=deterministico,
+        pasta_dados=pasta_dados,
+        dados_info=dados_info,
+        total_dados=total_dados,
     )
 
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    destino.write_text(conteudo_md, encoding="utf-8")
+    _salvar_texto_atomico(conteudo_md, destino)
     return destino
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Gera CONTEXTO.md a partir da análise estática (AST) da pasta de scripts."
     )
@@ -746,16 +989,54 @@ def main() -> None:
         action="store_true",
         help="Omite imports da biblioteca padrão do Python para deixar o contexto mais enxuto.",
     )
-    args = parser.parse_args()
-
-    destino = gerar_contexto_md(
-        pasta_scripts=Path(args.pasta_scripts).resolve(),
-        saida_md=Path(args.saida).resolve() if args.saida else None,
-        incluir_testes=args.incluir_testes,
-        incluir_imports_stdlib=not args.sem_stdlib,
+    parser.add_argument(
+        "--apenas-familia",
+        default=None,
+        help="Filtra arquivos relacionados a uma família/subpasta (ex.: familia_02).",
     )
+    parser.add_argument(
+        "--deterministico",
+        action="store_true",
+        help="Omite o timestamp variável para diffs estáveis em Git/CI.",
+    )
+    parser.add_argument(
+        "--pasta-dados",
+        default=None,
+        help="Diretório de dados para anexar resumo de arquivos e schemas (ex.: dados).",
+    )
+    parser.add_argument(
+        "--max-arquivos-dados",
+        type=int,
+        default=100,
+        help="Limite máximo de arquivos de dados resumidos (padrão: 100).",
+    )
+    args = parser.parse_args(argv)
+
+    pasta_scripts = Path(args.pasta_scripts).resolve()
+    pasta_dados = (
+        Path(args.pasta_dados).resolve()
+        if args.pasta_dados
+        else (pasta_scripts.parent / "dados" if (pasta_scripts.parent / "dados").is_dir() else None)
+    )
+
+    try:
+        destino = gerar_contexto_md(
+            pasta_scripts=pasta_scripts,
+            saida_md=Path(args.saida).resolve() if args.saida else None,
+            incluir_testes=args.incluir_testes,
+            incluir_imports_stdlib=not args.sem_stdlib,
+            apenas_familia=args.apenas_familia,
+            deterministico=args.deterministico,
+            pasta_dados=pasta_dados,
+            max_arquivos_dados=args.max_arquivos_dados,
+        )
+    except FileNotFoundError as exc:
+        print(f"Erro: {exc}", file=sys.stderr)
+        return 1
+
     print(f"CONTEXTO.md gerado com sucesso em: {destino}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
